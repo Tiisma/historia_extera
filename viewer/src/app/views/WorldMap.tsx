@@ -1169,7 +1169,7 @@ export function WorldMap({ world, initialYear }: { world: World; initialYear?: n
             )}
             {showHouses && (
               <p className="mt-2 text-xs text-[var(--ink-faint)]">
-                {tr('houseNote')}
+                {tr('houseNote')}{houses.some((house) => house.hasResidenceFallback) && <> {tr('houseResidenceFallback')}</>}
               </p>
             )}
             {showTradeRoutes && (
