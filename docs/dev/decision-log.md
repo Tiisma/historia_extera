@@ -8584,3 +8584,38 @@ tenth longer to simulate.
 
 One route in the twenty-five worlds had no way: its ports are parted by more open water than a coaster crosses, no yard was
 old enough, and no land joins them. It keeps the straight distance.
+
+## The early centuries, as an option (25 December 2026)
+
+A pack with origins starts its history in a country full of people. The chronicle then said nothing of them except the year
+a realm absorbed each population. `WorldConfig.EarlyCenturies` (`--early-centuries`) follows them year by year. It is off by
+default and enters `ConfigHash` only when on, so the exports of all other worlds stay byte-identical.
+
+**It reads the history and never writes it.** Groups draw from random streams of their own, use the lattice hydrology already
+paid for, and no other system sees them. A test compares the two exports with the additions taken out.
+
+**The events are put in at the end.** The first version recorded them as they happened. An event's id picks the wording of
+its line, and books in the world quote those lines, so the texts of tomes changed. The events are now kept apart and put in
+their place in the chronicle when the run is over. Ids shift, and the ids kept in the export are renumbered with them. A
+viewer that picks a numbered variant from the id may word an old event differently; its facts and all recorded texts are the
+same.
+
+**Few people, on purpose.** Origins estimate millions, while a town of the chronicle has hundreds. A population counts for
+`max(12, round(100 × people × populations / everybody))`, so one of the middle size is 100 people, in one to five groups.
+
+**What happens to a group.** All rates are integers, and groups are visited in order of id.
+
+- Gatherers move most often, then herders, then farmers.
+- Above 90 people a group may split. Below 14 it looks for a neighbour, and below 10 it may die out.
+- A bad year takes a whole neighbourhood. Quarrels need two groups within reach of each other.
+- A meeting place needs at least two groups. One that has stood for thirty years with four groups or more may get a monument.
+- When a realm takes the country, its groups join in the year the chronicle already gives.
+
+**Nothing is made up about an author's people.** Groups have no names, and nothing is told of a country reserved for a
+people that has not appeared yet.
+
+**Schema 77 stays.** The new fields are optional and appear only with the option, as with real ways.
+
+Measured on one world of 900 years with 712 groups at the start: 846 events, 289 of them in the first 310 years, of which 26
+are Notable. 37 meeting places and 30 monuments. 216 groups joined a realm, 61 merged, 38 split, 1 died out and 558 were
+still living at the end. The file grew by about 1.2 MB before compression.

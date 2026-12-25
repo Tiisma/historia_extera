@@ -29,6 +29,7 @@ public sealed class HistoryRun
         long simulationSamples,
         TimeSpan elapsed)
     {
+        world.Peoples?.Early?.Tell();
         World = world;
         Simulator = simulator;
         Counter = counter;

@@ -44,6 +44,7 @@ public sealed record ExportEnding(string Name, string Text, int Year);
 /// <param name="CellX">Width of a place, as a share of the map.</param>
 /// <param name="Descents">The written peoples in the pack's order, then the small realms.</param>
 /// <param name="Kin">For each pair of descents, how long ago they parted.</param>
+/// <param name="Groups">Only in a world with <see cref="World.WorldConfig.EarlyCenturies"/>, as are the meetings.</param>
 public sealed record ExportOrigins(
     IReadOnlyList<AncientEra> Eras,
     double CellX,
@@ -53,7 +54,38 @@ public sealed record ExportOrigins(
     IReadOnlyList<AncientHearth> Hearths,
     IReadOnlyList<ExportDescent> Descents,
     IReadOnlyList<ExportKinship> Kin,
-    IReadOnlyList<Absorbed> Absorbed);
+    IReadOnlyList<Absorbed> Absorbed,
+    IReadOnlyList<ExportEarlyGroup>? Groups = null,
+    IReadOnlyList<ExportEarlyMeeting>? Meetings = null);
+
+/// <summary>Some forty people who lived together where no realm did yet.</summary>
+/// <param name="Culture">Id in <see cref="ExportOrigins.Cultures"/>.</param>
+/// <param name="ToYear">Absent for a group that still lived at the end of the run.</param>
+/// <param name="Realm">The realm it joined.</param>
+/// <param name="Stays">Oldest first. Each lasts until the next one, or until the group ends.</param>
+public sealed record ExportEarlyGroup(
+    int Id,
+    int? Parent,
+    int Culture,
+    WayOfLife Life,
+    int FromYear,
+    int? ToYear,
+    EarlyEnd? End,
+    EntityId? Realm,
+    IReadOnlyList<EarlyStay> Stays);
+
+/// <param name="Groups">Ids of the groups that came, at some time or other.</param>
+/// <param name="ToYear">Absent for one still visited at the end of the run. A monument outlasts it.</param>
+public sealed record ExportEarlyMeeting(
+    int Id,
+    MeetingKind Kind,
+    decimal X,
+    decimal Z,
+    int FromYear,
+    int? ToYear,
+    MeetingSeason Season,
+    IReadOnlyList<int> Groups,
+    EarlyMonument? Monument);
 
 /// <param name="People">The people's id in the pack; absent for a small realm of the earlier populations.</param>
 /// <param name="CivilizationId">None when it was never founded in this run.</param>

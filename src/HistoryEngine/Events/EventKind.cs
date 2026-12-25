@@ -407,4 +407,20 @@ public enum EventKind
 
     /// <summary>Somebody who did not die that day, and what is known of them.</summary>
     FigureOutlived = 722,
+
+    // ---- The early centuries (730) ----
+    // What happens to those who live where no realm does yet. They have no names of their own, so
+    // every one of these is about a region.
+    EarlyMeetingBegan = 730,
+    EarlyMeetingEnded = 731,
+    EarlyMonumentRaised = 732,
+    EarlyQuarrel = 733,
+
+    /// <summary>From one region, the object, to another.</summary>
+    EarlyMigration = 734,
+
+    EarlyHardship = 735,
+
+    /// <summary>A group died out.</summary>
+    EarlyPeopleLost = 736,
 }

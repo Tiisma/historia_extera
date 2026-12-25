@@ -401,6 +401,10 @@ public sealed class Simulator
             // Then what is written of this year, so the systems act on a world where it is true.
             if (season == 0) world.History?.Open(world, year);
 
+            // Those who live where no realm does. Not a system either, for the same reason, and it only reads
+            // what the others do.
+            if (season == 0) world.Peoples?.Early?.Live(year);
+
             // Work that fell due since the last step is resolved before this one's systems run.
             // It already happened — the docket only hands back what is owed at or before now — so
             // the systems should see a world it has been applied to rather than one it is about to

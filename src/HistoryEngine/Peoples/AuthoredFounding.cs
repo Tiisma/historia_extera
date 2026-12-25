@@ -56,6 +56,9 @@ public sealed class AuthoredFounding
     /// <summary>Where these peoples came from, when the pack says what was there before.</summary>
     public Ancestry? Ancestry { get; private set; }
 
+    /// <summary>Those who lived there before any realm, in a world with <see cref="WorldConfig.EarlyCenturies"/>.</summary>
+    public EarlyCenturies? Early { get; private set; }
+
     /// <summary>The realm founded for a line of descent, in the order of <see cref="Ancestry.Descents"/>.</summary>
     internal EntityId RealmAt(int descent)
     {
@@ -137,6 +140,8 @@ public sealed class AuthoredFounding
             if (first > world.Config.StartYear) plan.Reserve(home);
         }
 
+        // Once every country that waits for a people is known.
+        if (world.Config.EarlyCenturies) plan.Early = new EarlyCenturies(world, plan, plan.Ancestry.Before);
         return plan;
     }
 

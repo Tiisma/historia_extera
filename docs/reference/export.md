@@ -191,6 +191,39 @@ A world generated with `--real-ways` has `ways` on its trade routes, oldest firs
 - `HighSea` is recorded only where leaving the coast makes the way shorter.
 - A route without `ways` in such a world had no way its ships could take. The straight distance was charged.
 
+## The groups of the early centuries (schema 77)
+
+A world generated with `--early-centuries` has `groups` and `meetings` in `authored.origins`, and `earlyCenturies: true`
+in `meta.generation`. Other worlds have none of these.
+
+```json
+"groups": [
+  { "id": 0, "culture": 14, "life": "Herding", "fromYear": 1, "toYear": 212, "end": "Joined", "realm": "civ:2",
+    "stays": [{ "year": 1, "x": 0.1835, "z": 0.2588, "people": 41 }, { "year": 6, "x": 0.1832, "z": 0.2568, "people": 43 }] }
+],
+"meetings": [
+  { "id": 0, "kind": "Ford", "x": 0.2505, "z": 0.2669, "fromYear": 1, "season": "Autumn", "groups": [2, 3, 10],
+    "monument": { "kind": "StandingStones", "year": 96 } }
+]
+```
+
+| Field | Meaning |
+|---|---|
+| `groups[].parent` | The group it split from. Omitted for those of the first year. |
+| `groups[].culture` | One of `authored.origins.cultures`. |
+| `groups[].toYear`, `end` | Omitted while the group lives. `end` is `Joined` (a realm took its country), `Merged`, `Died` or `Split`. |
+| `groups[].realm` | The realm it joined, with `Joined` only. |
+| `groups[].stays` | Where it lived, oldest first. A stay lasts until the next one. An entry can repeat the place when only the number of people changed. |
+| `meetings[].kind` | `Ford`, `Shore`, `Passage`, `Border` or `Spring`. |
+| `meetings[].groups` | Groups that came at least once, up to 24. |
+| `meetings[].monument` | `StandingStones`, `PaintedCave`, `Mound` or `CarvedRock`, and the year it was made. Omitted where nothing was raised. |
+
+- `x` and `z` run from 0 to 1 across the map, with four decimals.
+- `people` is on the scale of the towns of the chronicle, where a population of the middle size counts for about 100. It is
+  not the estimate in `authored.origins.places`.
+- The events are `EarlyMeetingBegan`, `EarlyMeetingEnded`, `EarlyMonumentRaised`, `EarlyQuarrel`, `EarlyMigration`,
+  `EarlyHardship` and `EarlyPeopleLost`. Their `subject` is the region; `EarlyMigration` has the region left as `object`.
+
 ## The trades of a town (schema 77)
 
 `settlements[].trades` lists what a settlement’s people lived by, beyond the craftsmen the chronicle names.

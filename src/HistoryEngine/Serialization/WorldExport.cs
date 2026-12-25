@@ -238,7 +238,8 @@ public sealed record WorldExport(
     // Version 77 adds Trades on a settlement, what its people lived by through the years, and Specialty on a
     // figure, the narrower trade a craftsman kept. A pack that renames or adds trades has its words in
     // Authored.TradeNames. A world with real ways has Ways on a trade route and RealWays in
-    // Meta.Generation.
+    // Meta.Generation. A world with the early centuries has Groups and Meetings in Authored.Origins and
+    // EarlyCenturies in Meta.Generation.
     public const int CurrentSchemaVersion = 77;
 }
 

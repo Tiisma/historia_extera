@@ -79,6 +79,11 @@ internal static class Program
             }
 
             PeoplePack? peoples = LoadPeoples(options);
+            if (options.EarlyCenturies && peoples?.Before is null)
+            {
+                throw new CliException("--early-centuries needs --peoples, with a pack that has 'origins'");
+            }
+
             if (peoples is not null)
             {
                 config = config.WithPeoples(peoples);
@@ -137,6 +142,7 @@ internal static class Program
         WorldSize = options.WorldSize,
         EastWestPeriodic = options.EastWestPeriodic,
         RealWays = options.RealWays,
+        EarlyCenturies = options.EarlyCenturies,
         InitialCivilizations = options.Civilizations,
         MapRasterResolution = options.RasterResolution,
         AstraSeed = options.AstraSeed,
@@ -590,6 +596,8 @@ internal static class Program
         Console.WriteLine("                    join the east and west edges for terrain and simulation");
         Console.WriteLine("  --real-ways       charge journeys and marches for the way the ground offers, not");
         Console.WriteLine("                    the straight line");
+        Console.WriteLine("  --early-centuries follow those who lived on the land until a realm takes their");
+        Console.WriteLine("                    country; needs --peoples with a pack that has 'origins'");
         Console.WriteLine("  --raster <n>      map raster resolution per axis (default 256)");
         Console.WriteLine("  --out <path>      output file (default viewer/public/worlds/world.json);");
         Console.WriteLine("                    a path ending .gz is written gzipped");
@@ -667,6 +675,8 @@ internal sealed record CliOptions
 
     public bool RealWays { get; init; }
 
+    public bool EarlyCenturies { get; init; }
+
     public int RasterResolution { get; init; } = 256;
 
     public string Output { get; init; } = Path.Combine("viewer", "public", "worlds", "world.json");
@@ -734,6 +744,10 @@ internal sealed record CliOptions
 
                 case "--real-ways":
                     options = options with { RealWays = true };
+                    break;
+
+                case "--early-centuries":
+                    options = options with { EarlyCenturies = true };
                     break;
 
                 case "--continue":

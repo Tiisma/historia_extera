@@ -12,7 +12,8 @@ public sealed record ExportGenerationRecipe(
     int InitialCivilizations,
     string TerrainSource,
     string? UnsupportedReason,
-    bool? RealWays = null)
+    bool? RealWays = null,
+    bool? EarlyCenturies = null)
 {
     public static ExportGenerationRecipe FromConfig(WorldConfig config)
     {
@@ -24,6 +25,7 @@ public sealed record ExportGenerationRecipe(
             WorldSize = config.WorldSize,
             EastWestPeriodic = config.EastWestPeriodic,
             RealWays = config.RealWays,
+            EarlyCenturies = config.EarlyCenturies,
         };
 
         string? reason = config.TerrainSource.Length > 0
@@ -35,7 +37,8 @@ public sealed record ExportGenerationRecipe(
                 : null;
 
         return new(
-            1, config.InitialCivilizations, config.TerrainSource, reason, config.RealWays ? true : null);
+            1, config.InitialCivilizations, config.TerrainSource, reason, config.RealWays ? true : null,
+            config.EarlyCenturies ? true : null);
     }
 
     /// <summary>
@@ -80,6 +83,7 @@ public sealed record ExportGenerationRecipe(
             WorldSize = world.Width,
             EastWestPeriodic = world.EastWestPeriodic,
             RealWays = recipe.RealWays ?? false,
+            EarlyCenturies = recipe.EarlyCenturies ?? false,
             MapRasterResolution = world.Raster.Resolution,
         };
 

@@ -638,6 +638,19 @@ public static class Narration
         SetKeyed(EventKind.FigureOutlived, "unknown",
             "Nobody knows what became of {subject} in {data:name}.");
 
+        Set(EventKind.EarlyMeetingBegan,
+            "The {data:who} around {subject} began to meet every {data:every} {data:spot}.");
+        Set(EventKind.EarlyMeetingEnded,
+            "Nobody came any more to the old meeting place of {subject}, {data:spot}[, after {data:years}].");
+        Set(EventKind.EarlyMonumentRaised, "Those who met {data:spot} in {subject} {data:work}.");
+        Set(EventKind.EarlyQuarrel, "Two groups of {data:who} fought over {data:over} in {subject}, and {data:dead} died.");
+        Set(EventKind.EarlyMigration,
+            "A group of some {data:people} {data:who} left {object} for {subject}[ {data:cause}].");
+        Set(EventKind.EarlyHardship, "{data:cause} killed some {data:lost} people in {subject}.");
+        Set(EventKind.EarlyPeopleLost, "A small group of {data:who} died out in {subject}.");
+        SetKeyed(EventKind.EarlyPeopleLost, "tradition",
+            "A small group of {data:who} died out in {subject}, and an old tradition ended with it.");
+
         Set(EventKind.Unknown, "Something happened.");
 
         // The person is the implied subject. Nested role-gates wrap the optional clauses so a

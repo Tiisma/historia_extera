@@ -52,6 +52,12 @@ public static class WorldBuilder
                 "The config does not describe the peoples it was given. Use WorldConfig.WithPeoples.");
         }
 
+        if (config.EarlyCenturies && peoples?.Before is null)
+        {
+            throw new InvalidOperationException(
+                "The early centuries follow the populations a history starts from. They need a pack of peoples with 'origins'.");
+        }
+
         sampler ??= new ProceduralTerrainSampler(
             config.Seed, config.Bounds, config.Terrain, config.EastWestPeriodic);
         (sampler as RasterTerrainSampler)?.RequireTopology(config.EastWestPeriodic);
