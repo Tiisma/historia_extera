@@ -1,23 +1,14 @@
-import { areaKm2, emergence, type Habitat } from './stoneAgeModel.ts';
+import { areaKm2, distanceKm, emergence, type Habitat } from './stoneAgeModel.ts';
 import type { PlanetTerrain } from './terrain.ts';
 import type { WorldExport } from '../types.ts';
 
 /** Where a finished world says its first people lived: regions of the planet, or points in fractions of its map. */
 export type Homes = { regions: number[] } | { places: { x: number; y: number }[] };
 
-const EARTH_KM = 6371;
 /** Lands nearer than this, from the centre of a region to the next, would meet by boat before long. */
 export const FAR_KM = 600;
 /** A land needs this share of the ground people can live on to raise a people of its own. */
 const SHARE = 0.04;
-
-function distanceKm(a: Habitat, b: Habitat) {
-  const north = Math.PI * (0.5 - a.y),
-    other = Math.PI * (0.5 - b.y);
-  const cosine =
-    Math.sin(north) * Math.sin(other) + Math.cos(north) * Math.cos(other) * Math.cos(2 * Math.PI * (a.x - b.x));
-  return EARTH_KM * Math.acos(Math.max(-1, Math.min(1, cosine)));
-}
 
 /** The regions of each land, largest first. A narrow strait does not part two lands, a desert does not either. */
 export function lands(cells: Habitat[], terrain: PlanetTerrain, eastWestPeriodic: boolean): number[][] {
@@ -122,10 +113,9 @@ export function regionsOf(cells: Habitat[], homes: Homes | undefined): number[] 
   if (!homes || !cells.length) return [];
   if ('regions' in homes) return homes.regions.filter((region) => region < cells.length);
   const nearest = homes.places.map((place) => {
-    const point = { ...place } as Habitat;
     let best = 0;
     for (let i = 1; i < cells.length; i++)
-      if (distanceKm(cells[i], point) < distanceKm(cells[best], point)) best = i;
+      if (distanceKm(cells[i], place) < distanceKm(cells[best], place)) best = i;
     return best;
   });
   return [...new Set(nearest)];

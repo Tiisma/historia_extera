@@ -53,14 +53,25 @@ export function chooseTowns<T extends { pixels: number }>(inView: readonly T[]):
  * How a plan lies on the globe: where one step east and one step south on the ground go on the screen.
  * The world is 360 degrees by 180 on a square map, so a step east is shorter the nearer it is to a pole.
  */
-export function onGlobe(at: Point, project: (point: Point) => Point | null): { matrix: number[]; pixels: number } | null {
+export function onGlobe(at: Point, project: (point: Point) => Point | null): { matrix: number[]; pixels: number; wide: number } | null {
   const centre = project(at);
   const step = 0.2;
-  const across = (step * 0.5) / Math.max(0.05, Math.cos((0.5 - at.y / 100) * Math.PI));
+  const narrow = Math.max(0.05, Math.cos((0.5 - at.y / 100) * Math.PI));
+  const across = (step * 0.5) / narrow;
   const [east, south] = [project({ x: at.x + across, y: at.y }), project({ x: at.x, y: at.y + step })];
   if (!centre || !east || !south) return null;
   const [a, b, c, d] = [(east.x - centre.x) / step, (east.y - centre.y) / step, (south.x - centre.x) / step, (south.y - centre.y) / step];
   // Too close to the edge, a town is only a line.
   const [long, short] = [Math.max(Math.hypot(a, b), Math.hypot(c, d)), Math.abs(a * d - b * c)];
-  return short < 0.3 * long * long ? null : { matrix: [a, b, c, d, centre.x, centre.y], pixels: Math.sqrt(short) };
+  return short < 0.3 * long * long ? null : { matrix: [a, b, c, d, centre.x, centre.y], pixels: Math.sqrt(short), wide: 2 * narrow };
+}
+
+/**
+ * How far to turn a plan, in degrees, so that its shore faces the sea where a step east is `wide` times as long as
+ * on the square map. A town keeps its shape on a globe and the map does not, so only one direction can be right.
+ */
+export function turnFor(sea: number | undefined, wide: number): number {
+  if (sea === undefined || wide === 1) return 0;
+  const there = Math.atan2(Math.sin(sea), Math.cos(sea) * wide);
+  return (Math.atan2(Math.sin(there - sea), Math.cos(there - sea)) * 180) / Math.PI;
 }

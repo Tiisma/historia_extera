@@ -68,7 +68,8 @@ internal static class Origins
         var ids = new List<EntityId>();
         foreach (KeyValuePair<EntityId, bool> pair in canon) ids.Add(pair.Key);
         return new ExportAuthored(pack.Name, peoples, schedule, ids, canonEvents, scheduled, scheduledEvents, Ancient(founding),
-            pack.Ending is { } ending ? new ExportEnding(ending.Name, ending.Text, world.EndYear) : null);
+            pack.Ending is { } ending ? new ExportEnding(ending.Name, ending.Text, world.EndYear) : null,
+            pack.Trades?.Names());
     }
 
     private static ExportOrigins? Ancient(AuthoredFounding founding)

@@ -1,5 +1,6 @@
 import type { Fault } from './schedule.ts';
-import type { Temper } from './types.ts';
+import { FAMILIES as TRADE_FAMILIES, TRADE_NAMES } from './trades.ts';
+import { CRAFT_LABELS, type Temper } from './types.ts';
 
 /**
  * A pack of written peoples, opened from its folder and edited by a form.
@@ -48,6 +49,30 @@ const CAUSES = ['BorderDispute', 'Conquest', 'Revanche', 'DynasticClaim', 'Relig
 export const PLACE_KINDS = ['Shrine', 'Temple', 'Church', 'Monastery', 'Sanctuary'] as const;
 export const KNOWN_FOR = ['Farming', 'Pastoral', 'Fishing', 'Mining', 'Trade', 'Crafts', 'Shrine', 'Military'] as const;
 export const FATES = ['Died', 'AtSea', 'Unknown', 'Survived'] as const;
+
+export const TIERS = ['Hamlet', 'Village', 'Town', 'City'] as const;
+export const TRADE_NEEDS = [
+  'Ore', 'Fuel', 'Stone', 'Woods', 'Timber', 'Wool', 'Hides', 'Grain', 'Fields', 'Pasture', 'Clay', 'RunningWater', 'Coast',
+  'Seagoing', 'Fishery', 'SaltGround', 'Curing', 'Wealth', 'Connected', 'Junction', 'Market', 'Sand', 'Library', 'Mine', 'Vines',
+  'Walls', 'Seat', 'Priests',
+] as const;
+export const CRAFTS = Object.keys(CRAFT_LABELS).filter((craft) => craft !== 'None');
+const isCraft = (id: string) => CRAFTS.some((craft) => craft.toLowerCase() === id);
+
+/** A trade of the engine under the author's words. */
+export interface PackRename { id: string; en?: string; fr?: string }
+
+/** A trade of the author's own. */
+export interface PackTrade extends PackRename {
+  family?: string;
+  tier?: string;
+  weight?: number;
+  onTheLand?: boolean;
+  needs?: string[];
+  craft?: string;
+}
+
+export interface PackTrades { rename: PackRename[]; forbid: string[]; add: PackTrade[] }
 
 /** A holy place. `{town}` in the name stands for the town that has it, when every town has its own. */
 export interface PackPlace {
@@ -150,6 +175,10 @@ export interface Pack {
   /** What the pack calls the day its world ends, when it has one. */
   ending?: string;
   peoples: PackPeople[];
+  /** What the author changes in the trades of towns. Missing from a draft kept before the form had them. */
+  trades?: PackTrades;
+  /** The same as it was opened, to tell what changed. */
+  tradesBefore?: string;
   /** Name lists found in the folder, as a sheet names them. */
   lists: string[];
 }
@@ -167,6 +196,7 @@ export class PackError extends Error {
 /** One file of the folder, its path starting inside or above the pack. */
 export interface FolderFile { path: string; text: () => Promise<string> }
 
+export const TRADES_FILE = 'trades.json';
 const SHEET_ENDING = '.sheet.json';
 export const sheetName = (id: string) => `${id}${SHEET_ENDING}`;
 
@@ -204,6 +234,11 @@ export async function readPack(files: readonly FolderFile[]): Promise<Pack> {
   }
 
   const ending = isRecord(value.ending) && typeof value.ending.name === 'string' ? value.ending.name : undefined;
+  const tradesFrom = inside.find(({ path }) => path === TRADES_FILE);
+  const written = tradesFrom ? (await read(tradesFrom)).value : value.trades ?? {};
+  if (!isRecord(written)) throw wrong(tradesFrom ? TRADES_FILE : 'pack.json');
+  const trades = cleanTrades(written);
+
   const adopted: Record<string, PackFact[]> = {};
   for (const file of inside.filter(({ path }) => /^adopted\/[^/]+\.json$/.test(path))) {
     const { value: one } = await read(file);
@@ -239,6 +274,8 @@ export async function readPack(files: readonly FolderFile[]): Promise<Pack> {
     ...(typeof value.name === 'string' ? { name: value.name } : {}),
     ...(ending ? { ending } : {}),
     peoples,
+    trades,
+    tradesBefore: JSON.stringify(trades),
     lists: inside.filter(({ path }) => path.endsWith('.txt')).map(({ path }) => path),
   };
 }
@@ -286,6 +323,32 @@ function cleanSheet(sheet: Loose): Sheet {
   } as unknown as Sheet;
 }
 
+/** A name written once is the name in both languages. */
+function cleanName(name: unknown): { en?: string; fr?: string } {
+  if (typeof name === 'string') return { en: name, fr: name };
+  if (!isRecord(name)) return {};
+  return { ...(typeof name.en === 'string' ? { en: name.en } : {}), ...(typeof name.fr === 'string' ? { fr: name.fr } : {}) };
+}
+
+function cleanTrades({ rename, forbid, add }: Loose): PackTrades {
+  return {
+    rename: isRecord(rename) ? Object.entries(rename).map(([id, name]) => ({ id, ...cleanName(name) })) : [],
+    forbid: Array.isArray(forbid) ? forbid.map(String) : [],
+    add: (Array.isArray(add) ? add : []).filter(isRecord).map(({ id, name, ...trade }) => {
+      const needs = canonAll(trade.needs, TRADE_NEEDS);
+      return {
+        id: typeof id === 'string' ? id : '',
+        ...cleanName(name),
+        ...trade,
+        ...canon(trade, 'family', TRADE_FAMILIES),
+        ...canon(trade, 'tier', TIERS),
+        ...canon(trade, 'craft', CRAFTS),
+        ...(needs ? { needs } : {}),
+      } as PackTrade;
+    }),
+  };
+}
+
 /** JSON as the engine takes it: with comments, and commas before a closing bracket. */
 export function parseLoose(text: string): unknown {
   return JSON.parse(withoutComments(text).text);
@@ -317,6 +380,20 @@ function withoutComments(source: string): { text: string; found: boolean } {
 
 export const sheetChanged = (people: PackPeople) => JSON.stringify(people.sheet) !== people.before.sheet;
 export const historyChanged = (people: PackPeople) => JSON.stringify(people.history) !== people.before.history;
+
+const NO_TRADES: PackTrades = { rename: [], forbid: [], add: [] };
+export const tradesOf = (pack: Pack): PackTrades => pack.trades ?? NO_TRADES;
+export const tradesChanged = (pack: Pack) => JSON.stringify(tradesOf(pack)) !== (pack.tradesBefore ?? JSON.stringify(NO_TRADES));
+
+export function tradesFile({ rename, forbid, add }: PackTrades): string {
+  const nameOf = ({ en, fr }: PackRename) => (en === fr ? en : { en, fr });
+  const file = {
+    ...(rename.length > 0 ? { rename: Object.fromEntries(rename.map((one) => [one.id, nameOf(one)])) } : {}),
+    ...(forbid.length > 0 ? { forbid } : {}),
+    ...(add.length > 0 ? { add: add.map(({ id, en, fr, ...trade }) => ({ id, name: nameOf({ id, en, fr }), ...trade })) } : {}),
+  };
+  return `${JSON.stringify(file, null, 2)}\n`;
+}
 
 export const sheetFile = (sheet: Sheet) => `${JSON.stringify(sheet, null, 2)}\n`;
 
@@ -422,6 +499,46 @@ export function faultsOfPeople(pack: Pack, people: PackPeople): PeopleFaults {
     eras: history.eras.map((era, index) => faultsOfEra(era, history.eras.filter((_, other) => other !== index))),
     facts: history.facts.map((fact) => faultsOfFact(pack, people, fact, facts.filter((one) => one !== fact))),
   };
+}
+
+/** Everything wrong with the trades. Each fault names the trade it is about. */
+export function faultsOfTrades({ rename, forbid, add }: PackTrades = NO_TRADES): Fault[] {
+  const faults: Fault[] = [];
+  const say = (text: string, name: string) => {
+    if (!faults.some((one) => one.text === text && one.values?.name === name)) faults.push({ text, values: { name } });
+  };
+  const named = ({ id, en, fr }: PackRename) => {
+    if (!en?.trim() && !fr?.trim()) say('Give the trade a name: {name}.', id || '?');
+  };
+  const known = (id: string) => {
+    if (!id) say('Choose a trade.', '');
+    else if (!Object.hasOwn(TRADE_NAMES, id)) say('The engine has no such trade: {name}.', id);
+  };
+
+  rename.forEach((one, index) => {
+    known(one.id);
+    if (!one.id) return;
+    named(one);
+    if (forbid.includes(one.id)) say('This trade is both renamed and removed: {name}.', one.id);
+    if (rename.findIndex((other) => other.id === one.id) !== index) say('This trade is there twice: {name}.', one.id);
+  });
+  for (const id of forbid) {
+    known(id);
+    if (isCraft(id)) say('People of the chronicle take up this craft, so it can only be renamed: {name}.', id);
+  }
+  add.forEach((one, index) => {
+    if (!one.id.trim()) { say('Give each new trade an id.', ''); return; }
+    named(one);
+    if (Object.hasOwn(TRADE_NAMES, one.id)) say('The engine has a trade of this id. Rename that one instead: {name}.', one.id);
+    if (add.findIndex((other) => other.id === one.id) !== index) say('This trade is there twice: {name}.', one.id);
+    if (!TRADE_FAMILIES.some((family) => family === one.family) || !TIERS.some((tier) => tier === one.tier)) {
+      say('Choose the kind of work and the smallest place: {name}.', one.id);
+    }
+    if (!(one.weight !== undefined && one.weight > 0 && one.weight <= 10)) {
+      say('How common it is goes from just above 0 to 10: {name}.', one.id);
+    }
+  });
+  return faults;
 }
 
 function faultsOfSheet(sheet: Sheet): Fault[] {

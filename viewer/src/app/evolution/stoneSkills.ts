@@ -191,6 +191,7 @@ export function practice(
   contact: number,
   heritage: number,
   random: () => number,
+  attention: (skill: number) => number = () => 1,
 ) {
   const before = skills.slice();
   const teachers = Math.min(1, people / 100);
@@ -204,7 +205,7 @@ export function practice(
       if (random() > chance * use * (0.35 + 0.65 * teachers)) continue;
     }
     const gain =
-      (use * (0.022 + 0.046 * teachers + 0.034 * contact) * (heritage === i ? 1.28 : 1)) /
+      (use * (0.022 + 0.046 * teachers + 0.034 * contact) * (heritage === i ? 1.28 : 1) * attention(i)) /
       (1 + 0.28 * requirements[i].length);
     const decay = (0.006 + 0.016 * (1 - teachers)) * (1 - use) + (use < 0.2 ? 0.16 * (1 - use / 0.2) : 0);
     const value = before[i] + (1 - before[i]) * gain - before[i] * decay;

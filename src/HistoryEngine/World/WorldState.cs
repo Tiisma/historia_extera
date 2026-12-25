@@ -90,6 +90,14 @@ public sealed class WorldState
     private Roadbed? _roadbed;
 
     /// <summary>
+    /// Finds the ways travellers take, in a world with <see cref="WorldConfig.RealWays"/>. Built on
+    /// first use, from the same grid as <see cref="Roadbed"/>.
+    /// </summary>
+    public Wayfinder Wayfinder => _wayfinder ??= Wayfinder.Build(Terrain, Roadbed);
+
+    private Wayfinder? _wayfinder;
+
+    /// <summary>
     /// The route-graph search for this year's active trade routes, rebuilt only when the year
     /// changes.
     /// </summary>
@@ -135,6 +143,9 @@ public sealed class WorldState
 
     /// <summary>The authored peoples and where they belong, or null in a world that rolled its own.</summary>
     public AuthoredFounding? Peoples { get; internal set; }
+
+    /// <summary>The trades a town of this world can have.</summary>
+    internal TradeTable TradeTable => Peoples?.TradeTable ?? TownTrades.Standard;
 
     /// <summary>What keeps the written histories true, or null when nobody has one.</summary>
     public HistoryLock? History { get; internal set; }

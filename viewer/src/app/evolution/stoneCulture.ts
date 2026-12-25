@@ -1,27 +1,24 @@
-import { CAMP_SIZE, culture, type Band, type Contact, type Frame, type Habitat } from './stoneAgeModel.ts';
+import { CAMP_SIZE, culture, distanceKm, type Band, type Contact, type Frame, type Habitat } from './stoneAgeModel.ts';
 import { accessible, connections } from './stoneMigration.ts';
-import { canPractice, hasFish, index, PREREQUISITE, SKILLS } from './stoneSkills.ts';
+import { canPractice, PREREQUISITE, SKILLS } from './stoneSkills.ts';
+import { CUSTOM_KINDS, EMPHASES, leanings, renew, unlike } from './traditions.ts';
 
-// Traits are learned emphases (gathering, hunting, fishing, cold-weather craft),
-// distinct from proficiency. Neighbours can know how to fish equally well but
-// depend on fish very differently. Coefficients are hypotheses per century.
+// Traits are learned emphases (traditions.ts), distinct from proficiency. Neighbours can know how
+// to fish equally well but depend on fish very differently. Coefficients are hypotheses per century.
 function adapt(c: Habitat, b: Band, random: () => number) {
-  const s = b.skills;
-  const fish = c.fish ?? (hasFish(c) ? 0.12 : 0);
-  const wild = c.wild ?? 0.26 * c.quality;
-  const water = fish / Math.max(0.001, fish + wild);
-  const wet = Math.min(1, c.rain / 1100);
-  const target = [
-    (1 - water) * wet * s[index.foraging],
-    (1 - water) * (1 - 0.6 * wet) * s[index.hunting],
-    water * s[index.fishing],
-    Math.max(0, Math.min(1, (18 - c.temperature) / 20)) * s[index.sewing],
-  ];
+  const target = leanings(c, b);
   const prior = b.traits ?? target;
   b.traits = prior.map((x, k) =>
     Math.min(1, Math.max(0, x + 0.08 * (target[k] - x) + 0.04 * (random() - 0.5))),
   );
 }
+
+// Unlike lives keep neighbours apart: hunters of the heights and fishers of the shore trade and
+// teach, but winter and marry among their own. Beyond this they are not counted as one community.
+const KINDRED = 0.3;
+// Farther from its homeland than this, a tradition is no longer kept up by visits, even through a
+// chain of neighbours who each understand the next.
+const REACH_KM = 2200;
 
 // A contact is a two-way teaching relationship. Either party can visit, but
 // someone must be equipped for the route. Remember past visits with fading
@@ -75,7 +72,7 @@ function exchange(frame: Frame) {
       outside: new Map(),
       weight: 0,
       lessons: new Float32Array(SKILLS.length),
-      traits: [0, 0, 0, 0],
+      traits: EMPHASES.map(() => 0),
     });
   }
   function visit(i: number, j: number, weight: number) {
@@ -85,7 +82,7 @@ function exchange(frame: Frame) {
     circle.weight += weight;
     if (host.culture !== guest.culture) {
       circle.outside.set(guest.culture, (circle.outside.get(guest.culture) ?? 0) + weight);
-    } else if (weight >= 0.32) circle.kin.push(j);
+    } else if (weight >= 0.32 && unlike(host.traits!, guest.traits!) < KINDRED) circle.kin.push(j);
     for (let k = 0; k < circle.lessons.length; k++)
       if (guest.skills[k] >= PREREQUISITE && guest.skills[k] > host.skills[k] && canPractice(host.skills, k))
         circle.lessons[k] += weight * (guest.skills[k] - host.skills[k]);
@@ -144,12 +141,17 @@ interface Region {
 
 // Find communities connected by sustained ties within each tradition.
 // Sparse visits still convey skills; a single migration cannot erase a divide.
-function territories(frame: Frame, circles: Map<number, Circle>) {
+function territories(cells: Habitat[], frame: Frame, circles: Map<number, Circle>) {
   const seen = new Set<number>();
   const cores = new Map<number, Region>();
   const parts: Region[] = [];
-  for (const [start, first] of frame.bands) {
+  // Begin at the homelands still held, so that the line falls around them and does not wander.
+  const starts = new Set<number>();
+  for (const { id, region } of frame.cultures) if (frame.bands.get(region)?.culture === id) starts.add(region);
+  for (const region of frame.bands.keys()) starts.add(region);
+  for (const start of starts) {
     if (seen.has(start)) continue;
+    const first = frame.bands.get(start)!;
     const parent = first.culture;
     const part: Region = {
       parent,
@@ -157,7 +159,7 @@ function territories(frame: Frame, circles: Map<number, Circle>) {
       members: [start],
       mass: 0,
       skills: new Float32Array(SKILLS.length),
-      traits: [0, 0, 0, 0],
+      traits: EMPHASES.map(() => 0),
     };
     seen.add(start);
     for (const i of part.members) {
@@ -167,7 +169,7 @@ function territories(frame: Frame, circles: Map<number, Circle>) {
       for (let k = 0; k < part.skills.length; k++) part.skills[k] += b.people * b.skills[k];
       for (let k = 0; k < part.traits.length; k++) part.traits[k] += b.people * b.traits![k];
       for (const j of circles.get(i)!.kin) {
-        if (seen.has(j)) continue;
+        if (seen.has(j) || distanceKm(cells[start], cells[j]) > REACH_KM) continue;
         seen.add(j);
         part.members.push(j);
       }
@@ -180,8 +182,8 @@ function territories(frame: Frame, circles: Map<number, Circle>) {
   return { cores, parts };
 }
 
-function diverge(frame: Frame, circles: Map<number, Circle>) {
-  const { cores, parts } = territories(frame, circles);
+function diverge(cells: Habitat[], frame: Frame, circles: Map<number, Circle>) {
+  const { cores, parts } = territories(cells, frame, circles);
   for (const part of parts) {
     const core = cores.get(part.parent)!;
     // Evidence accumulates only while detached and practising differently.
@@ -210,6 +212,8 @@ function diverge(frame: Frame, circles: Map<number, Circle>) {
       part.centre,
       part.skills,
       frame.cultures[part.parent],
+      cells[part.centre],
+      part.traits,
     );
     frame.cultures.push(child);
     frame.events.push({
@@ -273,6 +277,36 @@ function assimilate(frame: Frame) {
   }
 }
 
+// A people's ways change while it stays the same people, and pass between peoples who meet.
+function customs(cells: Habitat[], frame: Frame) {
+  const homes = new Map<number, number>();
+  for (const [i, b] of frame.bands) {
+    const at = homes.get(b.culture);
+    if (at === undefined || b.people > frame.bands.get(at)!.people) homes.set(b.culture, i);
+  }
+  const met = new Map<number, Set<number>>();
+  for (const { from, to } of frame.contacts) {
+    const a = frame.bands.get(from)!.culture, b = frame.bands.get(to)!.culture;
+    if (a === b) continue;
+    for (const [one, other] of [[a, b], [b, a]]) {
+      if (!met.has(one)) met.set(one, new Set());
+      met.get(one)!.add(other);
+    }
+  }
+  const before = frame.cultures.slice();
+  for (const [id, region] of homes) {
+    const { customs: held } = before[id];
+    if (!held) continue;
+    const neighbours = [...(met.get(id) ?? [])].flatMap((other) => before[other].customs ?? []);
+    const next = renew(cells[region], frame.bands.get(region)!.skills, id, frame.year, held, neighbours);
+    if (!next) continue;
+    // A new record: earlier millennia keep the old one.
+    frame.cultures[id] = { ...before[id], customs: next };
+    const kind = CUSTOM_KINDS.find((one) => next[one] !== held[one])!;
+    frame.events.push({ year: frame.year, region, kind: 'custom', culture: id, custom: next[kind] });
+  }
+}
+
 export function evolveCultures(
   cells: Habitat[],
   frame: Frame,
@@ -283,6 +317,7 @@ export function evolveCultures(
   for (const [i, b] of frame.bands) adapt(cells[i], b, random);
   network(cells, frame, moves, random, exchangeRate);
   const circles = exchange(frame);
-  diverge(frame, circles);
+  diverge(cells, frame, circles);
   assimilate(frame);
+  customs(cells, frame);
 }

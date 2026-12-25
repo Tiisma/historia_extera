@@ -290,6 +290,49 @@ Then name the file in `pack.json`:
 
 Your own account of how a people began stays as you wrote it. The two stories stand side by side.
 
+## Trades of your own
+
+The page of a town lists what its people lived by. `trades`, in `pack.json`, changes that list for the whole world:
+
+```json
+"trades": {
+  "rename": { "smith": { "en": "Emberwrights", "fr": "Braisiers" }, "tailor": "Threadwrights" },
+  "forbid": ["spectaclemaker", "distiller"],
+  "add": [
+    { "id": "bellwright", "name": { "en": "Bellwrights", "fr": "Campaniers" }, "family": "Metal", "tier": "Town",
+      "weight": 0.1, "needs": ["Ore", "Fuel"], "craft": "Smith" }
+  ]
+}
+```
+
+`rename` and `forbid` take ids from the [list of trades](../reference/export.md#the-trades-of-a-town-schema-77). A name is
+one text for every language, or one for `en`, `fr` or both. Where a language is missing, a renamed trade keeps the
+engine’s word and an added one shows the other language. An added trade has these fields:
+
+| Field | What it does |
+|---|---|
+| `id` | A handle of your own, which no other trade has. Needed |
+| `name` | What the page calls those who do it, so in the plural. Needed |
+| `family` | Where it is listed: `Fields`, `Herds`, `Wood`, `Building`, `Mines`, `Metal`, `Fire`, `Cloth`, `Leather`, `Table`, `Care`, `Letters`, `Roads`, `Water` or `Civic`. Needed |
+| `tier` | The smallest place that has it: `Hamlet`, `Village`, `Town` or `City`. Needed |
+| `weight` | How common it is beside the others, above 0 and up to 10: a smith is 1, a tailor 0.55, a hatter 0.12. Needed |
+| `onTheLand` | `true` for a living off the country, counted in households. Left out: a shop |
+| `needs` | What the place must have, all of it: `Ore`, `Fuel`, `Stone`, `Woods` (around the town), `Timber` (here or one route away), `Wool`, `Hides`, `Grain`, `Fields`, `Pasture`, `Clay`, `RunningWater`, `Coast`, `Seagoing`, `Fishery` (it lives by fishing), `SaltGround`, `Curing` (salt or a cold sea wind), `Wealth`, `Connected` (it has a trade route), `Junction` (three routes or more meet there), `Market`, `Sand`, `Library`, `Mine` (it lives by its mine), `Vines` (the climate suits them), `Walls`, `Seat` (a capital), `Priests` |
+| `craft` | The craft it is a specialty of, such as `Smith`. Some of the smiths in the chronicle then keep this trade |
+
+- **No event changes.** The same seed tells the same history. Only the trades of towns and the specialties of craftsmen differ.
+- Every place shares its shops among its trades, so one more leaves a little less for the others, and a small place may
+  not have room for a rare one.
+- Trades that stand on a forbidden one go with it: `cabinetmaker` with `joiner`, `tiler` with `tilemaker`, `plasterer` with
+  `limeburner`, `embroiderer` with `tailor`, `illuminator` with `parchmentmaker`.
+- The crafts marked with a star in the list cannot be forbidden, because the chronicle names people who take them up. A new
+  name for one is used in the lists of trades. The chronicle and the pages of its craftsmen keep the engine’s word.
+- The numbers on a town’s plan mark the best known trades of the engine. When one is forbidden, the next takes its number.
+  A trade you add has none.
+
+In the viewer, **Edit the peoples** has a **Trades** page for this. It gives you `trades.json`, to put beside `pack.json`: it takes
+the place of the `trades` written there. Delete it to go back.
+
 ## Names
 
 A list has the sections `[given]`, `[given.female]` and `[place]`, and optionally `[placesuffix]` and
@@ -300,7 +343,7 @@ sections is given to both sexes.
 
 ## Mistakes
 
-The pack, its histories and its schedule are read strictly. Two facts that rule each other out, an unknown key, a missing file or a value out of range stops the run with the
+The pack, its histories, its schedule and its trades are read strictly. Two facts that rule each other out, an unknown key, a missing file or a value out of range stops the run with the
 people and the field or fact named.
 
 ## Sharing a world

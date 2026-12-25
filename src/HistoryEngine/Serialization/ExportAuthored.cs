@@ -18,6 +18,7 @@ namespace HistoryEngine.Serialization;
 /// <param name="CanonEvents">Events that are a written fact, by event id.</param>
 /// <param name="Scheduled">Entities that exist because the author asked for them.</param>
 /// <param name="ScheduledEvents">Events that are an instruction carried out, by event id.</param>
+/// <param name="TradeNames">The author's words for the trades renamed or added, by trade id.</param>
 public sealed record ExportAuthored(
     string? Name,
     IReadOnlyList<ExportAuthoredPeople> Peoples,
@@ -27,7 +28,8 @@ public sealed record ExportAuthored(
     IReadOnlyList<EntityId> Scheduled,
     IReadOnlyList<int> ScheduledEvents,
     ExportOrigins? Origins,
-    ExportEnding? Ending);
+    ExportEnding? Ending,
+    IReadOnlyDictionary<string, TradeName>? TradeNames = null);
 
 /// <summary>The day the author ends the world, which is in the last year of the run.</summary>
 public sealed record ExportEnding(string Name, string Text, int Year);

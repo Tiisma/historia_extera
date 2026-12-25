@@ -106,6 +106,7 @@ import {
   type SalientMemory,
   type Undertaking,
 } from '../types';
+import { specialtyName } from '../trades.ts';
 
 import { EntityColumns } from '../components/EntityColumns';
 import { dispositionDials } from './valueDials';
@@ -180,7 +181,7 @@ export function FigurePage({ world, figure, disaster }: { world: World; figure: 
   // "Guild" cannot, and the craft outlives the guild membership that gave it. With a grade it is
   // named the way the rolls named it — "Master mason" — because that is the distinction the
   // ladder exists to draw, and a page that showed only "Mason" would hide it.
-  const craftLabel =
+  const craftName =
     figure.craft && figure.craft !== 'None'
       ? grade && grade.grade !== 'None'
         ? figure.craft === 'Sailor'
@@ -188,6 +189,7 @@ export function FigurePage({ world, figure, disaster }: { world: World; figure: 
           : `${tr(CRAFT_GRADE_LABELS[grade.grade])} ${(tr(CRAFT_LABELS[figure.craft]) ?? figure.craft).toLowerCase()}`
         : (tr(CRAFT_LABELS[figure.craft]) ?? figure.craft)
       : undefined;
+  const craftLabel = craftName && figure.specialty ? `${craftName} · ${specialtyName(figure.specialty, language, world.export.authored?.tradeNames)}` : craftName;
   const trade = atLatest
     ? craftLabel ??
       (figure.occupation && figure.occupation !== 'None'

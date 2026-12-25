@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useState } from 'react';
 import type { Point } from '../mapView.ts';
 import type { World } from '../store';
 import { knownLayout, townLayout, type Layout } from '../town/layout.ts';
-import { chooseTowns, type Detail } from '../town/onMap.ts';
+import { chooseTowns, turnFor, type Detail } from '../town/onMap.ts';
 import { stateAt } from '../town/state.ts';
 import { paintedShapes, paintOf, townSilhouette } from '../town/painted.ts';
 import { reachOf } from '../town/svg.ts';
@@ -10,7 +10,10 @@ import type { Settlement } from '../types';
 
 /** Where a point of the map goes in the drawing, and how many pixels one unit of the map is there. */
 export interface TownView {
-  lay: (point: Point, width: number) => { matrix: number[]; pixels: number } | null;
+  /** `wide` is how much longer a step east is there than on the square map. */
+  lay: (point: Point, width: number) => { matrix: number[]; pixels: number; wide?: number } | null;
+  /** On a globe: where a point of the map is seen, if it is, and how wide a line of one unit is drawn. */
+  globe?: { project: (point: Point) => Point | null; lines: number };
 }
 
 export interface MapTown extends Point {
@@ -36,7 +39,7 @@ export default function TownsOnMap({ world, towns, year, view, onShown }: {
 }) {
   const near = towns.flatMap((town) => {
     const laid = view.lay(town, town.width);
-    return laid ? [{ ...town, matrix: laid.matrix, pixels: laid.pixels * town.width }] : [];
+    return laid ? [{ ...town, matrix: laid.matrix, wide: laid.wide ?? 1, pixels: laid.pixels * town.width }] : [];
   });
   const chosen = chooseTowns(near);
   const failed = useIdleLayouts(world, chosen.map(({ town }) => town.settlement));
@@ -71,7 +74,7 @@ export default function TownsOnMap({ world, towns, year, view, onShown }: {
         <g
           key={town.settlement.id}
           data-town={town.settlement.id}
-          transform={`matrix(${town.matrix.join(' ')}) scale(${town.width / 2})`}
+          transform={`matrix(${town.matrix.join(' ')}) rotate(${turnFor(layout.facts.water.sea, town.wide)}) scale(${town.width / 2})`}
           opacity={town.faded ? 0.35 : town.colour ? 1 : 0.6}
         >
           <Drawing layout={layout} detail={detail} year={year} />

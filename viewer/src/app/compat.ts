@@ -67,6 +67,7 @@ export const ADDED_IN: readonly { since: number; feature: string }[] = [
   { since: 72, feature: 'whether a lost thing was destroyed, left behind or carried off, and who went after it' },
   { since: 72, feature: 'what a manual teaches, and the sieges, works or roads it rests on' },
   { since: 72, feature: 'the works craftsmen and scribes began, and whether they finished them' },
+  { since: 77, feature: 'the trades each town’s people lived by, through the years' },
   { since: 76, feature: 'the gods, beliefs and holy places an author wrote, and the day their world ends' },
   { since: 73, feature: 'the libraries and universities towns founded, and what was lost with them' },
   { since: 75, feature: 'the legends told of people long dead, and the older books they came from' },

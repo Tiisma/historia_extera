@@ -31,6 +31,7 @@ export interface SavedWorld {
     civs: number;
     size: number;
     eastWestPeriodic: boolean;
+    realWays?: boolean;
   } | null;
   engineVersion?: string | null;
   eventCount?: number | null;

@@ -459,6 +459,10 @@ public sealed class Figure
     /// </remarks>
     public Craft Craft { get; set; } = Craft.None;
 
+    /// <summary>The narrower trade they keep within their craft, as <see cref="World.TownTrades"/> names it.</summary>
+    /// <remarks>Null for the whole of the craft. For the reader alone: no decision asks for it.</remarks>
+    public string? Specialty { get; set; }
+
     /// <summary>The year they entered the trade. Zero while they have none.</summary>
     /// <remarks>
     /// Standing in a guild is time served, and <see cref="World.Guilds"/> has to weigh it without

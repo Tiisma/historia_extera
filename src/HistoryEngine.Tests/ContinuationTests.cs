@@ -50,6 +50,24 @@ public sealed class ContinuationTests : IDisposable
         AssertSame(expected, WorldExporter.ToJson(HistoryRun.Continue(path, 240).ToExport()));
     }
 
+    /// <summary>
+    /// A route's ways are part of what is saved, before and after its ships reach the high sea.
+    /// </summary>
+    [Theory]
+    [InlineData(11UL, 120, false)]
+    [InlineData(11UL, 270, false)]
+    [InlineData(3UL, 120, true)]
+    public void AContinuedWorldKeepsItsRealWays(ulong seed, int first, bool periodic)
+    {
+        WorldConfig config = TestWorlds.Standard(seed) with { RealWays = true, EastWestPeriodic = periodic };
+        string expected = WorldExporter.ToJson(HistoryRun.Execute(config).ToExport());
+        Assert.Contains("\"ways\":", expected);
+
+        string path = Save(HistoryRun.Execute(config with { Years = first }), "world.json.gz");
+
+        AssertSame(expected, WorldExporter.ToJson(HistoryRun.Continue(path, 300).ToExport()));
+    }
+
     /// <summary>What an author wrote is dated against the last year, so there is no rest to carry on with.</summary>
     [Fact]
     public void AWorldWithAuthoredPeoplesIsNotSavedToBeContinued()

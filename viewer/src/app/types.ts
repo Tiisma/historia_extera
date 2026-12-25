@@ -11,7 +11,7 @@
  */
 
 /** The schema the current engine writes. `compat.ts` has the oldest one the viewer reads. */
-export const SCHEMA_VERSION = 76;
+export const SCHEMA_VERSION = 77;
 
 /**
  * Whether an event carries the history or merely records a life.
@@ -95,7 +95,12 @@ export interface Authored {
   origins?: Origins;
   /** The day the author ends the world, in its last year (schema 76). */
   ending?: { name: string; text: string; year: number };
+  /** The author's words for the trades they renamed or added (schema 77). */
+  tradeNames?: TradeNames;
 }
+
+/** By trade id. Either language may be missing. */
+export type TradeNames = Readonly<Record<string, { en?: string; fr?: string }>>;
 
 export interface AuthoredPeople {
   /** Its id in the pack. */
@@ -236,6 +241,8 @@ export interface ExportMeta {
   generation?: {
     version: number;
     initialCivilizations: number;
+    /** Present when journeys and marches followed the ground. */
+    realWays?: boolean;
     terrainSource: string;
     unsupportedReason?: string;
   };
@@ -1622,6 +1629,23 @@ export interface Settlement {
    * and empty too in an export written before schema 70, which `practices.ts` tells apart.
    */
   practices: PracticeHolding[];
+  /** What its people lived by, through the years. Absent in an export written before schema 77. */
+  trades?: TownTradeSpan[];
+}
+
+/** The kind of work a trade belongs to. */
+export type TradeFamily =
+  | 'Fields' | 'Herds' | 'Wood' | 'Building' | 'Mines' | 'Metal' | 'Fire' | 'Cloth' | 'Leather' | 'Table' | 'Care' | 'Letters'
+  | 'Roads' | 'Water' | 'Civic';
+
+/** One trade of a town. The engine works these out; nothing in the history follows from them. */
+export interface TownTradeSpan {
+  trade: string;
+  family: TradeFamily;
+  /** Counted in households that live off the country, not in shops. */
+  onTheLand: boolean;
+  /** Year and count by turns. A count of 0 is the year it was gone. */
+  steps: number[];
 }
 
 /** How a town came to hold a learned craft. */
@@ -1725,6 +1749,15 @@ export interface TradeRoute {
   peakTraffic: number;
   /** The road, if this link ever earned one. Absent on most routes and on every coastal one. */
   road?: Road;
+  /** The ways its traffic took, oldest first. Only in a world generated with real ways. */
+  ways?: RouteWay[];
+}
+
+/** One way a route's traffic took, from `since` until the next in the list. A road, once built, replaces it. */
+export interface RouteWay {
+  since: number;
+  kind: 'Land' | 'River' | 'Coast' | 'HighSea';
+  length: number;
 }
 
 export type DeathCause =
@@ -2859,6 +2892,8 @@ export interface Figure {
    * 'None' — for everyone who was never in a guild. See `compat.ts`.
    */
   craft?: Craft;
+  /** The narrower trade they kept within the craft, if any (schema 77). See `trades.ts`. */
+  specialty?: string;
   /**
    * Stages of the trade they reached, oldest first. Empty for everyone who never took a craft,
    * and empty — not absent — in exports written before schema 59: a container the loader

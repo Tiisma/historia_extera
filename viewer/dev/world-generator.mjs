@@ -131,6 +131,7 @@ const RUN_HISTORY = 20;
  *   civs: number,
  *   size: number,
  *   eastWestPeriodic: boolean,
+ *   realWays?: boolean,
  *   orogen?: boolean,
  *   prehistoryYear?: number,
  * }} RunParams
@@ -379,7 +380,8 @@ function generatorEndpoint() {
               if (!query.get(key)) throw new Error(`missing ${key}`);
             }
             const inherited = query.has('prehistoryYear') || query.has('prehistoryBytes');
-            params = readParams({ ...Object.fromEntries(query), eastWestPeriodic: periodic === 'true' }, inherited);
+            const given = { ...Object.fromEntries(query), eastWestPeriodic: periodic === 'true', realWays: query.get('realWays') === 'true' };
+            params = readParams(given, inherited);
             if (inherited) {
               const year = Number(query.get('prehistoryYear'));
               const bytes = Number(query.get('prehistoryBytes'));
@@ -454,6 +456,7 @@ function generatorEndpoint() {
                 '--size',
                 String(params.size),
                 ...(params.eastWestPeriodic ? ['--east-west-periodic'] : []),
+                ...(params.realWays ? ['--real-ways'] : []),
                 ...(staged.terrain ? ['--terrain', staged.terrain] : []),
               ]),
           '--out',
@@ -872,9 +875,10 @@ function stateName(name) {
  */
 function worldNameFor(params, years) {
   const boundary = params.eastWestPeriodic ? '-ewp' : '';
+  const ways = params.realWays ? '-ways' : '';
   const inherited = params.prehistoryYear === undefined ? '' : `-p${params.prehistoryYear}`;
   const planet = params.orogen ? '-orogen' : '';
-  return `world-s${params.seed}-y${years}-c${params.civs}-z${params.size}${boundary}${inherited}${planet}.json.gz`;
+  return `world-s${params.seed}-y${years}-c${params.civs}-z${params.size}${boundary}${ways}${inherited}${planet}.json.gz`;
 }
 
 /**
@@ -1326,6 +1330,7 @@ function readParams(body, inherited = false) {
     civs,
     size,
     eastWestPeriodic: readBoolean('eastWestPeriodic', given.eastWestPeriodic, false),
+    ...(readBoolean('realWays', given.realWays, false) ? { realWays: true } : {}),
   };
 }
 

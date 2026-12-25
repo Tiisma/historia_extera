@@ -22,6 +22,7 @@ import {
   type Habitat,
 } from './stoneAgeModel.ts';
 import { techniques, index, type Skill } from './stoneSkills.ts';
+import { EMPHASES, emphasisText, leading, traditionNames } from './traditions.ts';
 import { Farming } from './Farming';
 import { Subsistence } from './Subsistence';
 import { SkillTree } from './SkillTree';
@@ -30,7 +31,7 @@ import { distantHomes, regionsOf, type Homes } from './cradles.ts';
 import type { PlanetTerrain } from './terrain.ts';
 import './prehistory.css';
 
-const layers = ['density', 'routes', 'culture', 'mixing', 'food', 'farming', 'skills'] as const;
+const layers = ['density', 'routes', 'culture', 'emphasis', 'mixing', 'food', 'farming', 'skills'] as const;
 type Layer = (typeof layers)[number];
 /** Where the first people appear. */
 type Start = 'recorded' | 'best' | 'lands' | 'own';
@@ -40,6 +41,10 @@ function rgb(id: number) {
   return [0, 2.094, 4.189].map((offset) => Math.round(169 + 82 * Math.cos(angle + offset)));
 }
 const colour = (id: number) => 'rgb(' + rgb(id).join(',') + ')';
+// One colour for each kind of work, in the order of EMPHASES, told apart in shade as well as hue.
+const WORK = [
+  [126, 200, 92], [214, 94, 70], [64, 150, 232], [226, 232, 240], [196, 142, 82], [150, 138, 160], [36, 214, 196], [232, 128, 206],
+] as const;
 // Scale to the next power of two so exceptionally dense settlements stay
 // distinguishable. The legend updates with the selected snapshot.
 function densityCeiling(cells: Habitat[], frame: Frame) {
@@ -78,6 +83,8 @@ function distribution(cells: Habitat[], frame: Frame, layer: Layer, skill: Skill
       const a = rgb(b.culture),
         other = rgb(b.minority);
       overlay.data.set([...a.map((v, k) => v * (1 - b.share) + other[k] * b.share), 212], p);
+    } else if (layer === 'emphasis') {
+      if (b.traits) overlay.data.set([...WORK[leading(b.traits)], 205], p);
     } else if (layer === 'skills') {
       const v = b.skills[index[skill]];
       overlay.data.set([43 + 212 * v, 105 + 120 * v, 200 - 118 * v, 205], p);
@@ -104,7 +111,9 @@ const en = {
   density: 'Density',
   food: 'Food',
   'food-hint': 'Green shows plants and game, blue shows fish. Brighter areas offer more food.',
-  culture: 'Culture',
+  culture: 'Traditions',
+  emphasis: 'Specialties',
+  'emphasis-hint': 'What people do most in each region.',
   skills: 'Skills',
   mixing: 'Mixing',
   terrain: 'Terrain',
@@ -174,8 +183,10 @@ const french: typeof en = {
   food: 'Vivres',
   'food-hint':
     'Le vert indique les plantes et le gibier, le bleu le poisson. Les zones claires sont plus riches.',
-  culture: 'Culture',
-  skills: 'Savoirs',
+  culture: 'Traditions',
+  emphasis: 'Spécialités',
+  'emphasis-hint': 'Ce que l’on fait le plus dans chaque région.',
+  skills: 'Savoir-faire',
   mixing: 'Échanges',
   terrain: 'Relief',
   habitats: 'Foyer',
@@ -392,8 +403,8 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, homes, onSta
   const labels = {
     farming: l.farming,
     food: fr ? 'Ressources' : 'Living',
-    skills: fr ? 'Savoirs' : 'Skills',
-    culture: 'Cultures',
+    skills: fr ? 'Savoir-faire' : 'Skills',
+    culture: 'Traditions',
     events: fr ? 'Événements' : 'Events',
   };
   function readPanel(k: Panel) {
@@ -535,7 +546,7 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, homes, onSta
                         setLayer(k);
                         if (k === 'food' || k === 'density') setPanel('food');
                         else if (k === 'routes') setPanel('events');
-                        else if (k === 'mixing') setPanel('culture');
+                        else if (k === 'mixing' || k === 'emphasis') setPanel('culture');
                         else setPanel(k);
                       }}
                     >
@@ -558,6 +569,13 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, homes, onSta
             </div>
           )}
           {hint && <p className="he-prehistory-hint">{hint}</p>}
+          {stone && layer === 'emphasis' && (
+            <ul className="he-work-legend">
+              {EMPHASES.map((name, k) => (
+                <li key={name}><i style={{ backgroundColor: 'rgb(' + WORK[k].join(',') + ')' }} />{emphasisText[name][fr ? 1 : 0]}</li>
+              ))}
+            </ul>
+          )}
           {markers.length > 0 && (
             <select
               className="he-prehistory-place"
@@ -609,7 +627,7 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, homes, onSta
                     <small>
                       {fmt(local?.people ?? 0)} {fr ? 'personnes' : 'people'}
                       {local
-                        ? ' · Culture ' + (local.culture + 1)
+                        ? ' · ' + traditionNames(frame.cultures)[local.culture]
                         : loss
                           ? ' · ' +
                             (fr ? 'Dépeuplée en ' : 'Abandoned in ') +
@@ -697,8 +715,8 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, homes, onSta
                     <summary>{l.model}</summary>
                     <p>
                       {fr
-                        ? `Chaque siècle, les groupes migrent et échangent leurs savoirs. Sous ${MIN_BAND} personnes, la région se vide. Une tradition peut se diviser si les échanges restent faibles et les pratiques divergent. Chaque communauté survivante devient un établissement dans l’histoire écrite.`
-                        : `Each century, groups move and share skills. Below ${MIN_BAND} people, a region empties. Traditions can branch when contact stays weak and practices diverge. Each surviving community becomes a settlement in recorded history.`}
+                        ? `Chaque siècle, les groupes migrent et échangent leurs savoir-faire. Sous ${MIN_BAND} personnes, la région se vide. On apprend d’abord ce que l’on pratique le plus. Une tradition se divise si les échanges faiblissent, si la distance grandit ou si les modes de vie s’éloignent. Ses coutumes passent aux suivantes et changent avec le temps. Chaque communauté survivante devient un établissement dans l’histoire écrite.`
+                        : `Each century, groups move and share skills. Below ${MIN_BAND} people, a region empties. People learn first what they do most. A tradition divides when contact weakens, distance grows or ways of life part. Its customs pass on, and change with time. Each surviving community becomes a settlement in recorded history.`}
                     </p>
                   </details>
                 </>

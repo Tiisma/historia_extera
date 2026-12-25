@@ -281,6 +281,9 @@ public sealed record PeoplePack
     /// <summary>A schedule kept in a file of its own, as the viewer's form saves it.</summary>
     public const string ScheduleName = "schedule.json";
 
+    /// <summary>The trades kept in a file of their own, likewise.</summary>
+    public const string TradesName = "trades.json";
+
     /// <summary>End of the name of a file holding one people's sheet, after the people's id.</summary>
     public const string SheetEnding = ".sheet.json";
 
@@ -302,6 +305,9 @@ public sealed record PeoplePack
 
     /// <summary>The day the world ends, in the last year. Left out, the history simply stops.</summary>
     public AuthoredEnding? Ending { get; init; }
+
+    /// <summary>What the author changes in the trades of the towns.</summary>
+    public AuthoredTrades? Trades { get; init; }
 
     [JsonIgnore]
     public Prehistory? Before { get; init; }
@@ -373,6 +379,7 @@ public sealed record PeoplePack
         ReadHistories(peoples, root, hasher);
 
         pack = WithSchedule(pack, root, hasher);
+        pack = WithTrades(pack, root, hasher);
         pack = WithAdopted(pack, peoples, root, hasher);
         pack = WithOrigins(pack, root, hasher);
         if (branch is not null) pack = WithBranch(pack, branch, hasher);
@@ -432,6 +439,28 @@ public sealed record PeoplePack
     {
         string file = Path.Combine(root, ScheduleName);
         return File.Exists(file) ? pack with { Schedule = ReadSchedule(file, ScheduleName, hasher) } : pack;
+    }
+
+    /// <summary>Takes the trades from their own file, when there is one, in place of the pack's.</summary>
+    private static PeoplePack WithTrades(PeoplePack pack, string root, IncrementalHash hasher)
+    {
+        string file = Path.Combine(root, TradesName);
+        if (!File.Exists(file)) return pack;
+
+        byte[] bytes = File.ReadAllBytes(file);
+        Feed(hasher, bytes);
+        try
+        {
+            return pack with
+            {
+                Trades = JsonSerializer.Deserialize<AuthoredTrades>(WithoutMark(bytes), Options)
+                    ?? throw new PeoplePackException($"{TradesName} is empty"),
+            };
+        }
+        catch (JsonException ex)
+        {
+            throw new PeoplePackException($"{TradesName}, {ex.Path ?? "$"}: {ex.Message}", ex);
+        }
     }
 
     private static AuthoredInstruction[] ReadSchedule(string file, string name, IncrementalHash hasher)
@@ -673,6 +702,8 @@ public sealed record PeoplePack
                 throw new PeoplePackException("ending: 'atSea' and 'atSeaFromCoast' must be from 0 to 1");
             }
         }
+
+        Trades?.Validate();
 
         for (int i = 0; i < Peoples.Count; i++)
         {

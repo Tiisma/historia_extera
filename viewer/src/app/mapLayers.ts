@@ -1,3 +1,4 @@
+import { seaward } from './town/shore.ts';
 import { hasWalls, type WallSpan } from './walls.ts';
 import { isStanding } from './houseOfLetters.ts';
 import { residenceAt } from './residences.ts';
@@ -328,6 +329,9 @@ function waterward(
   raster: DecodedRaster,
   prefer: WaterKind,
 ): { dx: number; dy: number } {
+  const sea = prefer === 'sea' ? seaward(settlement, world, raster) : undefined;
+  if (sea !== undefined) return clampOffset(Math.cos(sea), Math.sin(sea));
+
   const fromRaster = rasterWater(settlement, world, raster, prefer);
   const fromRiver = nearestRiver(settlement, world);
 

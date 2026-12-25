@@ -85,6 +85,16 @@ public sealed record WorldConfig
     /// </remarks>
     public double UnitsPerTravelDay { get; init; } = 12.0;
 
+    /// <summary>
+    /// Whether journeys and marches are charged for the way the ground offers, not the straight line.
+    /// </summary>
+    /// <remarks>
+    /// Changes who gets home before winter and who reaches a battle, so a world with it is a different
+    /// history from the same seed without it. Trade, plague and settlement keep the straight
+    /// distance. See <see cref="Wayfinder"/>.
+    /// </remarks>
+    public bool RealWays { get; init; }
+
     public TerrainSettings Terrain { get; init; } = new();
 
     /// <summary>
@@ -192,6 +202,9 @@ public sealed record WorldConfig
             // Likewise: a world of rolled peoples hashes as it always has.
             if (PeoplesSource.Length > 0) Append(nameof(PeoplesSource), PeoplesSource);
 
+            // Likewise: every earlier world travelled in straight lines.
+            if (RealWays) Append(nameof(RealWays), RealWays);
+
             // Likewise: every earlier world rolled its own sky.
             if (AstraSeed is { } astra) Append(nameof(AstraSeed), astra);
 
@@ -238,7 +251,7 @@ public sealed record WorldConfig
     /// <remarks>
     /// <para>A ceiling rather than a count: <see cref="TerrainSource"/> contributes only when a
     /// foreign terrain backend is in play, <see cref="PeoplesSource"/> only when a pack of peoples
-    /// is, <see cref="EastWestPeriodic"/> only when enabled, <see cref="Latitudes"/> only when the
+    /// is, <see cref="EastWestPeriodic"/> and <see cref="RealWays"/> only when enabled, <see cref="Latitudes"/> only when the
     /// map is part of a planet, and
     /// <see cref="Calendar"/> only when the world does not keep the standard year — preserving
     /// hashes from worlds generated before any of those options existed.</para>
@@ -246,7 +259,7 @@ public sealed record WorldConfig
     /// <para>Fields, not appended keys: <see cref="Calendar"/> is one field carrying two numbers,
     /// and both go in when it goes in.</para>
     /// </remarks>
-    public const int HashedFieldCount = 27;
+    public const int HashedFieldCount = 28;
 
     public void Validate()
     {

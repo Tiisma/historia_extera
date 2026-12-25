@@ -122,6 +122,7 @@ public sealed class TradeRouteSystem : ISystem
             double strength = Strength(world, a, b, yards);
             route.Traffic = strength;
             route.Hulled = Hulled(a, b, yards);
+            RouteWays.Keep(world, route, year);
             if (strength > route.PeakTraffic) route.PeakTraffic = strength;
 
             if (strength < DeclineThreshold)
@@ -234,6 +235,7 @@ public sealed class TradeRouteSystem : ISystem
             };
 
             world.TradeRoutes.Add(route);
+            RouteWays.Keep(world, route, year);
             degree[a]++;
             degree[b]++;
             connected[a, b] = true;
@@ -340,6 +342,8 @@ public sealed class TradeRouteSystem : ISystem
     {
         if (!a.IsActive || !b.IsActive || Capacity(a) == 0 || Capacity(b) == 0) return 0.0;
 
+        // The straight line even where the world has real ways (WorldConfig.RealWays): those are
+        // for travel and war.
         double distance = world.Distance(a.X, a.Z, b.X, b.Z);
         if (distance > MaximumDistance) return 0.0;
 

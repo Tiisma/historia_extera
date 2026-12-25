@@ -40,11 +40,15 @@ public sealed class AuthoredFounding
     private AuthoredFounding(PeoplePack pack)
     {
         _pack = pack;
+        TradeTable = pack.Trades?.Table() ?? TownTrades.Standard;
         _realms = new EntityId[pack.Peoples.Count];
         for (int i = 0; i < _realms.Length; i++) _realms[i] = EntityId.None;
     }
 
     internal PeoplePack Pack => _pack;
+
+    /// <summary>The trades of the towns, as the pack changes them.</summary>
+    internal TradeTable TradeTable { get; }
 
     /// <summary>Wishes the world could not meet, in plain words.</summary>
     public IReadOnlyList<string> Notes => _notes;

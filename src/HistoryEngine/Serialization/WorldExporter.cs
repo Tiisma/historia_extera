@@ -715,7 +715,8 @@ public static class WorldExporter
                 Fortunes: Snapshot(settlement.Fortunes),
                 Support: SupportOf(world, settlement, traffic, hinterland, routes),
                 CraftSupplyChanges: settlement.CraftSupplyChanges?.ToArray(),
-                Practices: BuildPractices(settlement)));
+                Practices: BuildPractices(settlement),
+                Trades: settlement.TradesIn(world)));
         }
 
         return list;
@@ -798,7 +799,8 @@ public static class WorldExporter
                 EndedYear: route.EndedYear,
                 Traffic: route.Traffic,
                 PeakTraffic: route.PeakTraffic,
-                Road: ExportRoadOf(route)));
+                Road: ExportRoadOf(route),
+                Ways: ExportWaysOf(route)));
         }
 
         return list;
@@ -830,6 +832,19 @@ public static class WorldExporter
             PavedYear: road.PavedYear,
             Length: Math.Round(road.Length, 1),
             Points: points);
+    }
+
+    private static List<ExportRouteWay>? ExportWaysOf(TradeRoute route)
+    {
+        if (route.Ways.Count == 0) return null;
+
+        var ways = new List<ExportRouteWay>(route.Ways.Count);
+        foreach (RouteWay way in route.Ways)
+        {
+            ways.Add(new ExportRouteWay(way.Since, way.Kind, Math.Round(way.Length, 1)));
+        }
+
+        return ways;
     }
 
     private static List<ExportReligion> BuildReligions(WorldState world)
@@ -1111,7 +1126,8 @@ public static class WorldExporter
             MotherId: OrNull(figure.MotherId),
             FatherId: OrNull(figure.FatherId),
             ChildIds: figure.ChildIds.ToArray(),
-            SpouseIds: figure.SpouseIds.ToArray());
+            SpouseIds: figure.SpouseIds.ToArray(),
+            Specialty: figure.Specialty);
     }
 
     private static IReadOnlyList<ExportCraftStep> BuildGrades(Figure figure)

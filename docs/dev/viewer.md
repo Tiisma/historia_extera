@@ -148,6 +148,23 @@ the world's own sky. `systemSky.ts` takes the stars from `nightSky.ts` and the s
 The globe's ground comes from `world.relief`. Exports without it have only the square samples, so
 `useMapSurface.ts` reads the relief from the planet file instead.
 
+A relief has cells about forty kilometres wide, so the map draws finer ground than it was given.
+`public/orogen/historia-ground.js` draws any window of the planet at any size, in workers: coasts that wander,
+ranges with crests, hills, valleys along the rivers, and dunes. One noise on the globe serves every distance,
+and each feature appears once a pixel is small enough for it. `historia-detail.js` paints the whole planet 4096
+wide and what is seen from near as tiles. The globe lays them with Orogen's own patch and `flatGround.ts` draws
+them on the flat map. All of it is drawing. Nothing is read back into the chronicle,
+and the first coarse picture stays on screen until the finer one is ready.
+
+The Biome terrain, now the default, colours the ground by what grows there, with the palette and light of the
+game map previews (`dev/export-game.mjs`). The engine's thirteen biomes are divided into the twenty countries of
+those maps (`countries.ts`) by the climate usual around them and by the ground.
+
+Realms are held by squares of the world grid. `historia-borders.js` gives each square the shape its ground
+suggests, once per world and in a worker, and `borders.ts` joins the lines of the selected year into realms.
+The squares show only when the ground cannot be drawn. Pointing at the map finds the region by its shape. "Planet evolution" keeps the colours by height. On the globe,
+borders and rivers are a picture of their own, drawn again for the part in view when the globe comes to rest.
+
 The cosmology view consumes `world.cosmology`. Galaxy diagrams, system strips, bodies, and
 the night-sky texture are presentation derived from exported parameters. `nightSky.ts`
 renders an all-sky galactic map. It does not use `CelestialOrientation`, map location, or the

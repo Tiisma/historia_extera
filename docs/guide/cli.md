@@ -18,6 +18,7 @@ Use `--help` for the usage text compiled into the current checkout.
 | `--civs <n>` | `8` | Requested founding civilizations. The library permits zero. |
 | `--size <n>` | `4096` | Side length of the square world in abstract units. |
 | `--east-west-periodic` | off | Join east and west while leaving north and south bounded. |
+| `--real-ways` | off | Charge journeys and marches for the way the ground offers instead of the straight line. The same seed gives another history. See [Real ways](#real-ways). |
 | `--raster <n>` | `256` | Resolution per axis of the map raster in the export. |
 | `--out <path>` | `viewer/public/worlds/world.json` | Output JSON path. Parent directories are created. A path ending `.gz` is written gzipped. |
 | `--pretty` | off | Indent JSON. Pretty output is not the canonical byte form. |
@@ -59,6 +60,20 @@ simulation-affecting configuration, terrain contents, engine behavior, and syste
 The export records a configuration hash, system-order hash, engine version, and seed.
 `--raster` affects the presentation payload and is deliberately excluded from the simulation
 configuration hash.
+
+## Real ways
+
+By default a journey or a march is charged the straight distance between two towns, unless a road was built. With
+`--real-ways` it is charged the way a traveller could take:
+
+- **By land**, along valleys and through passes, with few river crossings, round marsh, ice and desert when the detour is
+  modest.
+- **By river**, on the river.
+- **By sea**, along the coast, crossing at most about 64 units of open water. Forty years after shipbuilding began in
+  either town, ships cross up to about 320 units. If the town loses the craft they return to the coast.
+
+A built road still counts for its own length. Trade, plague and settlement keep the straight distance. The option is part
+of the world: a continued world keeps it, and its `configHash` differs. The `/new` form has the same switch.
 
 ## Continuing a world
 

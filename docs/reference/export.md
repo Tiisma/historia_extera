@@ -74,6 +74,7 @@ the history the author wrote.
 | `schedule` | Each instruction, whether it was carried out, and its outcome in words. |
 | `canon`, `canonEvents` | Entities the author named, and events that state a written fact. |
 | `scheduled`, `scheduledEvents` | Entities and events that exist because an instruction was carried out. |
+| `tradeNames` | The author’s words for trades, since schema 77. See [The trades of a town](#the-trades-of-a-town-schema-77). |
 
 An entity or event in none of these lists was made up by the engine. Event entries are event
 ids, not positions in `events`. The section is derived after the run and changes nothing in it.
@@ -115,7 +116,12 @@ the annual systems. An uninterrupted population series includes that extra value
   are elapsed Stone Age years. The annual founding event at year 0 marks entry
   into the record.
 - `census.skillNames` gives the order of both `skills` and `founding` vectors.
-  The four `traits` are gathering, hunting, fishing and cold-weather craft.
+  The `traits` are gathering, hunting, fishing, hides and warm clothing, building, stoneworking,
+  seafaring and healing plants. Older censuses have only the first four.
+- `census.cultures` holds the traditions, living and extinct. Since December 2026 each also has the `name` its
+  people use, which the historical culture keeps, the `sounds` of its language, the `country` where it
+  first stood apart, its main `emphasis` then, as an index into `traits`, and its `customs`: `dwelling`,
+  `burial`, `ornament` and `tools`.
   The minority fraction is `share`. The majority fraction is one minus that value.
   A farm's `origin` references `census.origins`, while `from` identifies a teacher's region.
 - `prehistory.settlements` links each source `region` to an annual settlement
@@ -160,6 +166,73 @@ A holding is the knowing alone. Working a craft in a given year also took materi
 which this list does not record. Nothing is written on a civilization: a realm holds no craft, and
 a town that changes hands keeps its own without a new entry. A reader who wants to know what a
 realm’s towns knew crosses these years with whoever held the town’s region.
+
+## The ways of a trade route (schema 77)
+
+A world generated with `--real-ways` has `ways` on its trade routes, oldest first, and `realWays: true` in
+`meta.generation`. Other worlds have neither.
+
+```json
+"ways": [
+  { "since": 61, "kind": "Coast", "length": 1240.5 },
+  { "since": 249, "kind": "HighSea", "length": 866.1 }
+]
+```
+
+| Field | Meaning |
+|---|---|
+| `since` | First year of the way. It lasts until the next one in the list, or until the route closes. |
+| `kind` | `Land`, `River`, `Coast` or `HighSea`. |
+| `length` | Length from town to town in world units, as journeys and marches were charged. |
+
+- From a road's `builtYear` on, `road.length` is charged instead.
+- `kind` can differ from the route's `mode`. A coastal route whose ports no water joins is `Land`, and an overland route to
+  an island is `Coast` or `HighSea`.
+- `HighSea` is recorded only where leaving the coast makes the way shorter.
+- A route without `ways` in such a world had no way its ships could take. The straight distance was charged.
+
+## The trades of a town (schema 77)
+
+`settlements[].trades` lists what a settlement’s people lived by, beyond the craftsmen the chronicle names.
+The list is omitted where nothing was recorded.
+
+- `trade` is the id of the trade, such as `ploughman`, `smith` or `innkeeper`. `family` is the kind of work it
+  belongs to, a way to sort the list.
+- `onTheLand` says whether the trade lives off the country. If so its number counts households, and shops if not.
+- `steps` holds a year and a number by turns: `[120, 2, 180, 3, 240, 0]` is about two from year 120, about three
+  from 180, and none from 240.
+
+The numbers are estimates in round figures, worked out every ten years, and when a town is founded or changes its
+tier or its specialization. A new number is written only when it has moved by a fifth. They come from the size of
+the town, its land, its routes and the crafts it knew. No event rests on them, and no figure is behind them.
+
+`figures[].specialty` is the narrower trade a named craftsman kept within the craft, such as `locksmith` for a
+smith. It is omitted for those who did the whole craft.
+
+`authored.tradeNames` holds the words of an author who [renamed or added trades](../guide/peoples.md#trades-of-your-own),
+by trade id: `{ "smith": { "en": "Emberwrights", "fr": "Braisiers" } }`. Either language can be missing. The field is
+omitted when the pack says nothing of trades. An added trade is in `trades` like any other, under the author’s id and one of
+the families below, so a reader must accept ids that are not in this list. A forbidden trade is nowhere.
+
+These are the trades of the engine. A star marks a craft that figures take up.
+
+| `family` | `trade` |
+|---|---|
+| `Fields` | `ploughman`, `gardener`, `haymaker`, `orchardist`, `flaxgrower`, `vinedresser`, `beekeeper` |
+| `Herds` | `shepherd`, `cowherd`, `goatherd`, `swineherd`, `horsebreeder`, `hunter` |
+| `Wood` | `woodcutter`, `pitchburner`, `charcoalburner`*, `carpenter`*, `sawyer`, `joiner`, `cabinetmaker`, `turner`, `cooper`*, `wheelwright`*, `basketmaker`, `millwright`, `bowyer` |
+| `Building` | `quarryman`, `mason`*, `stonecutter`, `limeburner`, `plasterer`, `thatcher`, `tiler`, `paver`, `welldigger` |
+| `Mines` | `miner`, `orewasher`, `prospector`, `smelter` |
+| `Metal` | `smith`*, `farrier`, `nailmaker`, `cutler`, `locksmith`, `armourer`*, `swordsmith`, `mailmaker`, `founder`, `pewterer`, `goldsmith`*, `moneyer` |
+| `Fire` | `potter`*, `brickmaker`, `tilemaker`, `glassblower`*, `glazier`, `spectaclemaker`, `candlemaker`, `soapmaker` |
+| `Cloth` | `spinner`, `weaver`*, `linenweaver`, `fuller`, `dyer`*, `tailor`, `hatter`, `embroiderer`, `tapestryweaver`, `ropemaker`, `sailmaker` |
+| `Leather` | `tanner`*, `shoemaker`, `saddler`, `beltmaker`, `glover`, `furrier`, `parchmentmaker` |
+| `Table` | `miller`*, `baker`*, `pastrycook`, `oilpresser`, `cheesemaker`, `butcher`, `fishmonger`, `fishcurer`, `salter`*, `brewer`*, `cidermaker`, `vintner`, `distiller`, `cook`, `taverner`, `innkeeper` |
+| `Care` | `midwife`, `herbalist`, `bonesetter`, `barber`, `physician`, `apothecary`*, `bathkeeper`, `launderer`, `gravedigger` |
+| `Letters` | `scribe`, `notary`, `schoolmaster`, `bookbinder`*, `illuminator`, `mapmaker`, `astronomer` |
+| `Roads` | `merchant`, `moneychanger`, `pedlar`, `carter`, `muleteer`, `stablekeeper`, `messenger`, `porter` |
+| `Water` | `fisher`, `riverfisher`, `netmaker`, `boatbuilder`, `boatman`, `ferryman`, `sailor`*, `shipwright`*, `docker`, `pilot` |
+| `Civic` | `priest`, `reeve`, `watchman`, `gatekeeper`, `crier`, `clerk`, `judge`, `gaoler`, `tollkeeper`, `musician` |
 
 ## Relationship history (schema 72)
 
@@ -405,7 +478,7 @@ byte-identical canonical output.
 
 ## Compatibility rules
 
-The viewer refuses exports below schema 28, above schema 76, or without a numeric schema
+The viewer refuses exports below schema 28, above schema 77, or without a numeric schema
 version. For readable versions, compatibility code fills missing containers with empty
 containers but never invents missing facts. A banner lists the later additions the export
 predates.

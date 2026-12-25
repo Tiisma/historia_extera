@@ -58,12 +58,12 @@ Step by 1,000, 5,000 or 10,000 years, or play and rewind through 100,000 years.
 The model updates every century. Select a region to follow it as time advances.
 
 A new planet opens on **Emergence**. A saved one opens on **Stone Age**. Each keeps its place when
-you switch. While it plays, choose **Density** to watch people spread, **Culture** and **Mixing** to
-see traditions divide and meet, or **Skills** and **Farming** to follow what they learn.
+you switch. While it plays, choose **Density** to watch people spread, **Traditions** and **Mixing** to
+see them divide and meet, **Specialties** to see what people live by, or **Skills** and **Farming** to follow what they learn.
 
 ### Reading the population
 
-**People** counts the whole planet. **Cultures** groups people by traditions that
+**People** counts the whole planet. **Traditions** counts those that
 can span many camps and regions. **Living** estimates camps by dividing the population
 of each occupied region by 40, rounding and counting at least one camp per region.
 The simulation tracks regional populations. Camp sizes and locations are estimates.
@@ -134,7 +134,7 @@ Crossing a strait also requires navigation and a coastal route with at most 60 k
 intervening sea. Boats need low shores for launching and landing. These thresholds
 are gameplay assumptions.
 
-### Cultures and population loss
+### Traditions and population loss
 
 Bands move along passable land routes. Hunger, drought, prey shortages, cold and
 illness can empty a region. Fewer than 15 people after migration counts as zero.
@@ -142,17 +142,33 @@ Only new arrivals can resettle it. If every band disappears, playback stops and 
 can rewind. **Events** shows highlights from the selected step and all events for a
 selected region, including forgotten skills and returns.
 
-On the **Culture** map, colors represent traditions, blended by local share.
-**Cultures** groups the surviving and extinct branches by ancestry. A community
-can branch from its parent when exchange with the main group stays weak and
-learned practices diverge. Reconnection erodes this separation. Sustained ties
-to a larger tradition can lead to assimilation while the original ancestry
-remains visible. Select a region to compare the local emphasis on gathering,
-hunting, fishing and cold-weather crafts. Each intensity has its own scale.
-Expand **Exchange links** to follow visits and migration between communities.
-Expand a culture to see its parent, homeland, founding year and inherited skills.
-Its specialty reflects proficiency and progress since the parent culture formed.
-Members learn that skill 28% faster where they can practice it.
+On the **Traditions** map, colors represent traditions, blended by local share. The **Traditions** panel
+groups the surviving and extinct branches by ancestry. A tradition is a community that learns together. It
+has a name of its own, in the sounds of its language, and a description of what it lived by and where when it
+first stood apart, such as "Fishers of the coast".
+
+**Specialties** shows what each region does most, out of eight kinds of work: gathering, hunting, fishing, hides
+and warm clothing, building, stoneworking, seafaring and healing plants. They follow the land and the skills
+people have. The young learn first what their elders do most, up to 35% faster, and the rest more slowly.
+
+A community parts from its tradition when practices diverge and one of these holds for long enough:
+
+- exchange with the main group stays weak
+- it lives more than 2,200 km from the homeland
+- its neighbours live by other work, as hunters of the heights beside fishers of the shore
+
+Reconnection erodes this separation. Sustained ties to a larger tradition can lead to assimilation while the
+original ancestry remains visible. Expand **Exchange links** to follow visits and migration.
+
+Expand a tradition to see:
+
+- what it does most today, which may no longer be what its description says
+- its **customs**: dwelling, burial, ornament and tools. A daughter keeps about three in four of her
+  mother's. One changes every six thousand years or so, half the time to a neighbour's
+- its **nearest kin**, when they parted, and whether their languages are still alike
+- the skills it had when it began. Members learn its strongest one 28% faster where they can practice it
+
+Settlements and cultures of a recorded history that began here keep these names and show the same facts.
 
 When groups meet, each skill blends by headcount and contact helps learning.
 The simulation tracks the two largest local traditions and folds smaller shares into
@@ -271,9 +287,14 @@ era keeps the view you were at, and your choice of **Globe** or **Flat map**.
 Realm coloring and faith coloring answer different questions. A settlement can belong to
 one realm while following a faith founded elsewhere.
 
-Trade-route lines are logical connections. A road is a separate stored polyline earned by
-sustained overland traffic. Most routes never gain a road, and coastal routes never do.
-Roads remain visible after the route that created them closes.
+Roads, paths and sea lanes follow the ground. A world file says which towns traded, and gives the line of a made
+road only, so the viewer works out the rest: the easiest way through valleys and passes, round marsh and ice, over
+as few rivers as it can. Later ways join earlier ones. A path is dotted, a cut road brown, a paved one pale, and a
+road stays, fainter, after the route that paid for it closes. Ships keep in sight of the coast until a yard has been
+at work for forty years in one of the two ports. Then they cross the high sea where that is shorter.
+
+A port is drawn on the shore of the map, which is finer than the grid the simulation finds the sea on. Its page and
+the world file keep the recorded place.
 
 **Timeline** is the exported event ledger. Filter it by event kind and year, then follow a
 linked subject, object, or location to its record. Choose a year beside an event to see that year on the map.
@@ -305,8 +326,14 @@ people's page gives its line of descent and its kin. See [What came before](peop
 ## Entity pages and lists
 
 The page of a settlement has a plan of its streets. Move the year or press play to see it grow, be walled, sacked or
-abandoned. There is one house for five inhabitants. Size, walls, gates, temples and water follow the chronicle, and fields and
+abandoned. There is one house for five inhabitants. Size, walls, gates, temples and water follow the chronicle, the sea and the roads lie on the sides the map shows, and fields and
 woods follow the climate; streets and houses are imagined. The plan has two looks, and **Save as SVG** writes it as shown.
+
+Below the plan are the trades of the town in the same year, by family and with about how many households or shops
+each had. They follow the plan as you move the year, and trades that have gone are folded at the end. On the plan,
+numbers mark a house for the best known ones. These people are estimated from the town's size, land, routes and
+crafts: the chronicle does not name them. A named craftsman may have a specialty, shown beside the craft.
+A pack can [rename, forbid or add trades](peoples.md#trades-of-your-own).
 
 The left index opens lists and pages for realms, settlements, regions, people, houses, wars,
 battles, routes, cultures, faiths, holy sites, libraries, artifacts, plagues, and disasters. Links use

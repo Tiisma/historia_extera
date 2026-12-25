@@ -11,7 +11,8 @@ public sealed record ExportGenerationRecipe(
     int Version,
     int InitialCivilizations,
     string TerrainSource,
-    string? UnsupportedReason)
+    string? UnsupportedReason,
+    bool? RealWays = null)
 {
     public static ExportGenerationRecipe FromConfig(WorldConfig config)
     {
@@ -22,6 +23,7 @@ public sealed record ExportGenerationRecipe(
             InitialCivilizations = config.InitialCivilizations,
             WorldSize = config.WorldSize,
             EastWestPeriodic = config.EastWestPeriodic,
+            RealWays = config.RealWays,
         };
 
         string? reason = config.TerrainSource.Length > 0
@@ -32,7 +34,8 @@ public sealed record ExportGenerationRecipe(
                 ? "This world uses custom configuration. Rerun the original CLI command or library invocation."
                 : null;
 
-        return new(1, config.InitialCivilizations, config.TerrainSource, reason);
+        return new(
+            1, config.InitialCivilizations, config.TerrainSource, reason, config.RealWays ? true : null);
     }
 
     /// <summary>
@@ -76,6 +79,7 @@ public sealed record ExportGenerationRecipe(
             InitialCivilizations = recipe.InitialCivilizations,
             WorldSize = world.Width,
             EastWestPeriodic = world.EastWestPeriodic,
+            RealWays = recipe.RealWays ?? false,
             MapRasterResolution = world.Raster.Resolution,
         };
 
