@@ -7,6 +7,16 @@ export interface Surface {
   sea?: HTMLCanvasElement;
   /** Draws what is seen from near, finer than the surface. */
   fine?: FineGround;
+  /** Heights and pictures of any window of the ground, for the relief. */
+  land?: Land;
+}
+
+/** What public/orogen/historia-detail.js gives historia-land.js. */
+export interface Land {
+  /** Whether it is painted as seen from space, which clouds belong to. */
+  space?: boolean;
+  dig(window: object, signal?: AbortSignal, ticket?: { order: number }): Promise<object>;
+  paint?(ground: object, window: object): HTMLCanvasElement;
 }
 
 /** A tile of the ground, as public/orogen/historia-detail.js paints it. */

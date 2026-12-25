@@ -3,6 +3,7 @@
 import { DetailTiles, SLOT, TILE } from './v2/js/evolution/detail-view.js';
 import { heightLutOf } from './v2/js/evolution/looks.js';
 import { paintWindow } from './v2/js/evolution/finish-view.js';
+import { tilesFor } from './historia-ways.js';
 
 export const WIDTH = 4096, HEIGHT = WIDTH / 2;
 const SEA = 2048, IDLE_MS = 30_000;
@@ -63,15 +64,17 @@ class Diggers {
     }
 }
 
+// Wide pixels level the slopes that lie within them. The light makes up for some of it.
+const steeper = W => 14 * (W / 4096) ** -0.35 + 6;
+
 /**
- * The ways to see the ground: by height, or by country, under a sun in the north-west and with a dark sea.
+ * The ways to see the ground: by height, or by country or as from space, under a sun in the north-west and with a dark sea.
  * @returns what paintWindow takes, for a planet `W` wide and the window it paints
  */
 const LOOKS = {
     relief: () => () => ({ exaggeration: 20, lakes: true }),
     country: palette => ({ kind }, { W, x0, y0, w }) => ({
-        // Wide pixels level the slopes that lie within them. The light makes up for some of it.
-        exaggeration: 14 * (W / 4096) ** -0.35 + 6,
+        exaggeration: steeper(W),
         lakes: true,
         colorAt(out, o, x, y, wet, light, _, km, lake) {
             const colour = wet ? WATER : lake ? LAKE : palette[kind[(y - y0) * w + ((x - x0) % W + W) % W] - 1];
@@ -81,12 +84,26 @@ const LOOKS = {
             out[o + 3] = 255;
         },
     }),
+    satellite: () => ({ skin }, { W, x0, y0, w }) => ({
+        exaggeration: steeper(W),
+        lakes: true,
+        colorAt(out, o, x, y, wet, light, _, km, lake) {
+            const at = 3 * ((y - y0) * w + ((x - x0) % W + W) % W), shade = wet || lake ? 1 : 0.25 + 0.82 * light;
+            for (let c = 0; c < 3; c++) out[o + c] = Math.min(255, skin[at + c] * shade);
+            out[o + 3] = 255;
+        },
+    }),
+};
+/** Diggers that also ask for what a look needs: its colours from space. */
+const diggersFor = (name, diggers) => name !== 'satellite' ? diggers : {
+    source: () => null,
+    run: (moment, win, signal, ticket) => diggers.run(moment, { ...win, skin: true }, signal, ticket),
 };
 
 /**
  * @param relief what historia-ground.js draws from
  * @param {number[][]} palette the colour of each of the twenty countries
- * @returns {{ show(name: 'relief' | 'country', signal?: AbortSignal): Promise<object>, borders(squares: object): Promise<object> }}
+ * @returns {{ show(name: 'relief' | 'country' | 'satellite', signal?: AbortSignal): Promise<object>, borders(squares: object): Promise<object> }}
  */
 export function detailed(relief, palette) {
     const diggers = new Diggers(relief), lut = heightLutOf('relief'), shown = new Map();
@@ -94,26 +111,50 @@ export function detailed(relief, palette) {
     return {
         async show(name, signal) {
             if (!shown.has(name)) {
-                const look = LOOKS[name](palette);
-                const { surface, sea, ground } = await whole(diggers, lut, look, signal);
+                const look = LOOKS[name](palette), own = diggersFor(name, diggers);
+                const { surface, sea, ground } = await whole(own, lut, look, signal);
                 land ??= ground;
-                shown.set(name, { surface, sea, fine: tilesOf(relief, diggers, lut, look) });
+                shown.set(name, { surface, sea, fine: tilesOf(relief, own, lut, look) });
             }
             return shown.get(name);
+        },
+        /** Windows of the ground for historia-land.js, and their pictures without any light, unless the look is another layer's. */
+        land(name) {
+            const look = name && LOOKS[name](palette), own = diggersFor(name, diggers);
+            return {
+                space: name === 'satellite',
+                dig: (win, signal, ticket) => own.run(null, win, signal, ticket),
+                paint: look && ((ground, win) => {
+                    const picture = Object.assign(document.createElement('canvas'), { width: win.w, height: win.h });
+                    const pixels = new ImageData(win.w, win.h);
+                    paintWindow(ground, win, pixels.data, lut, { ...look(ground, win), shaded: false });
+                    picture.getContext('2d').putImageData(pixels, 0, 0);
+                    return picture;
+                }),
+            };
         },
         /** The shapes historia-borders.js gives the squares of the chronicle. */
         async borders(squares) {
             if (!land) await this.show('country');
-            const worker = new Worker(new URL('./historia-borders.js', import.meta.url), { type: 'module' });
-            try {
-                return await new Promise((resolve, reject) => {
-                    worker.onmessage = ({ data }) => resolve(data);
-                    worker.onerror = event => reject(new Error(event.message || 'The borders worker stopped'));
-                    worker.postMessage({ ...land, squares, rivers: relief.rivers ?? new Float32Array() });
-                });
-            } finally { worker.terminate(); }
+            return once('./historia-borders.js', { ...land, squares, rivers: relief.rivers ?? new Float32Array() });
+        },
+        /** The lines historia-ways.js finds for the ways of the chronicle, which are given in the order they were first used. */
+        async ways(lines, towns) {
+            const tiles = await Promise.all(tilesFor(lines).map(async win => [win.key, await diggers.run(null, win)]));
+            return once('./historia-ways.js', { tiles, lines, towns, rivers: relief.rivers ?? new Float32Array() },
+                tiles.flatMap(([, tile]) => Object.values(tile).map(field => field.buffer)));
         },
     };
+}
+
+/** One answer from a worker of its own. */
+function once(file, message, moved = []) {
+    const worker = new Worker(new URL(file, import.meta.url), { type: 'module' });
+    return new Promise((resolve, reject) => {
+        worker.onmessage = ({ data }) => resolve(data);
+        worker.onerror = event => reject(new Error(event.message || `${file} stopped`));
+        worker.postMessage(message, moved);
+    }).finally(() => worker.terminate());
 }
 
 /** The planet painted band by band as its ground arrives, its sea for the sun's glint, and the ground borders follow. */

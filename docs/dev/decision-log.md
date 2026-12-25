@@ -8442,6 +8442,28 @@ rivers, dunes in the desert. The same relief always gives the same ground.
 - A lake of one cell must survive, so shores are read by the weighted share of the four nearest cells, not by a spline.
 - Colour follows the biome by default, as on the game maps, because heights alone paint a frozen north green.
 
+### The relief is a globe too
+
+The 3D view could have been a flat patch of land around the reader. It is the whole planet in tiles instead, so that
+flying on never reaches an edge, and the horizon and the view from space come by themselves.
+
+- The ground comes from the function that draws the maps, so a mountain is in the same place in all of them.
+- Heights are drawn ten times too tall at first, and a slider goes from their true height to twenty times. On a planet,
+  a true mountain seen from a few hundred kilometres is a crease.
+- A tile gives way to finer ones only when all of those in view are ready, so the ground never has holes.
+
+### Seen from space
+
+World Orogen has a Satellite view, but it needs the climate of a finished planet, which a chronicle does not carry. The
+reader's own takes its palette and rules from it and reads the climate it already infers for the twenty countries.
+
+- Countries blend into each other, since on a photograph no line parts a steppe from a desert. Biome keeps its lines and
+  stays the default of the maps, where the question is what grows here.
+- The hour is that of the place looked at, so the light does not change as the reader flies on. Near the poles the sun is
+  that of a lower latitude, or those countries would stay in the dusk.
+- Clouds belong to no year and no weather of the chronicle. They can be hidden, and other terrains never have them.
+- Nothing moves by itself. The clouds drift with the hour, so a still view costs the graphics card nothing.
+
 ### Borders follow the ground
 
 A square of the world grid is hundreds of kilometres wide on a planet, and merged squares still look like squares. Each
@@ -8454,6 +8476,21 @@ easily. Rivers and crests are dear to cross, so borders come to rest on them, an
   change every history already written.
 - The shapes depend on the ground and on the whole chronicle, not on the year, so a border only moves when land changes
   hands.
+
+### Roads follow the ground
+
+The ways above go from cell to cell of a raster whose cells are about 100 km wide on a planet. On the finer ground that
+gave straight lines over hills. The viewer now looks for each way again on places 5 km apart:
+
+- A kilometre costs more on a slope, uphill or down, and in forest, marsh, sand and high mountains. A river costs a bridge.
+- Ways are laid in the order they were first used. A later one goes along an older one and over its bridges where that is
+  not much longer, so roads join instead of running side by side.
+- A fork moves, by 130 km at most, to where the ways that meet in it cost least together. Towns stay where they are.
+- Boats follow the bends of a river, and ships keep a little off the shore.
+- The cost varies a little from place to place, because nobody walks straight over a plain either.
+
+It is drawing only. Journeys take as long as before, and the export does not change. The search took 4 s for 142 ways and
+10 s for 381, in a worker, after the ground had been dug. Until then the map shows the coarse ways.
 
 ## Real ways, as an option (25 December 2026)
 

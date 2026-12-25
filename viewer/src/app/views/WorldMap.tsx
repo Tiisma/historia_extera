@@ -9,9 +9,9 @@ import { numberLocale, translateIn } from '../i18n/translations.ts';
 import { NarratedEvent } from '../components/EventList';
 import { EntityLink } from '../components/common';
 import { useGlobeSession } from '../components/globeSession';
-import { GlobeViewport } from '../components/GlobeViewport';
+import { GlobeViewport, type Relief } from '../components/GlobeViewport';
 import { evolutionText } from '../evolution/labels';
-import { MapStage, ShapeSwitch } from '../components/MapStage';
+import { MapStage, ReliefControls, ShapeSwitch } from '../components/MapStage';
 import { useMapSurface } from '../components/useMapSurface';
 import { MapLayer, MapViewport, type OverlayScale } from '../components/MapViewport';
 import { WaysOnMap } from '../components/WaysOnMap';
@@ -36,11 +36,12 @@ import { HOUSE_KIND_LABELS } from '../houseOfLetters';
 import { regionalBattles } from '../planetMap';
 import { navigate, yearHref } from '../router';
 import { markerDistanceSquared, settlementRadius, type Point } from '../mapView';
-import type { TerrainLayer } from '../terrainCanvas';
+import type { GroundLayer } from '../terrainCanvas';
 import { settlementOf, type World } from '../store';
 import { drawnAt } from '../ashore.ts';
-import { SEASONED, waysOf } from '../ways.ts';
+import { SEASONED } from '../ways.ts';
 import { provinceAt, realmShapes, squaresOf } from '../borders';
+import { riverPaths } from '../mapDetail';
 import { buildGrid, buildRealms } from '../territory';
 import type { Standing } from '../timeline';
 import {
@@ -102,6 +103,7 @@ function link(from: Stroke, periodic: boolean): Stroke[] {
 
 /** What a year shows before the reader asks for the rest of it. */
 const YEAR_EVENTS = 3;
+const noTowns: MapTown[] = [];
 
 export function WorldMap({
   world, source, initialYear, episode, active,
@@ -117,13 +119,18 @@ export function WorldMap({
   const { startYear, endYear } = data.meta;
   const periodic = data.world.eastWestPeriodic;
 
-  const [layer, setLayer] = useState<TerrainLayer | 'planet'>('biome');
   const grid = useMemo(() => buildGrid(data.world, data.regions), [data.world, data.regions]);
   const squares = useMemo(() => squaresOf(data.world, grid, timeline.everHeld, data.settlements), [data, grid, timeline]);
-  const { base, state, borders } = useMapSurface(world, source, layer, squares);
   const { round: globe, setRound: setGlobe } = useGlobeSession();
   const [failed, setFailed] = useState(false);
-  const Viewport = globe ? GlobeViewport : MapViewport;
+  const [solid, setSolid] = useState(false);
+  const [relief, setRelief] = useState<Relief>({ height: 10, hour: 10, clouds: true });
+  // Each remembers its own: countries are for reading a map, and the view from space is for flying.
+  const [layers, setLayers] = useState<{ map: GroundLayer; relief: GroundLayer }>({ map: 'biome', relief: 'satellite' });
+  const layer = solid ? layers.relief : layers.map;
+  const { base, state, borders, ways } = useMapSurface(world, source, layer, squares, solid);
+  const round = globe || solid;
+  const Viewport = round ? GlobeViewport : MapViewport;
   const [target, setTarget] = useState<Point & { battle: Battle }>();
   const [showBattles, setShowBattles] = useState(true);
   const [colouring, setColouring] = useState<Colouring>('realm');
@@ -149,10 +156,12 @@ export function WorldMap({
   const flatFallback = useCallback(() => {
     setFailed(true);
     setGlobe(false);
+    setSolid(false);
     setHovered(null);
   }, [setGlobe]);
-  useEffect(() => setHovered(null), [year, globe]);
+  useEffect(() => setHovered(null), [year, globe, solid]);
 
+  const rivers = useMemo(() => riverPaths(data.world), [data.world]);
   const order = useMemo(() => data.civilizations.map((civ) => civ.id), [data.civilizations]);
 
   // A second wheel for faiths, offset from the realm hues so the two colourings are never
@@ -250,8 +259,6 @@ export function WorldMap({
 
     return now;
   }, [data.tradeRoutes, world, year]);
-
-  const ways = useMemo(() => waysOf(world), [world]);
 
   const battlePoint = (battle: Battle) => {
     const region = world.byId.get(battle.regionId) as Region | undefined;
@@ -550,8 +557,12 @@ export function WorldMap({
   return (
     <div className="flex h-full min-h-0 w-full flex-1 flex-col lg:flex-row">
       <h1 className="sr-only">{tr('map')}</h1>
-      <MapStage round={globe}>
+      <MapStage round={round}>
+          <ReliefControls on={solid} relief={relief} onRelief={setRelief} cloudy={layer === 'satellite'}
+            onChange={on => { setFailed(false); setSolid(on); }} />
           <Viewport
+            key={solid ? 'relief' : globe ? 'globe' : 'flat'}
+            relief={solid ? { ...relief, clouds: relief.clouds && layer === 'satellite' } : undefined}
             base={base}
             target={showBattles && target?.battle.year === year ? target : undefined}
             initialFocus={centre ? townPoint(centre) : { x: 50, y: 50 }}
@@ -565,8 +576,8 @@ export function WorldMap({
             onSelectRealm={toggleFocus}
             towns={(view) => (
               <>
-                {view.globe && waysAt(view.globe.lines, view.globe.project)}
-                <TownsOnMap world={world} towns={planned} year={year} view={view} onShown={setShown} />
+                {!solid && view.globe && waysAt(view.globe.lines, view.globe.project)}
+                <TownsOnMap world={world} towns={solid ? noTowns : planned} year={year} view={view} onShown={setShown} />
               </>
             )}
             yearControls={
@@ -599,13 +610,11 @@ export function WorldMap({
                     ))}
 
                   {showRivers &&
-                    data.world.rivers.map((reach, index) => (
-                      <line
+                    rivers.map((reach, index) => (
+                      <path
                         key={index}
-                        x1={toWorld(reach.x1, 'x')}
-                        y1={toWorld(reach.z1, 'z')}
-                        x2={toWorld(reach.x2, 'x')}
-                        y2={toWorld(reach.z2, 'z')}
+                        d={reach.path}
+                        fill="none"
                         stroke="rgb(46 110 170)"
                         strokeWidth={(0.14 + Math.sqrt(reach.strength) * 0.5) * lines}
                         strokeLinecap="round"
@@ -629,7 +638,7 @@ export function WorldMap({
                       />
                     ))}
 
-                  {!globe && waysAt(lines)}
+                  {(solid || !globe) && waysAt(lines)}
 
                   {/* A ruling house that does not sit where it rose: the line is the distance
                       between blood and the throne, and is the interesting case. Same wrap as
@@ -667,7 +676,7 @@ export function WorldMap({
             )}
           >
             {scale => (
-                <MapLayer periodic={periodic && !globe}>
+                <MapLayer periodic={periodic && !round}>
                   {/* Ruins, under the living dots. A mark rather than a circle, so an empty place can
                       never be read as an inhabited one at a glance, and in plain ink rather than a
                       realm colour, because a ruin belongs to nobody. */}
@@ -992,17 +1001,18 @@ export function WorldMap({
 
           <section>
             <div className="mb-3">
-              <ShapeSwitch round={globe} onChange={round => { setFailed(false); setGlobe(round); }} />
+              <ShapeSwitch round={globe} onChange={round => { setFailed(false); setSolid(false); setGlobe(round); }} />
             </div>
             {failed && <p role="status" className="mb-2 text-xs">{tr('globeUnavailable')}</p>}
             <div className="he-label mb-2">{tr('terrain')}</div>
             <select
               aria-label={tr('terrain')}
               value={layer}
-              onChange={(event) => setLayer(event.target.value as TerrainLayer | 'planet')}
+              onChange={event => setLayers({ ...layers, [solid ? 'relief' : 'map']: event.target.value as GroundLayer })}
               className="w-full rounded border border-[var(--rule)] bg-[var(--surface-container-high)] px-2 py-1.5 text-sm"
             >
               <option value="biome">{tr('biome')}</option>
+              <option value="satellite">{tr('satellite')}</option>
               <option value="planet">{tr('planet')}</option>
               <option value="height">{tr('elevation')}</option>
               <option value="habitability">{tr('habitability')}</option>

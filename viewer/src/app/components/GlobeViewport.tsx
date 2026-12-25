@@ -22,13 +22,27 @@ interface Globe extends SteeredGlobe {
   draw(picture: { base: Surface; lines: HTMLImageElement | null; windowOf: typeof windowOf }): void;
   point(x: number, y: number): Point | null;
   render(): Camera | null;
+  /** Only the relief has it. */
+  raise?(times: number): void;
+  light?(hour: number, clouds: boolean): void;
 }
 
-type GlobeProps = ViewportProps & { initialFocus: Point; active?: boolean; onFailure: () => void };
+export interface Relief {
+  /** How many times taller it is drawn than it is. */
+  height: number;
+  /** The hour where the reader looks, from 0 to 24. */
+  hour: number;
+  clouds: boolean;
+}
+
+type GlobeProps = ViewportProps & { initialFocus: Point; active?: boolean; onFailure: () => void;
+  /** The ground in three dimensions instead of a globe. */
+  relief?: Relief;
+};
 
 export function GlobeViewport({
   base, ground, names, realmNames, target, onHover, onSelect, onSelectRealm, yearControls, towns, children,
-  initialFocus, active = true, onFailure,
+  initialFocus, active = true, onFailure, relief,
 }: GlobeProps) {
   const { language } = useLanguage();
   const tr = (key: string) => translateIn(language, 'worldMap', key);
@@ -56,7 +70,8 @@ export function GlobeViewport({
     } : undefined,
   };
 
-  const width = groundLines(camera?.zoom ?? 1);
+  const solid = relief !== undefined;
+  const width = solid ? 0.45 * groundLines(camera?.zoom ?? 1, 0.5) : groundLines(camera?.zoom ?? 1);
   const lines = useMemo(() => ground(width), [ground, width]);
 
   // Paint the same 0–100 paths as the flat map. The globe wraps and clips them itself, and
@@ -148,6 +163,9 @@ export function GlobeViewport({
     globe.home = home;
     globe.show({ ...globe.view(), ...home });
   }, [globe, home]);
+  const { height, hour, clouds } = relief ?? {};
+  useEffect(() => { if (height !== undefined) globe?.raise?.(height); }, [globe, height]);
+  useEffect(() => { if (hour !== undefined) globe?.light?.(hour, Boolean(clouds)); }, [globe, hour, clouds]);
   // After home, so that a view handed over by another era wins.
   useSharedView(globe, active);
   useEffect(() => {
@@ -158,12 +176,12 @@ export function GlobeViewport({
     <>
       <iframe
         className="absolute inset-0 h-full w-full border-0"
-        title={tr('planet')}
-        src={import.meta.env.BASE_URL + 'orogen/historia-map.html'}
+        title={tr(solid ? 'relief' : 'planet')}
+        src={import.meta.env.BASE_URL + (solid ? 'orogen/historia-land.html' : 'orogen/historia-map.html')}
         onLoad={event => {
           const child = event.currentTarget.contentWindow as (Window & { historiaMap?: Globe }) | null;
           if (!child?.historiaMap) return onFailure();
-          child.historiaMap.canvas.setAttribute('aria-label', tr('planet'));
+          child.historiaMap.canvas.setAttribute('aria-label', tr(solid ? 'relief' : 'planet'));
           setGlobe(child.historiaMap);
         }}
       />
