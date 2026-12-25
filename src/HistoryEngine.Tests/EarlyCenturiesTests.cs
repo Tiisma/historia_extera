@@ -141,6 +141,23 @@ public sealed class EarlyCenturiesTests : IDisposable
     }
 
     [Fact]
+    public void NobodyOutlivesAWrittenEnding()
+    {
+        PeoplePack pack = Pack();
+        WorldState open = Run(pack, true).World;
+        Assert.Contains(open.Peoples!.Early!.Groups, one => one.ToYear is null);
+
+        string file = Path.Combine(_folder, PeoplePack.FileName);
+        File.WriteAllText(file, File.ReadAllText(file).Replace(
+            "{\"format\":1,", "{\"format\":1,\"ending\":{\"name\":\"The Long Dark\",\"text\":\"Every fire went out.\"},", StringComparison.Ordinal));
+        WorldState closed = Run(PeoplePack.Load(_folder), true).World;
+        EarlyCenturies early = closed.Peoples!.Early!;
+        Assert.Contains(early.Groups, one => one.End == EarlyEnd.Died && one.ToYear == closed.EndYear);
+        Assert.All(early.Groups, one => Assert.NotNull(one.ToYear));
+        Assert.All(early.Meetings, one => Assert.NotNull(one.ToYear));
+    }
+
+    [Fact]
     public void MeetingsAreHeldByThoseNearby()
     {
         EarlyCenturies early = Run(Pack(), true).World.Peoples!.Early!;

@@ -74,11 +74,12 @@ export const wholeFrom = 190;
 export const mostInRelief = 26;
 export const mostWhole = 7;
 
-export function chooseInRelief<T extends { pixels: number }>(inView: readonly T[]): { town: T; detail: ReliefDetail }[] {
+/** With `few`, for a small computer, there are fewer than half as many. */
+export function chooseInRelief<T extends { pixels: number }>(inView: readonly T[], few = false): { town: T; detail: ReliefDetail }[] {
   return inView.filter(({ pixels }) => pixels >= reliefFrom)
     .sort((a, b) => b.pixels - a.pixels)
-    .slice(0, mostInRelief)
-    .map((town, i) => ({ town, detail: town.pixels >= wholeFrom && i < mostWhole ? 'whole' : 'simple' }));
+    .slice(0, few ? 11 : mostInRelief)
+    .map((town, i) => ({ town, detail: town.pixels >= wholeFrom && i < (few ? 2 : mostWhole) ? 'whole' : 'simple' }));
 }
 
 /**

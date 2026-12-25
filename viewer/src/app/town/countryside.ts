@@ -100,9 +100,11 @@ export function countryside(facts: TownFacts, plan: Plan, houses: House[], heart
   return {
     fields, woods, trees: trees.filter(({ at }) => !onField(at)), piers: piersOf(facts, plan),
     orchards, canopy: canopyOf(woods, heart, built * 2.1 + 14, random, ground), shore: coastOf(plan), seaSide: -1,
-    inSea: (v) => plan.sea.some((shape) => isInside(shape, v)),
+    inSea: inSeaOf(plan),
   };
 }
+
+export const inSeaOf = (plan: Plan) => (v: Point): boolean => plan.sea.some((shape) => isInside(shape, v));
 
 const square = (at: Point, side: number): Polygon =>
   [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => point(at.x + (x * side) / 2, at.y + (y * side) / 2));

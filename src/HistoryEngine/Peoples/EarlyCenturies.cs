@@ -319,6 +319,19 @@ public sealed class EarlyCenturies
             }
         }
 
+        // The ending is its author's to tell, so it is only marked here.
+        if (LastDay.Falls(_world, year))
+        {
+            foreach (Group group in _living)
+            {
+                if (group.Lives) Finish(group, year, EarlyEnd.Died);
+            }
+
+            foreach (Meeting meeting in _meetings) meeting.ToYear ??= year;
+            Forget();
+            return;
+        }
+
         Forget();
         if (_living.Count == 0 && _meetings.TrueForAll(one => one.ToYear is not null)) return;
 

@@ -6,7 +6,9 @@ import { contains, layoutNames, textMeasure } from '../mapLabels';
 import { mapScale, type Point } from '../mapView';
 import type { Projection, Surface } from '../planetMap';
 import { layoutRealmNames, realmNamesOpacity } from '../realmLabels';
+import type { Drawing, Quality } from '../quality.ts';
 import { onGlobe } from '../town/onMap.ts';
+import { useFollowedCamera } from './followCamera';
 import type { LevelPlace, StandingTown } from './TownsInRelief';
 import type { StandingCamp } from './CampsInRelief';
 import { useSharedView, type SteeredGlobe } from './globeSession';
@@ -26,6 +28,8 @@ interface Globe extends SteeredGlobe {
   draw(picture: { base: Surface; lines: HTMLImageElement | null; windowOf: typeof windowOf }): void;
   point(x: number, y: number): Point | null;
   render(): Camera | null;
+  quality(level: Quality): void;
+  drawing(): Drawing;
   /** Only the relief has it. */
   raise?(times: number): void;
   light?(hour: number, clouds: boolean): void;
@@ -45,16 +49,19 @@ export interface Relief {
 type GlobeProps = ViewportProps & { initialFocus: Point; active?: boolean; onFailure: () => void;
   /** The ground in three dimensions instead of a globe. */
   relief?: Relief;
+  quality?: Quality;
+  /** Told once the globe is there, and again whenever the page lowers its own quality. */
+  onDrawing?: (drawing: Drawing) => void;
 };
 
 export function GlobeViewport({
   base, ground, names, realmNames, target, onHover, onSelect, onSelectRealm, yearControls, towns, children,
-  initialFocus, active = true, onFailure, relief,
+  initialFocus, active = true, onFailure, relief, quality = 'auto', onDrawing,
 }: GlobeProps) {
   const { language } = useLanguage();
   const tr = (key: string) => translateIn(language, 'worldMap', key);
   const [globe, setGlobe] = useState<Globe>();
-  const [camera, setCamera] = useState<Camera>();
+  const { camera, sheet, follow } = useFollowedCamera<Camera>(globe?.point);
   const [home] = useState(initialFocus);
   const paths = useRef<SVGSVGElement>(null);
   const year = useRef<HTMLDivElement>(null);
@@ -132,6 +139,9 @@ export function GlobeViewport({
     else onHover(point, scale);
   });
 
+  const followed = useEffectEvent(follow);
+  const told = useEffectEvent((drawing: Drawing) => onDrawing?.(drawing));
+  useEffect(() => { globe?.quality(quality); }, [globe, quality]);
   useEffect(() => {
     if (!globe) return;
     const { canvas } = globe;
@@ -155,10 +165,11 @@ export function GlobeViewport({
     canvas.addEventListener('wheel', () => probe(null), opts);
     canvas.addEventListener('webglcontextlost', onFailure, opts);
 
-    let frame: number;
+    let frame: number, level = '';
     const render = () => {
-      const next = globe.render();
-      if (next) setCamera(next);
+      followed(globe.render());
+      const drawing = globe.drawing();
+      if (drawing.level !== level) { level = drawing.level; told(drawing); }
       frame = requestAnimationFrame(render);
     };
     render();
@@ -197,6 +208,7 @@ export function GlobeViewport({
           {lines}
         </svg>
       </div>
+      <div ref={sheet} className="pointer-events-none absolute inset-0 origin-top-left will-change-transform">
       {camera && (
         <svg viewBox={`0 0 ${camera.width / unit} ${camera.height / unit}`}
           className="pointer-events-none absolute inset-0 h-full w-full">
@@ -210,6 +222,7 @@ export function GlobeViewport({
               show: list => globe!.towns!(list),
               camp: list => globe!.camps!(list),
               land: base.land,
+              few: globe!.drawing().level === 'low',
             },
             // Painted on the ball itself, a road seen from near is a blur as wide as a town.
             globe: { project: scale.projection!.project, lines: Math.min(1.2, 0.4 * Math.max(1, camera.zoom) ** 0.45) },
@@ -227,6 +240,7 @@ export function GlobeViewport({
       )}
       <RealmLabels labels={realmLabels} opacity={camera ? realmNamesOpacity(camera.zoom) : 0} />
       <MapLabels labels={labels} />
+      </div>
       <MapControls
         zoomRef={buttons} yearRef={year} yearControls={yearControls}
         zoomBy={factor => globe?.zoom(factor)} reset={() => globe?.reset()}

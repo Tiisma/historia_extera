@@ -11,6 +11,7 @@ import { EntityLink } from '../components/common';
 import { useGlobeSession } from '../components/globeSession';
 import { GlobeViewport, type Relief } from '../components/GlobeViewport';
 import { evolutionText } from '../evolution/labels';
+import { QUALITIES, keepQuality, savedQuality, type Drawing, type Quality } from '../quality.ts';
 import { MapStage, ReliefControls, ShapeSwitch } from '../components/MapStage';
 import { useMapSurface } from '../components/useMapSurface';
 import { MapLayer, MapViewport, type OverlayScale } from '../components/MapViewport';
@@ -139,6 +140,8 @@ export function WorldMap({
   // Each remembers its own: countries are for reading a map, and the view from space is for flying.
   const [layers, setLayers] = useState<{ map: GroundLayer; relief: GroundLayer }>({ map: 'biome', relief: 'satellite' });
   const layer = solid ? layers.relief : layers.map;
+  const [quality, setQuality] = useState<Quality>(savedQuality);
+  const [drawing, setDrawing] = useState<Drawing>();
   const { base, state, borders, ways } = useMapSurface(world, source, layer, squares, solid);
   const round = globe || solid;
   const Viewport = round ? GlobeViewport : MapViewport;
@@ -625,6 +628,8 @@ export function WorldMap({
           <Viewport
             key={solid ? 'relief' : globe ? 'globe' : 'flat'}
             relief={solid ? { ...relief, clouds: relief.clouds && layer === 'satellite' } : undefined}
+            quality={quality}
+            onDrawing={setDrawing}
             base={base}
             target={showBattles && target?.battle.year === year ? target : undefined}
             initialFocus={centre ? townPoint(centre) : { x: 50, y: 50 }}
@@ -1109,6 +1114,28 @@ export function WorldMap({
               <p role="status" className="mt-2 text-xs text-[var(--ink-soft)]">
                 {tr(state === 'loading' ? 'planetLoading' : 'planetUnavailable')}
               </p>
+            )}
+            {round && (
+              <>
+                <label className="mt-3 flex items-center justify-between gap-2">
+                  <span className="he-label">{tr('quality')}</span>
+                  <select value={quality}
+                    onChange={event => { const next = event.target.value as Quality; setQuality(next); keepQuality(next); }}
+                    className="rounded border border-[var(--rule)] bg-[var(--surface-container-high)] px-2 py-1 text-sm">
+                    {QUALITIES.map(level => (
+                      <option key={level} value={level}>
+                        {level === 'auto' && drawing && quality === 'auto'
+                          ? tr('qualityFound', { level: tr(`quality-${drawing.level}`) }) : tr(`quality-${level}`)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {drawing?.card && (
+                  <p className="mt-1 text-xs text-[var(--ink-faint)]">
+                    {tr('drawnBy', { card: drawing.card })}{drawing.weak && ` ${tr('drawnByWeak')}`}
+                  </p>
+                )}
+              </>
             )}
           </section>
 

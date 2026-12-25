@@ -1,7 +1,8 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import type { Point } from '../mapView.ts';
+import { whenCalm } from '../calm.ts';
 import type { World } from '../store';
-import { knownLayout, townLayout, type Layout } from '../town/layout.ts';
+import { knownLayout, planTown, type Layout } from '../town/layout.ts';
 import { chooseTowns, turnFor, type Detail } from '../town/onMap.ts';
 import { stateAt } from '../town/state.ts';
 import { paintedShapes, paintOf, townSilhouette } from '../town/painted.ts';
@@ -113,22 +114,16 @@ function useIdleLayouts(world: World, wanted: Settlement[]): ReadonlySet<string>
   const next = wanted.find(({ id }) => !failed.has(id) && !knownLayout(world, id));
   useEffect(() => {
     if (!next) return;
-    const work = () => {
+    const work = async () => {
       try {
-        townLayout(world, next);
+        await planTown(world, next);
       } catch {
         // Its dot stays.
         failed.add(next.id);
       }
       setDone((count) => count + 1);
     };
-    // Safari has no idle callback.
-    if (!('requestIdleCallback' in window)) {
-      const timer = setTimeout(work, 60);
-      return () => clearTimeout(timer);
-    }
-    const idle = requestIdleCallback(work, { timeout: 400 });
-    return () => cancelIdleCallback(idle);
+    return whenCalm(work, 60);
   }, [world, next, failed]);
   return failed;
 }

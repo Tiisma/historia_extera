@@ -6,6 +6,7 @@ import { GlobeView } from './v2/js/app/globe-view.js';
 import { TileLayers } from './v2/js/evolution/detail-view.js';
 import { drawGraticule } from './v2/js/app/overlays.js';
 import { createGraticuleFrame } from './js/graticule-frame.js';
+import { qualityFor } from './historia-quality.js';
 import { steer } from './historia-globe.js';
 
 const GRID = 15;          // degrees, as the Planet era's grid lines open
@@ -25,7 +26,9 @@ function mount() {
     // Fine enough that the ground seen from near is round, and lies where the marks over it are.
     globe.globe.geometry.dispose();
     globe.globe.geometry = new THREE.SphereGeometry(1, 512, 256);
-    const ring = createGraticuleFrame(canvas);
+    const ring = createGraticuleFrame(canvas), quality = qualityFor(globe.renderer);
+    const sharpness = () => Math.min(devicePixelRatio || 1, quality.now.pixels);
+    let ratio = globe.renderer.getPixelRatio();
     const layers = new TileLayers(globe, TILE_SPAN);
     const lines = linesOver(globe);
     let fine, drawn, seenFrom = '', wantedAt = 0, movedAt = 0, settled = true;
@@ -68,6 +71,9 @@ function mount() {
             near();
             globe._dirty = true;
         },
+        /** 'auto', 'high', 'medium' or 'low'. */
+        quality(level) { quality.choose(level); globe._dirty = true; },
+        drawing: () => ({ level: quality.level, card: quality.card, weak: quality.weak }),
         /** The place under a point of this document, or null off the globe. */
         point(x, y) {
             const uv = globe.uvAt(x, y);
@@ -79,20 +85,28 @@ function mount() {
             if (!innerWidth || !innerHeight) return null;
             globe.resize();
             const now = performance.now();
+            if (sharpness() !== ratio) {
+                globe.renderer.setPixelRatio(ratio = sharpness());
+                globe._dirty = true;
+            }
             if (fine) layers.lay(fine.tiles, 0, fine.paint, 6);
             // The ground passes under the pointer at the same speed from any height.
             globe.controls.rotateSpeed = Math.min(0.6, 0.28 * (globe.camera.position.length() - 1));
             const at = globe.camera.position.toArray().join();
             const moved = at !== seenFrom;
+            quality.frame(now, moved);
             seenFrom = at;
             if (moved) { movedAt = now; settled = false; }
             if (fine && movedAt >= wantedAt && now - wantedAt > 100) {
                 wantedAt = now;
-                fine.want(places(), canvas.clientHeight * Math.min(devicePixelRatio || 1, 1.5));
+                fine.want(places(), canvas.clientHeight * sharpness());
             }
             if (!settled && now - movedAt > SETTLE_MS) near();
             if (!globe.renderIfNeeded()) return null;
-            const seen = globe.frameView(), { cam, local, toScreen, d } = seen;
+            const seen = globe.frameView(), { cam, local, d } = seen;
+            // As it is now: the reader asks later, when the globe may have turned on.
+            const lens = new THREE.Matrix4().multiplyMatrices(globe.camera.projectionMatrix, globe.camera.matrixWorldInverse);
+            const box = canvas.getBoundingClientRect(), at3 = new THREE.Vector3();
             ring.globe({ ...seen, spacing: GRID });
             return {
                 width: innerWidth,
@@ -102,8 +116,8 @@ function mount() {
                     const p = local((x / 50 - 1) * Math.PI, (0.5 - y / 100) * Math.PI);
                     // A point is on the near face when its outward normal faces the camera.
                     if (p[0] * cam[0] + p[1] * cam[1] + p[2] * cam[2] <= 1) return null;
-                    const [sx, sy] = toScreen(p);
-                    return { x: sx, y: sy };
+                    at3.set(p[0], p[1], p[2]).applyMatrix4(lens);
+                    return { x: box.left + (at3.x + 1) / 2 * box.width, y: box.top + (1 - at3.y) / 2 * box.height };
                 },
             };
         },

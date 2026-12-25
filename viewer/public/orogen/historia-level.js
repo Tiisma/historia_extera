@@ -22,10 +22,11 @@ export async function levelled(ground, { W, x0, y0, w, h }, sites, radius, cell)
     }
     if (!near.length) return ground;
     const levels = await Promise.all(near.map(({ site }) => site.level()));
-    const out = { ...ground, h: Float32Array.from(ground.h, (high, i) => ground.sea[i] ? 0 : high), sea: ground.sea.slice(), wat: ground.wat.slice() };
+    const out = { ...ground, h: Float32Array.from(ground.h), sea: ground.sea.slice(), wat: ground.wat.slice() };
+    for (let i = 0; i < out.h.length; i++) if (ground.sea[i]) out.h[i] = 0;
     near.forEach(({ site, narrow, down, across, x, y }, k) => {
         for (let r = Math.max(0, Math.floor(y - down)); r < Math.min(h, y + down); r++) for (let c = Math.max(0, Math.floor(x - across)); c < Math.min(w, x + across); c++) {
-            const away = Math.hypot((c + 0.5 - x) * narrow, r + 0.5 - y) * pixel / site.reach;
+            const a = (c + 0.5 - x) * narrow, b = r + 0.5 - y, away = Math.sqrt(a * a + b * b) * pixel / site.reach;
             if (away >= SLOPE) continue;
             const at = r * w + c, share = 1 - smooth(clamp((away - 1) / (SLOPE - 1), 0, 1));
             out.h[at] += (levels[k] - out.h[at]) * share;

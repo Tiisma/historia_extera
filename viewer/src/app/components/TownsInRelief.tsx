@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import { whenCalm } from '../calm.ts';
 import type { Land } from '../planetMap';
 import type { World } from '../store';
 import type { Stretch } from '../ways.ts';
 import { arrivalsOf, statesOf, waysBeside } from '../town/arrivals.ts';
 import { groundAt } from '../town/groundAt.ts';
-import { knownLayout, townLayout, type Layout } from '../town/layout.ts';
+import { knownLayout, planTown, type Layout } from '../town/layout.ts';
 import { chooseInRelief, turnFor, type ReliefDetail } from '../town/onMap.ts';
 import { townGround } from '../town/painted.ts';
 import { solidTown, type Solid } from '../town/solid.ts';
@@ -49,6 +50,8 @@ export interface ReliefView {
   show: (towns: StandingTown[]) => void;
   camp: (camps: StandingCamp[]) => void;
   land?: Land;
+  /** Whether the computer is a small one, for which less is to be built. */
+  few?: boolean;
 }
 
 interface Wanted { town: MapTown & { width: number }; detail: ReliefDetail; layout?: Layout; state?: TownState; key?: string;
@@ -99,7 +102,7 @@ export default function TownsInRelief({ world, towns, ways, widths, year, view, 
     const seen = view.across(town, width);
     return seen ? [{ ...town, width, ...seen }] : [];
   });
-  const chosen = chooseInRelief(near);
+  const chosen = chooseInRelief(near, view.few);
 
   const [, setDone] = useState(0);
   const wanted = chosen.flatMap(({ town, detail }): Wanted[] => {
@@ -120,7 +123,7 @@ export default function TownsInRelief({ world, towns, ways, widths, year, view, 
     const work = async () => {
       const { town, detail, layout, state, key, beside, roads } = next;
       try {
-        if (!layout) townLayout(world, town.settlement);
+        if (!layout) await planTown(world, town.settlement);
         else {
           const { hue, sea, shore } = await groundAt(world, land, town.settlement, town.width);
           const solid = solidTown(layout, state!, detail);
@@ -136,8 +139,8 @@ export default function TownsInRelief({ world, towns, ways, widths, year, view, 
       }
       if (!stopped) setDone((count) => count + 1);
     };
-    const timer = setTimeout(work, 15);
-    return () => { stopped = true; clearTimeout(timer); };
+    const callOff = whenCalm(work);
+    return () => { stopped = true; callOff(); };
   }, [world, land, task]);
 
   const list = chosen.flatMap(({ town, detail }) => {
