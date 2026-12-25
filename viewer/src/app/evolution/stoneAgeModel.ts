@@ -1,10 +1,12 @@
 import { journey, type Journey } from './stoneMigration.ts';
 import { evolveCultures } from './stoneCulture.ts';
 import { foodSupply, survival, harvest, type Stocks } from './stoneEcology.ts';
+import { CHARACTER, firstCharacter, founders, neutral, shape } from './stoneCharacter.ts';
+import { climate, glacialDepth, glaciations } from './stoneClimate.ts';
 import { cultivate, type Farm } from './stoneAgriculture.ts';
 export { foodSupply, foodPotential } from './stoneEcology.ts';
 import { routes, type Route } from './stoneRoutes.ts';
-import { canoeFishing, SKILLS, index as skill, practice, PREREQUISITE } from './stoneSkills.ts';
+import { breadth, canoeFishing, focus, SKILLS, index as skill, practice, PREREQUISITE } from './stoneSkills.ts';
 import { attention, countryOf, customsOf, leading, selfName, type Country, type Customs } from './traditions.ts';
 import type { Gathering, Monument } from './stoneGatherings.ts';
 import type { PlanetTerrain } from './terrain.ts';
@@ -257,6 +259,8 @@ export interface Culture {
   country?: Country;
   emphasis?: number;
   customs?: Customs;
+  /** What the people was like when it formed. Its communities drift around this. */
+  character: number[];
 }
 export type Shock = 'drought' | 'cold' | 'illness' | 'prey';
 export type EventKind =
@@ -284,7 +288,12 @@ export type EventKind =
   | 'domestication'
   | 'farming'
   | 'adoption'
-  | 'abandon';
+  | 'abandon'
+  | 'raid'
+  | 'moved'
+  | 'ice';
+/** The strongest reason a party had to leave. */
+export type Motive = 'explore' | 'disaster' | 'climate' | 'depletion' | 'growth';
 export interface Memory {
   year: number;
   region: number;
@@ -304,6 +313,7 @@ export interface Memory {
   reason?: Journey['reason'];
   expedition?: boolean;
   founded?: boolean;
+  why?: Motive;
 }
 /** Local community of residential camps. Journey parties carry real headcounts. */
 export interface Band {
@@ -318,7 +328,10 @@ export interface Band {
   remote?: number;
   partner?: number;
   traits?: number[];
+  character: number[];
   farm?: Farm;
+  /** Share of attention per skill last century. Absent when nothing limits it. */
+  focus?: number[];
   mastered?: number;
 }
 export interface Contact {
@@ -338,6 +351,16 @@ export interface Options {
   trial?: number;
   /** What a later age feeds beyond gathering in a region, in people. */
   grown?: (region: number) => number;
+  /** Depth of the ice ages. Zero keeps the climate of the planet's own rasters. */
+  iceAges?: number;
+  /** False leaves plants, game and fish untouched by use. */
+  depletion?: boolean;
+  /** False makes every people neutral, for comparison. */
+  character?: boolean;
+  /** False lets every community master everything at once. */
+  focus?: boolean;
+  /** Speed of learning and discovery. */
+  pace?: number;
 }
 export interface Frame {
   contacts: Contact[];
@@ -357,6 +380,8 @@ export interface Frame {
     collapse: number;
   };
   year: number;
+  /** Glacial depth of the moment, from zero to one. */
+  cold: number;
   bands: Map<number, Band>;
   cultures: Culture[];
   events: Memory[];
@@ -370,6 +395,7 @@ export function culture(
   region: number,
   founding: Float32Array,
   ancestor?: Culture,
+  character = ancestor?.character ?? neutral(),
   home?: Habitat,
   traits?: readonly number[],
 ): Culture {
@@ -385,16 +411,16 @@ export function culture(
       specialty = i;
     }
   }
-  if (!home) return { id, parent, year, region, founding, specialty };
+  if (!home) return { id, parent, year, region, founding, specialty, character };
   return {
-    id, parent, year, region, founding, specialty,
+    id, parent, year, region, founding, specialty, character,
     ...selfName(id, year, region, ancestor?.sounds),
     country: countryOf(home),
     emphasis: traits ? leading(traits) : 0,
     customs: customsOf(home, founding, id, year, region, ancestor?.customs),
   };
 }
-export function found(life: Emergence, cells: Habitat[] = []): Frame {
+export function found(life: Emergence, cells: Habitat[] = [], options: Options = {}): Frame {
   const homes = homelands(life);
   const frame: Frame = {
     contacts: [],
@@ -411,6 +437,7 @@ export function found(life: Emergence, cells: Habitat[] = []): Frame {
       collapse: 0,
     },
     year: 0,
+    cold: 0,
     bands: new Map(),
     cultures: [],
     events: [],
@@ -419,7 +446,10 @@ export function found(life: Emergence, cells: Habitat[] = []): Frame {
   homes.forEach((region, id) => {
     const skills = new Float32Array(SKILLS.length);
     skills.set([0.36, 0.22, 0.11]);
+    // Peoples born apart are not alike. The first keeps the character it has when it is alone.
+    const character = options.character === false ? neutral() : firstCharacter(life.seed + id * 7919);
     frame.bands.set(region, {
+      character,
       people: FOUNDERS,
       mastered: 1,
       culture: id,
@@ -428,7 +458,7 @@ export function found(life: Emergence, cells: Habitat[] = []): Frame {
       isolated: 0,
       skills,
     });
-    frame.cultures.push(culture(id, null, 0, region, skills.slice(), undefined, cells[region]));
+    frame.cultures.push(culture(id, null, 0, region, skills.slice(), undefined, character, cells[region]));
     frame.events.push({ year: 0, region, culture: id, kind: 'origin' });
   });
   return frame;
@@ -438,6 +468,7 @@ export interface Arrival {
   people: number;
   skills: Float32Array;
   groups: Map<number, number>;
+  character: number[];
   traits?: number[];
   teachers?: number;
 }
@@ -448,7 +479,7 @@ export function arrive(destinations: Map<number, Arrival>, region: number, b: Ba
   if (n <= 0) return;
   let a = destinations.get(region);
   if (!a) {
-    a = { people: 0, skills: new Float32Array(SKILLS.length), groups: new Map() };
+    a = { people: 0, skills: new Float32Array(SKILLS.length), groups: new Map(), character: CHARACTER.map(() => 0) };
     destinations.set(region, a);
   }
   a.people += n;
@@ -458,8 +489,20 @@ export function arrive(destinations: Map<number, Arrival>, region: number, b: Ba
     for (let i = 0; i < b.traits.length; i++) a.traits[i] += b.traits[i] * n;
   }
   for (let i = 0; i < SKILLS.length; i++) a.skills[i] += b.skills[i] * n;
+  for (let i = 0; i < CHARACTER.length; i++) a.character[i] += b.character[i] * n;
   a.groups.set(b.culture, (a.groups.get(b.culture) ?? 0) + n * (1 - b.share));
   if (b.share) a.groups.set(b.minority, (a.groups.get(b.minority) ?? 0) + n * b.share);
+}
+
+// Residents killed in a raid come evenly from everyone who would have stayed.
+function lose(a: Arrival, n: number) {
+  const kept = (a.people - n) / a.people;
+  a.people -= n;
+  for (let i = 0; i < SKILLS.length; i++) a.skills[i] *= kept;
+  a.character = a.character.map((v) => v * kept);
+  a.traits = a.traits?.map((v) => v * kept);
+  if (a.teachers) a.teachers *= kept;
+  for (const [id, size] of a.groups) a.groups.set(id, size * kept);
 }
 
 export function mixed(b: Band) {
@@ -492,6 +535,7 @@ export function combine(a: Arrival, previous?: Band): Band {
     minority: share > 0.005 ? second : first,
     share: share > 0.005 ? share : 0,
     isolated: previous?.culture === first ? previous.isolated : 0,
+    character: a.character.map((v) => v / a.people),
     traits: a.traits?.map((v) => v / a.teachers!),
     partner: previous?.culture === first ? previous.partner : undefined,
     remote: previous?.culture === first ? previous.remote : 0,
@@ -500,8 +544,10 @@ export function combine(a: Arrival, previous?: Band): Band {
 
 // A tick closes its books before the next one starts. All decisions read the
 // same pre-departure skills and stocks. Incoming groups cannot depart again.
-export function century(cells: Habitat[], frame: Frame, seed: number, options: Options = {}) {
+export function century(land: Habitat[], frame: Frame, seed: number, options: Options = {}) {
   frame.year += 100;
+  frame.cold = (options.iceAges ?? 1) * glacialDepth(glaciations(seed), frame.year);
+  const cells = climate(land, frame.cold);
   const { year, bands, events, lastLoss, cultures, ledger } = frame;
   const tick = seed + year * 2654435761 + (options.trial ?? 0) * 1000003;
   const arrivals = new Map<number, Arrival>(),
@@ -509,6 +555,9 @@ export function century(cells: Habitat[], frame: Frame, seed: number, options: O
   const moves: Contact[] = [];
   const active = new Map<number, number>();
   const incoming = new Map<number, number>();
+  const raids: { region: number; dead: number }[] = [];
+  const departed = new Set<number>();
+  const hungry = new Set<number>();
   const stocks = new Map(frame.stocks);
   for (const [i, b] of bands) {
     active.set(b.culture, i);
@@ -516,9 +565,13 @@ export function century(cells: Habitat[], frame: Frame, seed: number, options: O
     const cell = cells[i];
     const random = randomStream(tick + 17 * i);
     const supply = foodSupply(cell, b.skills, year, seed, frame.stocks.get(i), b.farm);
-    stocks.set(i, harvest(cell, b, supply, year, frame.stocks.get(i)));
-    const { people, cause, crowding } = survival(cell, b, supply.total + (options.grown?.(i) ?? 0), random);
+    // Those whom fields and herds feed leave the wild alone.
+    const total = supply.total + (options.grown?.(i) ?? 0);
+    if (options.depletion !== false)
+      stocks.set(i, harvest(cell, b, { ...supply, total }, year, frame.stocks.get(i)));
+    const { people, cause, crowding } = survival(cell, b, total, random);
     if (cause) causes.set(i, cause);
+    if (crowding > 1.1) hungry.add(i);
     ledger.gains += Math.max(0, people - b.people);
     ledger.declines += Math.max(0, b.people - people);
     let remaining = people;
@@ -539,7 +592,25 @@ export function century(cells: Habitat[], frame: Frame, seed: number, options: O
       },
       random,
       options.exploration ?? 1,
+      (j) => {
+        const local = bands.get(j);
+        if (!local || local.culture === b.culture) return;
+        return { people: local.people, aggression: local.character[0] };
+      },
     );
+    // Compare the food here with what an unspoiled region would offer today,
+    // and what it would offer in a warm period. The larger loss is the reason.
+    const motive = (): Motive => {
+      if (trip!.expedition) return 'explore';
+      if (cause) return 'disaster';
+      if (crowding < 0.9) return 'growth';
+      const fresh = foodSupply(cell, b.skills, year, seed, undefined, b.farm).total;
+      const warm = foodSupply(land[i], b.skills, year, seed, undefined, b.farm).total;
+      const use = Math.log(fresh / Math.max(1, supply.total)),
+        weather = Math.log(warm / Math.max(1, fresh));
+      if (Math.max(use, weather) < 0.15) return 'growth';
+      return weather > use ? 'climate' : 'depletion';
+    };
     if (trip) {
       const { sent, arrived, returned, deaths, route, expedition, stops, reason } = trip;
       if (sent > people || sent !== arrived + returned + deaths || Math.min(arrived, returned, deaths) < 0)
@@ -549,18 +620,22 @@ export function century(cells: Habitat[], frame: Frame, seed: number, options: O
       ledger.returned += returned;
       ledger.deaths += deaths;
       remaining -= sent - returned;
+      if (!remaining) departed.add(i);
       const j = route.to;
       const founded = arrived >= MIN_BAND && !bands.has(j) && !incoming.has(j);
       if (arrived) {
         incoming.set(j, (incoming.get(j) ?? 0) + arrived);
         arrive(arrivals, j, b, arrived);
+        if (trip.casualties) raids.push({ region: j, dead: trip.casualties });
         moves.push({ from: i, to: j, migrants: arrived, strength: 1 });
       }
       const kind = !arrived
         ? reason === 'scout'
           ? 'scout'
           : 'failed'
-        : route.sea
+        : trip.casualties !== undefined
+          ? 'raid'
+          : route.sea
           ? 'crossing'
           : !founded
             ? 'arrival'
@@ -582,15 +657,24 @@ export function century(cells: Habitat[], frame: Frame, seed: number, options: O
         stops,
         reason,
         founded,
+        why: motive(),
       });
     }
     arrive(arrivals, i, b, remaining);
   }
   frame.stocks = stocks;
+  for (const { region, dead } of raids) {
+    const a = arrivals.get(region)!,
+      n = Math.min(dead, a.people);
+    ledger.declines += n;
+    if (n) lose(a, n);
+  }
   const next = new Map<number, Band>();
   for (const [i, old] of bands) {
     if ((arrivals.get(i)?.people ?? 0) >= MIN_BAND) continue;
-    const loss = { year, region: i, kind: causes.get(i) ?? ('scarcity' as const), culture: old.culture };
+    const frozen = cells[i].temperature < -6;
+    const kind = departed.has(i) ? 'moved' : (causes.get(i) ?? (frozen ? 'ice' : 'scarcity'));
+    const loss: Memory = { year, region: i, kind, culture: old.culture };
     lastLoss.set(i, loss);
     events.push(loss);
   }
@@ -602,11 +686,34 @@ export function century(cells: Habitat[], frame: Frame, seed: number, options: O
     const old = bands.get(i),
       b = combine(a, old);
     const random = randomStream(tick + 17 * i + 1);
-    practice(cells[i], b.skills, b.people, b.share * 2, cultures[b.culture].specialty, random, (k) => attention(b.traits, k));
+    const { specialty } = cultures[b.culture];
+    if (options.focus !== false)
+      b.focus = focus(cells[i], b.skills, breadth(b.people, old?.farm), specialty, stocks.get(i), old?.farm, b.character);
+    practice(
+      cells[i], b.skills, b.people, b.share * 2, specialty, random, b.character, options.pace ?? 1, b.focus, old?.farm,
+      (k) => attention(b.traits, k),
+    );
     next.set(i, b);
   }
   frame.bands = next;
-  evolveCultures(cells, frame, moves, randomStream(tick + 2), options.exchange ?? 1, options.gatherings !== false);
+  evolveCultures(
+    cells, frame, moves, randomStream(tick + 2), options.exchange ?? 1, options.character !== false,
+    options.gatherings !== false,
+  );
+  if (options.character !== false) {
+    const visited = new Set(frame.contacts.flatMap((e) => [e.from, e.to]));
+    const random = randomStream(tick + 4);
+    for (const [i, b] of next) {
+      if (!bands.has(i)) b.character = founders(b.character, random);
+      const lived = {
+        hungry: hungry.has(i),
+        depleted: (stocks.get(i)?.game ?? 1) < 0.25,
+        disaster: causes.has(i),
+        visited: visited.has(i),
+      };
+      b.character = shape(b.character, cultures[b.culture].character, lived, random);
+    }
+  }
   for (const [i, b] of next) {
     const old = bands.get(i);
     const log = (kind: EventKind, skill?: number) =>
@@ -640,7 +747,7 @@ export function century(cells: Habitat[], frame: Frame, seed: number, options: O
 }
 
 export function stoneAge(cells: Habitat[], life: Emergence, options: Options = {}) {
-  const cache = [found(life, cells)];
+  const cache = [found(life, cells, options)];
   return (millennium: number) => {
     if (!Number.isInteger(millennium) || millennium < 0 || millennium > MILLENNIA)
       throw new RangeError('Invalid millennium');

@@ -3,6 +3,7 @@ import { disasterLives, linkedDisaster } from './disasterLives';
 import { CAN_GENERATE } from './generate';
 import { canonicalWorldUrl, hashParams, href, linkedEra, linkedYear, useRoute, type Route } from './router';
 import { CosmologyPage } from './components/CosmologyPanel';
+import { FormationPage } from './components/FormationPage';
 import { SiteFooter, SiteNav, generateHref } from './components/SiteChrome';
 import { WorldNav } from './components/WorldNav';
 import { OriginNote } from './components/OriginBadge';
@@ -261,6 +262,8 @@ function renderRoute(world: World, { path, params }: Route) {
     }
     case 'cosmology':
       return <CosmologyPage world={world} />;
+    case 'formation':
+      return <FormationPage world={world} />;
     case 'knowledge':
       return <KnowledgePage world={world} />;
     case 'civ':

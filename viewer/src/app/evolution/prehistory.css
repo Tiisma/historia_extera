@@ -420,3 +420,53 @@
 .he-lineages .he-tradition {
   color: var(--ink);
 }
+/* The slider's handle stops half its width, 8px, short of each end. */
+.he-ice {
+  display: block;
+  width: calc(100% - 16px);
+  margin: 0 8px;
+  height: 1.1rem;
+}
+.he-ice path {
+  fill: #a9d3f5;
+  fill-opacity: 0.55;
+}
+.he-ice line {
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.he-prehistory .he-prehistory-climate {
+  margin: 0 0 0.6rem;
+}
+.he-switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+  margin: 0.5rem 0;
+}
+.he-switches label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.he-prehistory .he-switches select,
+.he-prehistory .he-switches button {
+  padding: 0.25rem 0.45rem;
+  font-size: 0.78rem;
+}
+/* The strip shares the slider's width, so each ice age sits above its dates. */
+.he-ice-track {
+  flex: 1;
+  min-width: 0;
+}
+/* A phone leaves too little beside the date to pick a century, so the slider takes its own row. */
+@media (max-width: 639px) {
+  .he-prehistory .he-map-scrubber {
+    flex-wrap: wrap;
+  }
+  .he-ice-track {
+    flex-basis: 100%;
+  }
+}

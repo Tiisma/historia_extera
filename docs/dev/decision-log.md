@@ -8676,3 +8676,114 @@ Windows setting, 60 and 59 frames a second in 3D at 300 and 40 km on the high le
 world has its pinned fingerprint, in 6.9 seconds against 7.6 for the plain command line. The archive is 65 MB.
 
 **Left for later:** an installer, a signature, and builds for ARM.
+
+## Traditions, gatherings and character together (25 December 2026)
+
+Two changes to the Stone Age were written side by side: traditions with names, customs and gatherings, and ice ages,
+depletion, character and limited skills. Both are kept.
+
+**Two leanings, one skill.** What a people does most (`traditions.ts`) and what a community can keep up
+(`focus` in `stoneSkills.ts`) both weigh on how fast a skill grows. They multiply.
+
+**Each homeland has a character of its own.** With several homelands the first keeps the character it has when it
+is alone, and the others draw theirs.
+
+**Those whom fields feed leave the wild alone.** `farmingModel.ts` hands its harvest to `century` as `grown`. Depletion
+at first counted everyone as a gatherer, so farmers emptied the land around them and the farming age fed a tenth of
+the people it did before. Pressure on the wild now compares people with all their food.
+
+**Fewer people before the record.** On the test planet the Stone Age ends with 466,000 people instead of 889,000, and
+80 centuries of farming bring them to 3.7 million instead of 7.3, from one seed each. The difference comes from slower
+skills and depletion. A chronicle still brings its places to a hundred people each on average, so its map keeps its scale.
+
+## Stone Age voyages over open sea (24 December 2026)
+
+People could never leave their first continent if more than 60 km of sea lay around it. On the planet
+measured (seed 199485411) they filled 154 of 2,141 habitable regions by year 50,000 and stayed there.
+79% of 400 other seeds on that terrain began on the same small continent.
+
+**Range grows with skill.** The weaker of boat building and navigation takes it from 60 to 300 km.
+
+**Lower ice-age seas were measured first and would not have helped.** With the sea 150 m lower no new land
+joined up, because the shelves are too narrow.
+
+**The limit is on a hop, not on the journey.** The first version crossed one stretch of water and gained
+one region. The way across is a chain of islands, most of which miss the centre of a grid region and so
+count as uninhabitable. Crews now land and rest on them. Effort and danger still count all the sea.
+
+**Sailors may launch from a neighbour's beach.** The search gives each beach to its nearest region. On the
+island halfway, the beaches facing the next continent belonged to people with too few fish to keep boats,
+and the sailors beside them could not use the shore.
+
+**Voyages only join lands that nothing else joins.** Bays keep their overland routes, so travel within a
+continent works as before.
+
+**Leaving for land out of sight is an assumption.** Willingness falls by a factor of e every 120 km. In ten
+trials the 695-region continent was reached in three at 80 km, five at 120 and seven at 160. The middle was
+kept, so that the crossing is neither certain nor negligible.
+
+**Not solved.** The largest landmass, about 1,300 km off, stays empty. Prehistory replayed on a saved planet
+can differ from the one its history began with. The recorded history does not change.
+
+## Written history opens on city-states (24 December 2026)
+
+An inherited history used to turn every occupied Stone Age region into a town and every culture into
+a realm. On the planet measured (seed 1866866964, year 100,000) that was 531 towns in 14 realms, and
+minutes of simulation. A written record begins with farming, cities and government, so it now opens on
+at most six city-states.
+
+**Only farming communities qualify.** The others are left out, not merged into the cities, and their land
+has no owner. They remain in the exported census. If nobody farms yet, the largest communities are used,
+so that a reader can still start early.
+
+**The most populous, but well apart.** The richest land is one block of neighbouring regions, and five of
+the six largest communities sat in it. The cities are spaced by the rule that already placed the
+founders of a noise world. On that planet it gives six cities of 16,000 to 34,000 people.
+
+**A realm to a city.** Two cities may share a culture and still be rivals, so realms no longer follow
+cultures. A culture with a farming city draws any government but a chiefdom.
+
+**Existing histories are unchanged.** Rerunning one from its census gives a different history.
+
+## Ice ages, depletion, character and limited skills (24 December 2026)
+
+Every Stone Age skill but navigation was invented within 5,000 years, farming began by year 30,000, and
+almost no region ever emptied. Once people had spread, nothing moved them.
+
+**Herds recover from what is left.** Stocks used to regain a fixed share of their loss, so the worst-ruined
+land recovered fastest and depletion settled into a constant. Growth is now logistic.
+
+**Ice ages end before history begins.** The planet's rasters are the climate recorded history uses. The census
+passed on still counts food in that climate.
+
+**The first six traits are the engine's own.** Aggression, wanderlust, piety, tradition, trade and learning
+match `CultureValues`, which every people from a Stone Age still starts at 0.5. They can be joined later.
+Stewardship and sharing are prehistoric only. The importer checks for exactly four `traits`, so character is a
+separate field.
+
+**Experience must push both ways.** The first version only ever raised piety, trade, stewardship and sharing.
+All four rose in all 16 test runs whatever the start.
+
+**A focus, not a fixed list.** Foragers excel at two to four skills and farmers at up to six. The numbers are
+assumptions, as no published figure was found. Neglected skills rust to 35%, above the 28% prerequisite, or the
+whole tree would collapse. Attention follows what the land has left, or farming never begins.
+
+**Crops must free attention early.** Tied to full farming, the two extra skills never came, because fields
+themselves need three mastered crafts. In seven of eight trials nobody became a farmer. A quarter of the work
+now suffices, growers practise storage daily, and specialists learn up to four times faster.
+
+**Voyages became rarer.** Slower skills and limited focus leave crews less time at full range. The second
+continent was reached in five of ten trials before, and one of ten now.
+
+## One supercontinent, told and simulated (25 December 2026)
+
+The story of a world's birth ended on a supercontinent of random discs, and the plates then opened on another.
+
+**Rebuilt from the seed, not taken from the planet.** The story also plays from saved worlds, whose planet file
+is over a hundred megabytes. The first moment of the plates depends only on the seed and fixed settings.
+
+**Real heights, not crust.** The coast shown by the plates comes from their terrain step. Crust alone, which counts
+shelves as continent, differs on about 1% of the surface.
+
+**The map is cut up and put back.** Seven pieces of the real land rise apart and join, so the last picture is
+the map itself.

@@ -129,7 +129,7 @@ if (samples[0] === 65535) setTimeout(() => {}, 5000);
   await setup({
     command: 'dev', injectRoute() {},
     updateConfig(config: any) {
-      config.vite.plugins[0].configureServer({
+      config.vite.plugins?.[0].configureServer({
         httpServer: server, config: { root: path.join(dir, 'viewer') },
         middlewares: { use(handler: RequestListener) { server.on('request', handler); } },
       });

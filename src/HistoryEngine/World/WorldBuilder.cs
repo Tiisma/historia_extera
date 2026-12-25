@@ -197,13 +197,27 @@ public static class WorldBuilder
             return byScore != 0 ? byScore : a.Id.CompareTo(b.Id);
         });
 
-        // Spread civilizations out, so they have room to expand into and eventually meet.
-        // Relax the constraint rather than fail if the world is too cramped or too wet.
+        return Spread(world, candidates, wanted, r => new Point2(r.CenterX, r.CenterZ), spokenFor);
+    }
+
+    /// <summary>
+    /// Takes the best of <paramref name="ranked"/> that stand well apart, so that realms have room
+    /// to expand into and eventually meet.
+    /// </summary>
+    /// <remarks>
+    /// Relaxes the constraint rather than fail if the world is too cramped or too wet, so it
+    /// returns fewer than asked only when there are fewer candidates.
+    /// </remarks>
+    /// <param name="spokenFor">Places already taken: they count for distance, and are left out of the answer.</param>
+    internal static List<T> Spread<T>(
+        WorldState world, IReadOnlyList<T> ranked, int wanted, Func<T, Point2> at, IReadOnlyList<T>? spokenFor = null)
+    {
+        spokenFor ??= Array.Empty<T>();
         double separation = world.Config.WorldSize / (DetMath.Sqrt(wanted + spokenFor.Count) * 2.2);
 
         for (int attempt = 0; attempt < 8; attempt++)
         {
-            List<Region> chosen = GreedyPick(world, candidates, wanted, separation, spokenFor);
+            List<T> chosen = GreedyPick(world, ranked, wanted, separation, at, spokenFor);
             if (chosen.Count >= wanted || separation < 1.0)
             {
                 return chosen;
@@ -212,28 +226,27 @@ public static class WorldBuilder
             separation *= 0.7;
         }
 
-        return GreedyPick(world, candidates, wanted, 0.0, spokenFor);
+        return GreedyPick(world, ranked, wanted, 0.0, at, spokenFor);
     }
 
-    private static List<Region> GreedyPick(
-        WorldState world, List<Region> candidates, int wanted, double separation, List<Region> spokenFor)
+    private static List<T> GreedyPick<T>(
+        WorldState world, IReadOnlyList<T> ranked, int wanted, double separation, Func<T, Point2> at,
+        IReadOnlyList<T> spokenFor)
     {
-        // Already-taken homelands count for distance, and are dropped from the answer at the end.
-        var chosen = new List<Region>(spokenFor);
+        var chosen = new List<T>(spokenFor);
         wanted += spokenFor.Count;
         double minSquared = separation * separation;
 
-        foreach (Region candidate in candidates)
+        foreach (T candidate in ranked)
         {
             if (chosen.Count >= wanted) break;
 
+            Point2 here = at(candidate);
             bool tooClose = false;
-            for (int i = 0; i < chosen.Count; i++)
+            foreach (T other in chosen)
             {
-                double distanceSquared = world.DistanceSquared(
-                    candidate.CenterX, candidate.CenterZ, chosen[i].CenterX, chosen[i].CenterZ);
-
-                if (distanceSquared < minSquared)
+                Point2 there = at(other);
+                if (world.DistanceSquared(here.X, here.Z, there.X, there.Z) < minSquared)
                 {
                     tooClose = true;
                     break;
