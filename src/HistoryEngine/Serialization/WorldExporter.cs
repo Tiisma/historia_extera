@@ -63,6 +63,13 @@ public static class WorldExporter
 
         var narration = ToDictionary(Narration.Templates);
         if (world.Config.Prehistory is null) narration.Remove("SettlementFounded.inherited");
+        if (!world.Config.EarlyCenturies)
+        {
+            foreach (string key in new List<string>(narration.Keys))
+            {
+                if (key.StartsWith("Early", StringComparison.Ordinal)) narration.Remove(key);
+            }
+        }
 
         return new WorldExport(
             SchemaVersion: WorldExport.CurrentSchemaVersion,
@@ -920,7 +927,7 @@ public static class WorldExporter
                     FocalPoint: d.FocalPoint,
                     Offering: d.Offering,
                     DedicateeId: OrNull(d.DedicateeId),
-                    DedicateeEventId: d.DedicateeEventId,
+                    DedicateeEventId: d.DedicateeEventId is { } told ? world.Chronicle.IdNow(told) : null,
                     ByAuthor: d.ByAuthor)));
         }
 

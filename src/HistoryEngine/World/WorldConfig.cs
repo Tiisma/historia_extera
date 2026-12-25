@@ -95,6 +95,15 @@ public sealed record WorldConfig
     /// </remarks>
     public bool RealWays { get; init; }
 
+    /// <summary>
+    /// Whether the populations a pack of peoples starts from are followed until a realm takes their country.
+    /// </summary>
+    /// <remarks>
+    /// Needs a pack with <c>origins</c>. It adds to the chronicle and changes nothing else in it.
+    /// See <see cref="Peoples.EarlyCenturies"/>.
+    /// </remarks>
+    public bool EarlyCenturies { get; init; }
+
     public TerrainSettings Terrain { get; init; } = new();
 
     /// <summary>
@@ -205,6 +214,9 @@ public sealed record WorldConfig
             // Likewise: every earlier world travelled in straight lines.
             if (RealWays) Append(nameof(RealWays), RealWays);
 
+            // Likewise: every earlier world began to tell when its first realm did.
+            if (EarlyCenturies) Append(nameof(EarlyCenturies), EarlyCenturies);
+
             // Likewise: every earlier world rolled its own sky.
             if (AstraSeed is { } astra) Append(nameof(AstraSeed), astra);
 
@@ -251,7 +263,7 @@ public sealed record WorldConfig
     /// <remarks>
     /// <para>A ceiling rather than a count: <see cref="TerrainSource"/> contributes only when a
     /// foreign terrain backend is in play, <see cref="PeoplesSource"/> only when a pack of peoples
-    /// is, <see cref="EastWestPeriodic"/> and <see cref="RealWays"/> only when enabled, <see cref="Latitudes"/> only when the
+    /// is, <see cref="EastWestPeriodic"/>, <see cref="RealWays"/> and <see cref="EarlyCenturies"/> only when enabled, <see cref="Latitudes"/> only when the
     /// map is part of a planet, and
     /// <see cref="Calendar"/> only when the world does not keep the standard year — preserving
     /// hashes from worlds generated before any of those options existed.</para>
@@ -259,7 +271,7 @@ public sealed record WorldConfig
     /// <para>Fields, not appended keys: <see cref="Calendar"/> is one field carrying two numbers,
     /// and both go in when it goes in.</para>
     /// </remarks>
-    public const int HashedFieldCount = 28;
+    public const int HashedFieldCount = 29;
 
     public void Validate()
     {

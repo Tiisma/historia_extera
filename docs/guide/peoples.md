@@ -290,6 +290,10 @@ Then name the file in `pack.json`:
 
 Your own account of how a people began stays as you wrote it. The two stories stand side by side.
 
+To follow the remaining populations through the first centuries, generate with
+[`--early-centuries`](cli.md#early-centuries). Their groups have no names, and nothing is told of a country kept for one of
+your peoples that has not appeared yet.
+
 ## Trades of your own
 
 The page of a town lists what its people lived by. `trades`, in `pack.json`, changes that list for the whole world:

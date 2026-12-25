@@ -19,6 +19,7 @@ Use `--help` for the usage text compiled into the current checkout.
 | `--size <n>` | `4096` | Side length of the square world in abstract units. |
 | `--east-west-periodic` | off | Join east and west while leaving north and south bounded. |
 | `--real-ways` | off | Charge journeys and marches for the way the ground offers instead of the straight line. The same seed gives another history. See [Real ways](#real-ways). |
+| `--early-centuries` | off | Follow the groups of people who live outside the realms, year by year. Needs a pack of peoples with `origins`. See [Early centuries](#early-centuries). |
 | `--raster <n>` | `256` | Resolution per axis of the map raster in the export. |
 | `--out <path>` | `viewer/public/worlds/world.json` | Output JSON path. Parent directories are created. A path ending `.gz` is written gzipped. |
 | `--pretty` | off | Indent JSON. Pretty output is not the canonical byte form. |
@@ -74,6 +75,17 @@ By default a journey or a march is charged the straight distance between two tow
 
 A built road still counts for its own length. Trade, plague and settlement keep the straight distance. The option is part
 of the world: a continued world keeps it, and its `configHash` differs. The `/new` form has the same switch.
+
+## Early centuries
+
+A history made from a [pack with origins](peoples.md#what-came-before) starts in a country full of people, yet the
+chronicle says little until the realms appear. With `--early-centuries` it follows those people as groups of about
+forty-five until a realm takes their country. Groups move, split, join a neighbour, lose people in hard years and quarrel
+over pasture or water. Several of them meet every year at a ford, a sheltered shore or a pass, and a few such places keep
+a stone circle, a painted cave, a mound or carved rocks.
+
+Everything else stays as it was: the same towns, wars, people and books as without the option. Only the numbers of the
+events shift, and `configHash` differs. Without a pack that has `origins` the command stops with an error.
 
 ## Continuing a world
 

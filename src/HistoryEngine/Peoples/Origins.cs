@@ -95,7 +95,36 @@ internal static class Origins
 
         return new ExportOrigins(
             before.Eras, before.Cell.X, before.Cell.Z, before.Cultures, before.Places, before.Hearths,
-            descents, kin, ancestry.Joined);
+            descents, kin, ancestry.Joined, Groups(founding.Early), Meetings(founding.Early));
+    }
+
+    private static List<ExportEarlyGroup>? Groups(EarlyCenturies? early)
+    {
+        if (early is null) return null;
+
+        var groups = new List<ExportEarlyGroup>(early.Groups.Count);
+        foreach (EarlyCenturies.Group one in early.Groups)
+        {
+            groups.Add(new ExportEarlyGroup(
+                one.Id, one.Parent, one.Culture, one.Life, one.FromYear, one.ToYear, one.End, one.Realm, one.Stays));
+        }
+
+        return groups;
+    }
+
+    private static List<ExportEarlyMeeting>? Meetings(EarlyCenturies? early)
+    {
+        if (early is null) return null;
+
+        var meetings = new List<ExportEarlyMeeting>(early.Meetings.Count);
+        foreach (EarlyCenturies.Meeting one in early.Meetings)
+        {
+            meetings.Add(new ExportEarlyMeeting(
+                one.Id, one.Kind, one.X, one.Z, one.FromYear, one.ToYear, one.Season,
+                new List<int>(one.Groups), one.Monument));
+        }
+
+        return meetings;
     }
 
     /// <summary>What a people brings with it: itself, its first town, house and faith, if they were named.</summary>

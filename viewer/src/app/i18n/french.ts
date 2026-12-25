@@ -20,7 +20,7 @@ interface Pattern {
 
 const patterns = new Map<string, Pattern[]>();
 /** Vowels, and the few catalog words whose h is silent. Invented names keep theirs aspirated. */
-const vowel = /^(?:[aeiouàâäéèêëîïôöùûüœæ]|h(?:omme|oplite|iérophante)\b)/i;
+const vowel = /^(?:[aeiouàâäéèêëîïôöùûüœæ]|h(?:abitants|omme|oplite|iérophante)\b)/i;
 
 function group(name: string): Tree {
   const found = translationTree('fr', 'narrationData')[name];
