@@ -160,6 +160,17 @@ public sealed class Settlement
         (_craftSupply ??= new()).Observe(year, Specialization, availability, fromTrade);
     }
 
+    private TownTradeHistory? _trades;
+
+    /// <summary>The trades its people lived by, through the years. Worked out, and read by nothing.</summary>
+    internal IReadOnlyList<TownTradeSpan>? TradesIn(WorldState world) => _trades?.Spans(world.TradeTable);
+
+    internal void ObserveTrades(WorldState world, int year, RouteNeighbours routes)
+    {
+        _trades ??= new();
+        if (_trades.Due(year, this)) _trades.Observe(world, this, year, routes);
+    }
+
     /// <summary>
     /// Consecutive years spent below half the population this settlement once held.
     /// </summary>

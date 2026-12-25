@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { companionName, planetRaster, terrainRaster, type PlanetRaster, type Surface } from '../planetMap';
+import { countryPalette } from '../countries.ts';
+import type { Borders, Squares } from '../borders.ts';
+import { biomeOf, landCover, riverStretches, type Cover } from '../mapDetail.ts';
+import { companionName, planetRaster, reliefOf, terrainRaster, type PlanetRaster, type Surface } from '../planetMap';
 import { planetURL } from '../evolution/planet';
 import type { PlanetTerrain } from '../evolution/terrain';
-import type { DecodedRaster } from '../store';
+import type { DecodedRaster, World } from '../store';
+import { BIOME_ORDER } from '../types';
 import { terrainCanvas, type TerrainLayer } from '../terrainCanvas';
 
 interface Painter {
@@ -10,51 +14,105 @@ interface Painter {
   savedRaster(file: Blob, signal: AbortSignal): Promise<PlanetRaster>;
 }
 
-const painter = (): Promise<Painter> => import(
-  /* @vite-ignore */ new URL(import.meta.env.BASE_URL + 'orogen/historia-relief.js', location.href).href
+const orogen = (file: string) => import(
+  /* @vite-ignore */ new URL(import.meta.env.BASE_URL + 'orogen/' + file, location.href).href
 );
+const painter = (): Promise<Painter> => orogen('historia-relief.js');
+
+/** The two ways the ground is drawn: by what grows there, and by its height. */
+type Look = 'country' | 'relief';
+interface Ground {
+  show(look: Look, signal: AbortSignal): Promise<Surface>;
+  borders(squares: Squares): Promise<Borders>;
+}
+
+/** The planet larger, smoother, and drawn finer still where the reader looks closely. */
+async function refine({ w, h, heightM, ocean, water }: PlanetRaster, cover: Cover, rivers?: Float32Array): Promise<Ground> {
+  const { detailed }: { detailed(relief: object, palette: number[][]): Ground } = await orogen('historia-detail.js');
+  return detailed({ w, h, heightM, ocean, water, cover, rivers }, countryPalette);
+}
 
 // Keep only the painted terrain when leaving the map, never the archive or the
 // decoded geological history. A newly opened world has its own raster identity.
-const detailed = new WeakMap<DecodedRaster, Surface>();
+const grounds = new WeakMap<DecodedRaster, Ground>();
+const shapes = new WeakMap<DecodedRaster, Borders>();
 const planets = new WeakMap<PlanetTerrain, Surface>();
 
-export function useMapSurface(raster: DecodedRaster, source: string, layer: TerrainLayer | 'planet') {
-  const [planet, setPlanet] = useState(() => detailed.get(raster));
-  const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>(planet ? 'ready' : 'loading');
+export function useMapSurface({ raster, export: data }: World, source: string, layer: TerrainLayer | 'planet', squares: Squares) {
+  const [ground, setGround] = useState(() => grounds.get(raster));
+  const [preview, setPreview] = useState<Surface>();
+  const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>(ground ? 'ready' : 'loading');
+  // Undefined while they are drawn, and null when they cannot be.
+  const [borders, setBorders] = useState<Borders | null | undefined>(() => shapes.get(raster));
+  const [fine, setFine] = useState<{ look: Look; surface: Surface }>();
   const fallback = useMemo(() => ({
     surface: terrainCanvas(raster, layer === 'planet' ? 'biome' : layer),
   }), [raster, layer]);
 
   useEffect(() => {
-    if (detailed.has(raster)) return;
+    if (grounds.has(raster)) return;
     const controller = new AbortController();
     const { signal } = controller;
     async function load() {
       const { relief, savedRaster } = await painter();
       if (signal.aborted) return;
-      const preview = relief(planetRaster(raster));
-      setPlanet(preview);
+      let native = reliefOf(raster);
+      setPreview(relief(planetRaster(raster)));
       // A chronicle with the planet's own relief needs nothing more. Older ones have only coarse
       // samples, so the relief is read from the planet's archive, over a hundred megabytes.
       const name = raster.relief ? undefined : companionName(source, location.href);
       if (name) {
         const response = await fetch(planetURL(name), { signal });
         if (!response.ok) throw new Error('Planet unavailable');
-        const saved = await savedRaster(await response.blob(), signal);
+        native = await savedRaster(await response.blob(), signal);
         if (signal.aborted) return;
-        const result = relief(saved);
-        detailed.set(raster, result);
-        setPlanet(result);
-      } else {
-        detailed.set(raster, preview);
+        setPreview(relief(native));
       }
       setState('ready');
+      const { resolution: n, biome } = raster;
+      const refined = await refine(native, landCover(n, n, i => biome[i]),
+        riverStretches(data.world.rivers, data.world));
+      if (signal.aborted) return;
+      grounds.set(raster, refined);
+      setGround(refined);
     }
-    load().catch(() => { if (!signal.aborted) setState('unavailable'); });
+    // The planet as first painted stays when only its refinement fails.
+    load().catch(cause => {
+      if (signal.aborted) return;
+      console.error(cause);
+      setState(current => current === 'ready' ? current : 'unavailable');
+      setBorders(null);
+    });
     return () => controller.abort();
-  }, [raster, source]);
-  return { base: layer === 'planet' && planet ? planet : fallback, state };
+  }, [data, raster, source]);
+
+  const look = layer === 'planet' ? 'relief' : layer === 'biome' ? 'country' : undefined;
+  useEffect(() => {
+    if (!ground || !look) return;
+    const controller = new AbortController();
+    ground.show(look, controller.signal).then(
+      surface => { if (!controller.signal.aborted) setFine({ look, surface }); },
+      cause => { if (!controller.signal.aborted) console.error(cause); },
+    );
+    return () => controller.abort();
+  }, [ground, look]);
+
+  // After the ground itself, which the reader waits for and the borders need.
+  const drawn = !look || fine !== undefined;
+  useEffect(() => {
+    if (!ground || !drawn || shapes.has(raster)) return;
+    let wanted = true;
+    ground.borders(squares).then(found => {
+      shapes.set(raster, found);
+      if (wanted) setBorders(found);
+    }).catch(cause => {
+      console.error(cause);
+      if (wanted) setBorders(null);
+    });
+    return () => { wanted = false; };
+  }, [ground, drawn, raster, squares]);
+  const base = look && fine?.look === look ? fine.surface : layer === 'planet' && preview ? preview : fallback;
+  return { base, state, borders };
 }
 
 function canvas(width: number, height: number) {
@@ -64,6 +122,9 @@ function canvas(width: number, height: number) {
   return surface;
 }
 
+/** A layer is coarse and changes as time plays, so it is laid over a smaller planet. */
+const width = 2048, height = 1024;
+
 /** Everything but the sea and lakes, and the planet dimmed for a layer to be read over it. */
 function underlay({ surface }: Surface, terrain: PlanetTerrain) {
   const { w, h, ocean, water } = terrainRaster(terrain);
@@ -71,7 +132,6 @@ function underlay({ surface }: Surface, terrain: PlanetTerrain) {
   for (let i = 0; i < w * h; i++) pixels.data[4 * i + 3] = ocean[i] || water[i] ? 0 : 255;
   mask.getContext('2d')!.putImageData(pixels, 0, 0);
 
-  const { width, height } = surface;
   const land = canvas(width, height), ctx = land.getContext('2d')!;
   ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
   ctx.fillRect(0, 0, width, height);
@@ -79,29 +139,45 @@ function underlay({ surface }: Surface, terrain: PlanetTerrain) {
   ctx.drawImage(mask, 0, 0, width, height);
 
   const dimmed = canvas(width, height), under = dimmed.getContext('2d')!;
-  under.drawImage(surface, 0, 0);
+  under.drawImage(surface, 0, 0, width, height);
   under.fillStyle = 'rgba(0, 0, 0, 0.16)';
   under.fillRect(0, 0, width, height);
   under.drawImage(land, 0, 0);
   return { mask, dimmed };
 }
 
+/** The planet's rivers, which come as lines of x, z and relative width from 0 to 65535. */
+function planetStretches({ rivers = [] }: PlanetTerrain) {
+  const out: number[] = [];
+  for (const line of rivers) for (let i = 3; i < line.length; i += 3) {
+    out.push(line[i - 3] / 65535, line[i - 2] / 65535, line[i] / 65535, line[i + 1] / 65535, (line[i + 2] / 65535) ** 2);
+  }
+  return Float32Array.from(out);
+}
+
 /** The planet's surface as every era paints it, with an optional layer over its land. */
 export function usePlanetSurface(terrain: PlanetTerrain, overlay?: ImageData): Surface {
   const [plain, setPlain] = useState(() => planets.get(terrain));
   useEffect(() => {
-    let live = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     const known = planets.get(terrain);
     if (known) setPlain(known);
     else {
       // Without it the places are still marked, on a bare globe.
-      painter().then(({ relief }) => {
-        const painted = relief(terrainRaster(terrain));
-        planets.set(terrain, painted);
-        if (live) setPlain(painted);
-      }).catch(cause => console.error(cause));
+      painter().then(async ({ relief }) => {
+        if (signal.aborted) return;
+        const ground = terrainRaster(terrain);
+        setPlain(relief(ground));
+        const { width: w, height: h, heightM, temperatureC, rainfallMm, ocean, lake } = terrain;
+        const cover = landCover(w, h, i => BIOME_ORDER.indexOf(
+          ocean[i] ? 'Ocean' : lake[i] ? 'Lake' : biomeOf(heightM[i], temperatureC[i], rainfallMm[i])));
+        const fine = await (await refine(ground, cover, planetStretches(terrain))).show('country', signal);
+        planets.set(terrain, fine);
+        setPlain(fine);
+      }).catch(cause => { if (!signal.aborted) console.error(cause); });
     }
-    return () => { live = false; };
+    return () => controller.abort();
   }, [terrain]);
 
   const bare = useMemo(() => {
@@ -118,7 +194,6 @@ export function usePlanetSurface(terrain: PlanetTerrain, overlay?: ImageData): S
     if (!overlay || !under) return plain;
     const cells = canvas(overlay.width, overlay.height);
     cells.getContext('2d')!.putImageData(overlay, 0, 0);
-    const { width, height } = plain.surface;
     const tint = canvas(width, height), over = tint.getContext('2d')!;
     over.drawImage(cells, 0, 0, width, height);
     // The layer is coarse. The shoreline it is cut to is not.

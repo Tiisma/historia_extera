@@ -41,6 +41,12 @@ whole camp. Read a lineage branch as the emergence of a distinct tradition.
 Follow contact links separately to understand shared skills. These identities
 give no direct estimate of language groups, genetic populations or ethnicities.
 
+Three rules divide traditions besides weak contact, and all are assumptions: distance from the homeland,
+unlike ways of life between neighbours, and time. Customs are drawn from what the land and the skills allow,
+then mostly inherited. The likeness of two languages uses the old rule of thumb that a language keeps 86% of its
+basic words in a thousand years. Linguists dispute that such a rate is constant, so read the three
+grades as a story and not as a measure.
+
 ## What counts as an agricultural origin?
 
 [Fuller and colleagues](https://pmc.ncbi.nlm.nih.gov/articles/PMC4035951/)

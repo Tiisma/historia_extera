@@ -31,6 +31,14 @@
   "relations": [
     { "from": "reedmen", "to": "lampfolk", "opinion": -0.4 }
   ],
+  // Other words for the trades of towns, trades nobody has here, and one of your own. No event depends on them.
+  "trades": {
+    "rename": { "candlemaker": { "en": "Wick dippers", "fr": "Trempeurs de mèches" } },
+    "forbid": ["spectaclemaker"],
+    "add": [
+      { "id": "lamptender", "name": { "en": "Lamp tenders", "fr": "Veilleurs de lampes" }, "family": "Civic", "tier": "Village", "weight": 0.2 }
+    ]
+  },
   // What you want to happen between them. Dates count back from the end of the run.
   "schedule": [
     { "id": "traders", "do": "Contact", "people": "reedmen", "with": "lampfolk", "at": -55 },

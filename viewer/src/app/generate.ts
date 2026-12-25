@@ -26,6 +26,8 @@ export interface RunParams {
   civs: number;
   size: number;
   eastWestPeriodic: boolean;
+  /** Journeys and marches follow the ground. Absent is off. */
+  realWays?: boolean;
 }
 
 export type RunStatus = 'running' | 'done' | 'failed' | 'cancelled';
@@ -241,7 +243,8 @@ export function randomSeed(): number {
  */
 export function worldFileName(params: RunParams): string {
   const boundary = params.eastWestPeriodic ? '-ewp' : '';
-  return `world-s${params.seed}-y${params.years}-c${params.civs}-z${params.size}${boundary}.json.gz`;
+  const ways = params.realWays ? '-ways' : '';
+  return `world-s${params.seed}-y${params.years}-c${params.civs}-z${params.size}${boundary}${ways}.json.gz`;
 }
 
 /** Only a recorded, supported recipe can populate a rerun. Filenames are labels. */
@@ -262,6 +265,7 @@ export function generatorSearch(params: RunParams, from?: string): string {
   query.set('civs', String(params.civs));
   query.set('size', String(params.size));
   if (params.eastWestPeriodic) query.set('ewp', '1');
+  if (params.realWays) query.set('ways', '1');
   if (from) query.set('from', from);
   return query.toString();
 }
@@ -286,6 +290,7 @@ export function paramsFromSearch(search: string | URLSearchParams): RunParams | 
     eastWestPeriodic: query.has('ewp')
       ? query.get('ewp') !== '0'
       : DEFAULT_PARAMS.eastWestPeriodic,
+    ...(query.get('ways') === '1' ? { realWays: true } : {}),
   };
 }
 

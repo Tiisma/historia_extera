@@ -1,9 +1,10 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { translateIn } from '../i18n/translations';
+import { groundLines, windowOf } from '../mapDetail.ts';
 import { contains, layoutNames, textMeasure } from '../mapLabels';
 import { mapScale, type Point } from '../mapView';
-import type { Projection } from '../planetMap';
+import type { Projection, Surface } from '../planetMap';
 import { layoutRealmNames, realmNamesOpacity } from '../realmLabels';
 import { onGlobe } from '../town/onMap.ts';
 import { useSharedView, type SteeredGlobe } from './globeSession';
@@ -18,7 +19,7 @@ interface Camera {
 }
 
 interface Globe extends SteeredGlobe {
-  draw(base: HTMLCanvasElement, lines: HTMLImageElement | null, sea?: HTMLCanvasElement): void;
+  draw(picture: { base: Surface; lines: HTMLImageElement | null; windowOf: typeof windowOf }): void;
   point(x: number, y: number): Point | null;
   render(): Camera | null;
 }
@@ -55,10 +56,11 @@ export function GlobeViewport({
     } : undefined,
   };
 
-  const lines = useMemo(() => ground(0.37), [ground]);
+  const width = groundLines(camera?.zoom ?? 1);
+  const lines = useMemo(() => ground(width), [ground, width]);
 
-  // Paint the same 0–100 paths as the flat map. The globe wraps and clips this
-  // texture itself. Camera motion never needs to rebuild the roads or borders.
+  // Paint the same 0–100 paths as the flat map. The globe wraps and clips them itself, and
+  // draws them again from this image, still sharp, for whatever is seen from near.
   useEffect(() => {
     const svg = paths.current;
     if (!globe || !svg) return;
@@ -67,7 +69,7 @@ export function GlobeViewport({
       const image = new Image();
       pending = image;
       image.onload = () => {
-        if (pending === image) globe.draw(base.surface, image, base.sea);
+        if (pending === image) globe.draw({ base, lines: image, windowOf });
       };
       image.onerror = () => { if (pending === image) onFailure(); };
       image.src = 'data:image/svg+xml;charset=utf-8,' +
@@ -174,13 +176,15 @@ export function GlobeViewport({
         <svg viewBox={`0 0 ${camera.width / unit} ${camera.height / unit}`}
           className="pointer-events-none absolute inset-0 h-full w-full">
           {towns?.({
+            // Painted on the ball itself, a road seen from near is a blur as wide as a town.
+            globe: { project: scale.projection!.project, lines: Math.min(1.2, 0.4 * Math.max(1, camera.zoom) ** 0.45) },
             lay: (point, width) => {
               const laid = onGlobe(point, scale.projection!.project);
               if (!laid) return null;
               const [, , , , x, y] = laid.matrix;
               const reach = width * laid.pixels / 2;
               if (x < -reach || y < -reach || x > camera.width / unit + reach || y > camera.height / unit + reach) return null;
-              return { matrix: laid.matrix, pixels: laid.pixels * side / 100 };
+              return { matrix: laid.matrix, pixels: laid.pixels * side / 100, wide: laid.wide };
             },
           })}
           {children(scale)}

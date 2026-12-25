@@ -219,7 +219,8 @@ export function NewWorld({
     params.years === baseline.years &&
     params.civs === baseline.civs &&
     params.size === baseline.size &&
-    params.eastWestPeriodic === baseline.eastWestPeriodic;
+    params.eastWestPeriodic === baseline.eastWestPeriodic &&
+    Boolean(params.realWays) === Boolean(baseline.realWays);
   const submitLabel = inherited ? label('begin')
     : source && unchanged ? tr('submit.rerun') : tr('submit.generate');
   const canContinue = Boolean(source) && baseline.years < BOUNDS.years.max;
@@ -353,33 +354,20 @@ export function NewWorld({
             </p>
           </Field>
 
-          <div className="flex items-center justify-between gap-4 border-t border-[var(--rule)] pt-5">
-            <div>
-              <div className="text-sm font-medium">{tr('field.wrapping')}</div>
-              <p className="mt-0.5 text-xs text-[var(--ink-faint)]">
-                {tr('wrapping.description')}
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={form.eastWestPeriodic}
-              disabled={busy}
-              onClick={() => setForm({ ...form, eastWestPeriodic: !form.eastWestPeriodic })}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-40 ${
-                form.eastWestPeriodic ? 'bg-[var(--primary)]' : 'bg-[var(--surface-container-highest)]'
-              }`}
-              aria-label={tr('field.wrapping')}
-            >
-              <span
-                className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full transition-transform ${
-                  form.eastWestPeriodic
-                    ? 'translate-x-5 bg-[var(--on-primary)]'
-                    : 'bg-[var(--on-surface)]'
-                }`}
-              />
-            </button>
-          </div>
+          <SwitchRow
+            label={tr('field.wrapping')}
+            description={tr('wrapping.description')}
+            checked={form.eastWestPeriodic}
+            disabled={busy}
+            onChange={(eastWestPeriodic) => setForm({ ...form, eastWestPeriodic })}
+          />
+          <SwitchRow
+            label={tr('field.realWays')}
+            description={tr('realWays.description')}
+            checked={form.realWays}
+            disabled={busy}
+            onChange={(realWays) => setForm({ ...form, realWays })}
+          />
         </div>
 
         {tooSmall && (
@@ -440,6 +428,46 @@ export function NewWorld({
           onDismiss={dismissFailed}
         />
       )}
+    </div>
+  );
+}
+
+function SwitchRow({
+  label,
+  description,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-t border-[var(--rule)] pt-5">
+      <div>
+        <div className="text-sm font-medium">{label}</div>
+        <p className="mt-0.5 text-xs text-[var(--ink-faint)]">{description}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-40 ${
+          checked ? 'bg-[var(--primary)]' : 'bg-[var(--surface-container-highest)]'
+        }`}
+        aria-label={label}
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full transition-transform ${
+            checked ? 'translate-x-5 bg-[var(--on-primary)]' : 'bg-[var(--on-surface)]'
+          }`}
+        />
+      </button>
     </div>
   );
 }
@@ -506,6 +534,7 @@ function toForm(params: RunParams) {
     civs: String(params.civs),
     size: String(params.size),
     eastWestPeriodic: params.eastWestPeriodic,
+    realWays: Boolean(params.realWays),
   };
 }
 
@@ -516,6 +545,7 @@ function fromForm(form: ReturnType<typeof toForm>): RunParams {
     civs: Number(form.civs),
     size: Number(form.size),
     eastWestPeriodic: form.eastWestPeriodic,
+    ...(form.realWays ? { realWays: true } : {}),
   };
 }
 

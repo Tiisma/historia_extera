@@ -8,8 +8,10 @@ import { townLayout } from '../town/layout.ts';
 import { drawPlan, kindsIn, type Words } from '../town/frame.ts';
 import { homesFor } from '../town/houses.ts';
 import { fileName, planFile } from '../town/saveSvg.ts';
+import { shopMarks, shopsOf } from '../town/shops.ts';
 import { changesIn, stateAt } from '../town/state.ts';
 import { escapeXml, reachOf, type Look } from '../town/svg.ts';
+import { tradeName, tradesAt } from '../trades.ts';
 import type { Settlement } from '../types';
 import { usePageText } from '../i18n/pageText';
 import { useYearPlayback, YearScrubber } from './YearScrubber';
@@ -24,7 +26,9 @@ function savedLook(): Look {
   }
 }
 
-export default function TownPlan({ world, settlement }: { world: World; settlement: Settlement }) {
+interface Props { world: World; settlement: Settlement; onYear?: (year: number) => void }
+
+export default function TownPlan({ world, settlement, onYear }: Props) {
   const { language } = useLanguage();
   const t = usePageText();
   const tr = (key: string, data?: Record<string, string | number>) => translateIn(language, 'townPlan', key, data);
@@ -36,6 +40,8 @@ export default function TownPlan({ world, settlement }: { world: World; settleme
   const opensOn = endedWithWorld(world, settlement) ? facts.lastYear - 1 : facts.lastYear;
   const { year, setYear, playing, setPlaying } = useYearPlayback(opensOn, facts.lastYear);
   const state = useMemo(() => stateAt(layout, year), [layout, year]);
+  const shops = useMemo(() => shopsOf(layout, state, tradesAt(settlement, year).here), [layout, state, settlement, year]);
+  useEffect(() => onYear?.(year), [onYear, year]);
 
   const [look, setLook] = useState<Look>(savedLook);
   const choose = (next: Look) => {
@@ -115,9 +121,15 @@ export default function TownPlan({ world, settlement }: { world: World; settleme
           className="mx-auto block aspect-square w-full max-w-[60rem] rounded border border-[var(--rule)]"
           style={{ background: ground }}
           // Built by `townShapes` from numbers and fixed colours. The only words are escaped above.
-          dangerouslySetInnerHTML={{ __html: shapes + spots }}
+          dangerouslySetInnerHTML={{ __html: shapes + shopMarks(layout, shops, look, 'page') + spots }}
         />
       </div>
+
+      {shops.length > 0 && (
+        <ol className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--ink-soft)]" aria-label={translateIn(language, 'trades', 'shops')}>
+          {shops.map(({ trade }, i) => <li key={trade}><b>{i + 1}</b> {tradeName(trade, language, world.export.authored?.tradeNames)}</li>)}
+        </ol>
+      )}
 
       {facts.yearly && (
         <YearScrubber

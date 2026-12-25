@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { translateIn } from '../i18n/translations.ts';
 import {
@@ -12,12 +12,12 @@ import type { Projection, Surface } from '../planetMap';
 import {
   layoutRealmNames, realmNamesOpacity, realmWeight, type RealmLabel, type RealmName,
 } from '../realmLabels';
+import { flatPlaces, paintGround } from '../flatGround';
 import type { TownView } from './TownsOnMap';
 import { IconMinus, IconPlus, IconRefresh } from './icons';
 
 const ZOOM_STEP = 1.35;
 const centre = { x: 0.5, y: 0.5 };
-const tileSize = 1024;
 
 function position(event: { clientX: number; clientY: number }, surface: HTMLElement): Point {
   const box = surface.getBoundingClientRect();
@@ -121,17 +121,25 @@ export function MapViewport({
     pan: Point;
   } | null>(null);
 
-  useEffect(() => {
+  // Only what the viewport shows is drawn, at the screen's own resolution.
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const paint = useEffectEvent(() => {
     const canvas = canvasRef.current;
-    const context = canvas?.getContext('2d');
-    if (!canvas || !context) return;
-
-    const terrain = base.surface;
-    context.imageSmoothingEnabled = false;
-    for (let x = 0; x < canvas.width; x += tileSize) {
-      context.drawImage(terrain, x, 0, tileSize, tileSize);
-    }
-  }, [base, periodic]);
+    if (canvas && side) paintGround(canvas, base, view, periodic);
+  });
+  useLayoutEffect(() => { paint(); }, [base, periodic, view, side, dpr]);
+  useEffect(() => {
+    const { fine } = base;
+    if (!fine) return;
+    let frame = 0;
+    fine.tiles.onTile = () => { frame ||= requestAnimationFrame(() => { frame = 0; paint(); }); };
+    return () => { cancelAnimationFrame(frame); fine.rest(); };
+  }, [base]);
+  useEffect(() => {
+    if (!base.fine || !side) return;
+    base.fine.want(flatPlaces(view, periodic), side * dpr);
+    paint();
+  }, [base, periodic, view, side, dpr]);
 
   // A point can fall outside a town's hit radius even while zooming about that point.
   const clearHover = useEffectEvent(() => onHover(null, scale));
@@ -218,23 +226,16 @@ export function MapViewport({
           else onSelect(point, scale);
         }}
       >
+        <canvas
+          ref={canvasRef}
+          width={Math.round(side * dpr)}
+          height={Math.round(side * dpr)}
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        />
         <div
           className="pointer-events-none absolute inset-0 will-change-transform"
           style={{ transform: `translate(${pan.x * 100}%, ${pan.y * 100}%)` }}
         >
-          {/* Pan stays within half a world of the origin. One copy on each side also
-              lets a marker straddle the seam without being clipped by its own tile. */}
-          <canvas
-            ref={canvasRef}
-            width={tileSize * (periodic ? 3 : 1)}
-            height={tileSize}
-            className="absolute top-0"
-            style={{
-              left: periodic ? `-${zoom * 100}%` : 0,
-              width: `${zoom * (periodic ? 300 : 100)}%`,
-              height: `${zoom * 100}%`,
-            }}
-          />
           {/* Zoom the SVG in its own coordinates so the browser draws crisp vectors at every scale. */}
           <svg
             viewBox={`0 0 ${100 / zoom} ${100 / zoom}`}

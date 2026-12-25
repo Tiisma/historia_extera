@@ -235,7 +235,11 @@ public sealed record WorldExport(
     // Version 76 adds what an author writes of a faith (Religion.Canon, HolySiteDescription.ByAuthor) and
     // the day a world ends: Authored.Ending, Figure.Fate, DeathCause.WorldEnded, and the EventKinds
     // WorldEnded and FigureOutlived.
-    public const int CurrentSchemaVersion = 76;
+    // Version 77 adds Trades on a settlement, what its people lived by through the years, and Specialty on a
+    // figure, the narrower trade a craftsman kept. A pack that renames or adds trades has its words in
+    // Authored.TradeNames. A world with real ways has Ways on a trade route and RealWays in
+    // Meta.Generation.
+    public const int CurrentSchemaVersion = 77;
 }
 
 public sealed record ExportMeta(
@@ -776,7 +780,8 @@ public sealed record ExportSettlement(
     ExportFortunes Fortunes,
     ExportSupport? Support,
     IReadOnlyList<CraftSupplyChange>? CraftSupplyChanges = null,
-    IReadOnlyList<ExportPractice>? Practices = null);
+    IReadOnlyList<ExportPractice>? Practices = null,
+    IReadOnlyList<TownTradeSpan>? Trades = null);
 
 /// <summary>
 /// One stretch of years in which a settlement held a learned craft (#210).
@@ -836,6 +841,9 @@ public sealed record ExportSupport(
 /// <see cref="Road"/> is absent for most routes and always absent for a coastal one, which is
 /// sailed rather than walked. The route is the entity; the road is a fact about how it is served,
 /// so a route that gains, upgrades or outlives a road keeps the same id throughout.
+///
+/// <para><see cref="Ways"/> is present only in a world with real ways
+/// (<see cref="WorldConfig.RealWays"/>).</para>
 /// </remarks>
 public sealed record ExportTradeRoute(
     EntityId Id,
@@ -847,7 +855,15 @@ public sealed record ExportTradeRoute(
     int? EndedYear,
     double Traffic,
     double PeakTraffic,
-    ExportRoad? Road);
+    ExportRoad? Road,
+    IReadOnlyList<ExportRouteWay>? Ways = null);
+
+/// <summary>One of the ways a route's traffic took, from <see cref="Since"/> until the next.</summary>
+/// <remarks>
+/// <see cref="Length"/> is what the route's journeys and marches were charged, except in the years
+/// it had a road: then the road's own length was.
+/// </remarks>
+public sealed record ExportRouteWay(int Since, RouteWayKind Kind, double Length);
 
 /// <summary>
 /// The physical way a route takes, as a polyline over the world.
@@ -1145,7 +1161,8 @@ public sealed record ExportFigure(
     EntityId? MotherId,
     EntityId? FatherId,
     IReadOnlyList<EntityId> ChildIds,
-    IReadOnlyList<EntityId> SpouseIds);
+    IReadOnlyList<EntityId> SpouseIds,
+    string? Specialty = null);
 
 /// <summary>Facts known when an already-grown figure first became part of the chronicle.</summary>
 public sealed record ExportBackground(

@@ -168,6 +168,7 @@ public sealed class PopulationSystem : ISystem
                 settlement.Population = Grow(before, rate, rng);
 
                 Record(world, settlement, region, before, harvest, year);
+                settlement.ObserveTrades(world, year, routes);
 
                 // The peak follows the write itself — see Settlement.Population — so it is already
                 // current here and the depression test below reads this year's figure.

@@ -3,8 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
-  asKind, countFaults, faultsOfFact, faultsOfPeople, freshHandle, historyChanged, historyFile, newPeople, PackError,
-  parseLoose, placed, pruned, readPack, sheetChanged, sheetFile, type FolderFile, type Pack, type PackFact,
+  asKind, countFaults, CRAFTS, faultsOfFact, faultsOfPeople, faultsOfTrades, freshHandle, historyChanged, historyFile, newPeople, PackError,
+  parseLoose, placed, pruned, readPack, sheetChanged, sheetFile, TIERS, TRADE_NEEDS, tradesChanged, tradesFile, type FolderFile, type Pack, type PackFact, type PackTrades,
 } from './pack.ts';
 
 const EXAMPLE = join(import.meta.dirname, '..', '..', '..', 'examples', 'peoples');
@@ -122,6 +122,70 @@ test('changing the kind leaves nothing the new kind would not read', () => {
   const ruler: PackFact = { id: 'r', kind: 'Ruler', from: -20, to: -10, name: 'Pellam', rank: 2, sex: 'Male', text: 'So.', source: 'p. 3' };
   assert.deepEqual(asKind(ruler, 'War'), { id: 'r', kind: 'War', at: -20, name: 'Pellam', text: 'So.', source: 'p. 3' });
   assert.deepEqual(asKind({ id: 'p', kind: 'Plague', at: -9 }, 'Prosperity'), { id: 'p', kind: 'Prosperity', from: -9, to: 0, factor: 1.3 });
+});
+
+test('the trades open from the pack or from their own file, and are saved as they were', async () => {
+  const written = {
+    rename: { smith: { en: 'Emberwrights', fr: 'Braisiers' }, tailor: 'Threadwrights', potter: { fr: 'Tourneurs d’argile' } },
+    forbid: ['locksmith'],
+    add: [{ id: 'bellwright', name: 'Bellwrights', family: 'Metal', tier: 'Town', weight: 0.1, needs: ['Ore', 'RunningWater'], craft: 'Smith' }],
+  };
+  const peoples = [{ id: 'tobbin', name: 'Tobbin' }];
+  const open = await readPack(files({ 'pack.json': { peoples, trades: written } }));
+  assert.ok(!tradesChanged(open));
+  assert.deepEqual(faultsOfTrades(open.trades), []);
+  assert.deepEqual(JSON.parse(tradesFile(open.trades!)), written);
+  assert.ok(tradesChanged({ ...open, trades: { ...open.trades!, forbid: [] } }));
+
+  const loose = { add: [{ ...written.add[0], family: 'metal', tier: 'town', needs: ['ore'], craft: 'smith' }] };
+  const apart = await readPack(files({ 'pack.json': { peoples, trades: written }, 'trades.json': loose }));
+  assert.deepEqual([apart.trades!.rename, apart.trades!.forbid], [[], []]);
+  const [{ family, tier, needs, craft }] = apart.trades!.add;
+  assert.deepEqual([family, tier, needs, craft], ['Metal', 'Town', ['Ore'], 'Smith']);
+  await assert.rejects(readPack(files({ 'pack.json': { peoples }, 'trades.json': [] })), PackError);
+
+  const none = await readPack(files({ 'pack.json': { peoples } }));
+  assert.ok(!tradesChanged(none));
+  assert.equal(tradesFile(none.trades!), '{}\n');
+  // A draft this browser kept from before the form had trades.
+  assert.ok(!tradesChanged({ peoples: none.peoples, lists: [] }));
+});
+
+test('what is wrong with the trades is said as the engine would', () => {
+  const wrong = (values: Partial<PackTrades>) => faultsOfTrades({ rename: [], forbid: [], add: [], ...values }).map(({ text }) => text);
+  const quell = { id: 'quell', en: 'Quellmen', family: 'Cloth', tier: 'Town', weight: 1 };
+  assert.deepEqual(wrong({ add: [quell] }), []);
+  assert.deepEqual(wrong({ rename: [{ id: '' }] }), ['Choose a trade.']);
+  assert.deepEqual(wrong({ rename: [{ id: 'smith' }] }), ['Give the trade a name: {name}.']);
+  assert.deepEqual(wrong({ rename: [{ id: 'blaksmith', en: 'Pellam' }] }), ['The engine has no such trade: {name}.']);
+  assert.deepEqual(wrong({ rename: [{ id: 'hatter', en: 'Pellam' }], forbid: ['hatter'] }), ['This trade is both renamed and removed: {name}.']);
+  assert.deepEqual(wrong({ forbid: ['charcoalburner'] }), ['People of the chronicle take up this craft, so it can only be renamed: {name}.']);
+  assert.deepEqual(wrong({ add: [quell, quell] }), ['This trade is there twice: {name}.']);
+  assert.deepEqual(wrong({ add: [{ ...quell, id: 'hatter' }] }), ['The engine has a trade of this id. Rename that one instead: {name}.']);
+  assert.deepEqual(wrong({ add: [{ ...quell, weight: 0 }] }), ['How common it is goes from just above 0 to 10: {name}.']);
+  assert.deepEqual(wrong({ add: [{ ...quell, tier: undefined }] }), ['Choose the kind of work and the smallest place: {name}.']);
+});
+
+test('the form offers what the engine reads, and has French for all it says', () => {
+  const engine = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', '..', 'src', 'HistoryEngine', file), 'utf8');
+  const listed = (file: string, name: string) => {
+    const from = engine(file).split(`public enum ${name}`)[1]!;
+    return [...from.slice(0, from.indexOf('\n}')).matchAll(/^ {4}(\w+) = /gm)].map(([, word]) => word!).filter((word) => word !== 'None');
+  };
+  assert.deepEqual([...TRADE_NEEDS], listed('World/TownTrades.cs', 'TradeNeed'));
+  assert.deepEqual([...TIERS], listed('Entities/Settlement.cs', 'SettlementTier'));
+  assert.deepEqual([...CRAFTS].sort(), listed('Entities/Craft.cs', 'Craft').sort());
+
+  const words = (language: string) =>
+    (JSON.parse(readFileSync(join(import.meta.dirname, 'i18n', 'lang', `${language}.json`), 'utf8')) as { common: Record<string, string> }).common;
+  const [english, french] = [words('en'), words('fr')];
+  for (const need of TRADE_NEEDS) assert.ok(english[`need:${need}`] && french[`need:${need}`], need);
+  for (const file of ['views/TradesForm.tsx', 'components/formParts.tsx']) {
+    for (const [, said] of readFileSync(join(import.meta.dirname, file), 'utf8').matchAll(/\bt\('([^']+)'/g)) assert.ok(french[said!], said);
+  }
+  for (const [, said] of readFileSync(join(import.meta.dirname, 'pack.ts'), 'utf8').matchAll(/say\('([^']*\{name\}[^']*)'/g)) {
+    assert.ok(french[said!], said);
+  }
 });
 
 test('small helpers', () => {

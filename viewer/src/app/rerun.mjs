@@ -16,6 +16,7 @@ export function rerunSettings(meta, world) {
     civs: recipe.initialCivilizations,
     size: world?.width,
     eastWestPeriodic: world?.eastWestPeriodic,
+    ...(recipe.realWays === true ? { realWays: true } : {}),
   };
   for (const [name, min, max] of [['years', 1, 5000], ['civs', 1, 64], ['size', 512, 8192]]) {
     if (!Number.isSafeInteger(params[name]) || params[name] < min || params[name] > max) {

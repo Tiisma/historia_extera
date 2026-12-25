@@ -120,6 +120,40 @@ public sealed class TradeRoute
     /// </remarks>
     public bool RoadSurveyed { get; set; }
 
+    /// <summary>
+    /// The ways its traffic has taken, oldest first. Empty unless the world has real ways.
+    /// </summary>
+    /// <remarks>
+    /// Where the route has a <see cref="Road"/>, the road is what is travelled and its length is the
+    /// one that counts. See <see cref="World.RouteWays"/>.
+    /// </remarks>
+    public List<RouteWay> Ways { get; } = new();
+
+    /// <summary>Whether the ground has been searched for a way, and for which ships.</summary>
+    internal bool WaySurveyed { get; set; }
+
+    internal bool OnHighSea { get; set; }
+
+    /// <summary>Whether its traffic goes by sea today.</summary>
+    /// <remarks>
+    /// A coastal route does. In a world with real ways the way decides instead: two shore towns may
+    /// have no water between them, and an island town has to be sailed to.
+    /// </remarks>
+    public bool IsAtSea => Ways.Count == 0
+        ? Mode == TradeRouteMode.Coastal
+        : Ways[Ways.Count - 1].Mode == TradeRouteMode.Coastal;
+
+    /// <summary>The way taken in this year, or null when none is recorded for it.</summary>
+    public RouteWay? WayAt(int year)
+    {
+        for (int i = Ways.Count - 1; i >= 0; i--)
+        {
+            if (Ways[i].Since <= year) return Ways[i];
+        }
+
+        return null;
+    }
+
     public bool Connects(EntityId settlementId) =>
         SettlementAId == settlementId || SettlementBId == settlementId;
 

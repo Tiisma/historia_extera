@@ -1,7 +1,9 @@
-import { rasterWater } from '../mapLayers.ts';
 import type { World } from '../store.ts';
 import type { Biome, EntityId, ExportRiver, Settlement, TradeRoute } from '../types.ts';
+import { waysOf, type Point } from '../ways.ts';
 import { wallSpans, type WallSpan } from '../walls.ts';
+import { drawnAt } from '../ashore.ts';
+import { seaward } from './shore.ts';
 import { apart, type Trade, type Water } from './watabou/plan.ts';
 
 /** One main direction out of a town, with every route that ever left that way. */
@@ -89,7 +91,7 @@ export function factsOf(world: World, town: Settlement): TownFacts {
     marketYear: grown?.year ?? (big ? town.foundedYear : undefined),
     temples: templesOf(world, town),
     capitalYear,
-    ways: waysOf(world, town, peak < 1500 ? 3 : peak < 10_000 ? 4 : 6),
+    ways: roadsOf(world, town, peak < 1500 ? 3 : peak < 10_000 ? 4 : 6),
     water: waterOf(world, town),
     land: landOf(world, town),
   };
@@ -111,21 +113,23 @@ function templesOf(world: World, town: Settlement): number[] {
   return town.religionId && made.has(town.religionId) ? [town.convertedYear ?? town.foundedYear] : [];
 }
 
-function waysOf(world: World, town: Settlement, most: number): Way[] {
+function roadsOf(world: World, town: Settlement, most: number): Way[] {
   const { width, eastWestPeriodic } = world.export.world;
   const across = (dx: number) => (eastWestPeriodic ? dx - width * Math.round(dx / width) : dx);
   const towns = new Map(world.export.settlements.map((one) => [one.id, one]));
 
+  const found = waysOf(world);
   const routes = world.export.tradeRoutes
     // Ships leave from the quays, not by a gate.
-    .filter((route) => route.mode !== 'Coastal' && (route.settlementAId === town.id || route.settlementBId === town.id))
+    .filter((route) => found.courses.get(route.id)?.[0]?.kind !== 'sea' && (route.settlementAId === town.id || route.settlementBId === town.id))
     .sort((a, b) => Number(!!b.road) - Number(!!a.road) || b.peakTraffic - a.peakTraffic || a.foundedYear - b.foundedYear);
 
   const ways: Way[] = [];
   for (const route of routes) {
     const other = towns.get(route.settlementAId === town.id ? route.settlementBId : route.settlementAId);
     if (!other) continue;
-    const toward = roadLeaves(route, town, across) ?? { x: across(other.x - town.x), z: other.z - town.z };
+    const toward = roadLeaves(found.lineOf(route.id, route.foundedYear), route.settlementBId === town.id, width)
+      ?? { x: across(other.x - town.x), z: other.z - town.z };
     const angle = Math.atan2(toward.z, toward.x);
     const same = ways.find((way) => apart(way.angle, angle) < Math.PI / 4.5);
     if (same) same.routes.push(route);
@@ -134,16 +138,13 @@ function waysOf(world: World, town: Settlement, most: number): Way[] {
   return ways;
 }
 
-/** Where a road is headed once it is a little way out of town. */
-function roadLeaves(route: TradeRoute, town: Settlement, across: (dx: number) => number) {
-  const points = route.road?.points;
-  if (!points || points.length < 4) return null;
-  const corners = Array.from({ length: points.length / 2 }, (_, i) => ({
-    x: across(points[i * 2] - town.x), z: points[i * 2 + 1] - town.z,
-  }));
-  const size = (corner: { x: number; z: number }) => Math.hypot(corner.x, corner.z);
-  if (size(corners[0]) > size(corners[corners.length - 1])) corners.reverse();
-  return corners.find((corner) => size(corner) > 24) ?? corners[corners.length - 1];
+/** Where a road is headed on the map as it leaves the drawing of the town. */
+function roadLeaves(line: Point[] | null, reversed: boolean, width: number) {
+  if (!line || line.length < 2) return null;
+  const outward = reversed ? [...line].reverse() : line;
+  const [start] = outward;
+  const steps = outward.map(({ x, z }) => ({ x: x - start.x, z: z - start.z }));
+  return steps.find(({ x, z }) => Math.hypot(x, z) > width * 0.012) ?? steps[steps.length - 1];
 }
 
 export function wayState(way: Way, year: number): WayState {
@@ -200,8 +201,7 @@ function waterOf(world: World, town: Settlement): Water {
   const { site } = town;
   const water: Water = {};
   if (site === 'Coastal' || site === 'Harbour' || site === 'Estuary') {
-    const sea = rasterWater(town, world.export.world, world.raster, 'sea');
-    water.sea = sea ? Math.atan2(sea.dy, sea.dx) : Math.PI / 2;
+    water.sea = seaward(drawnAt(world, town), world.export.world, world.raster) ?? Math.PI / 2;
   }
 
   const byRiver = site === 'Riverside' || site === 'Confluence' || site === 'Estuary';

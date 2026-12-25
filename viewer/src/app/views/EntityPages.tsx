@@ -5,12 +5,13 @@ import { translateIn } from '../i18n/translations';
 import { beforeHouse, lettersTitle } from '../letters.ts';
 import { dataText } from '../narrate';
 import { valueDials } from './valueDials';
-import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { EventList, NarratedEvent } from '../components/EventList';
 import { Historiography } from '../components/Historiography';
 import { HistoryPanels } from '../components/History';
 import { QuestTrail } from '../components/QuestTrail';
 import { CraftSupplyHistory } from './CraftSupplyHistory';
+import { TownThroughTheYears } from './TownTrades';
 import { ManualTeaching, RealmPractices, TownPractices } from './Practices';
 import { HouseOfLettersTable } from './HouseOfLetters';
 import { housesIn } from '../houseOfLetters';
@@ -100,6 +101,7 @@ import {
   type Relation,
   type Religion,
   type Settlement,
+  type RouteWay,
   type TradeRoute,
   type War,
   type FaithCanon,
@@ -380,9 +382,6 @@ const SUPPORT_SUMMARY: Record<NonNullable<Settlement['support']>['principal'], s
   Site: 'Fed chiefly by the ground it stands on rather than by the fields around it.',
 };
 
-/** Drawing a town takes a good deal of code that no other page needs. */
-const TownPlan = lazy(() => import('../components/TownPlan'));
-
 export function SettlementPage({ world, settlement }: { world: World; settlement: Settlement }) {
   const t = usePageText();
   const region = regionOf(world, settlement.regionId);
@@ -502,11 +501,7 @@ export function SettlementPage({ world, settlement }: { world: World; settlement
           </dl>
         </Panel>
 
-        <Panel title={translateIn(language, 'townPlan', settlement.tier === 'Town' || settlement.tier === 'City' ? 'Town plan' : 'Village plan')}>
-          <Suspense fallback={<div className="aspect-square w-full" />}>
-            <TownPlan key={settlement.id} world={world} settlement={settlement} />
-          </Suspense>
-        </Panel>
+        <TownThroughTheYears key={settlement.id} world={world} settlement={settlement} />
 
         {settlement.support && (
           <Panel title="What supports it">
@@ -610,9 +605,13 @@ export function TradeRoutePage({ world, route }: { world: World; route: TradeRou
             </Field>
             <Field label="Transport">{t(route.mode)}</Field>
             <Field label="Physical path">
-              <span className="text-[var(--ink-faint)]">
-                {t('Not yet modelled — this route is the demand a future road network can serve')}
-              </span>
+              {route.ways ? (
+                <RouteWays route={route} />
+              ) : (
+                <span className="text-[var(--ink-faint)]">
+                  {t('Not yet modelled — this route is the demand a future road network can serve')}
+                </span>
+              )}
             </Field>
           </dl>
         </Panel>
@@ -620,6 +619,37 @@ export function TradeRoutePage({ world, route }: { world: World; route: TradeRou
         <HistoryPanels world={world} id={route.id} />
       </EntityColumns>
     </div>
+  );
+}
+
+const WAY_LABELS: Record<RouteWay['kind'], string> = {
+  Land: 'By land, {length} units, from year {since}',
+  River: 'Along the river, {length} units, from year {since}',
+  Coast: 'Along the coast, {length} units, from year {since}',
+  HighSea: 'Across the high sea, {length} units, from year {since}',
+};
+
+/** The ways the route's traffic took, and the road that replaced them if one was built. */
+function RouteWays({ route }: { route: TradeRoute }) {
+  const t = usePageText();
+  const { ways = [], road } = route;
+
+  return (
+    <ul>
+      {ways.map((way) => (
+        <li key={way.since}>
+          {t(WAY_LABELS[way.kind], { length: t.num(Math.round(way.length)), since: way.since })}
+        </li>
+      ))}
+      {road && (
+        <li>
+          {t('By road, {length} units, from year {since}', {
+            length: t.num(Math.round(road.length)),
+            since: road.builtYear,
+          })}
+        </li>
+      )}
+    </ul>
   );
 }
 

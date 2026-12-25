@@ -52,7 +52,35 @@
     "family:norse": "Norse",
     "family:semitic": "Semitic",
     "family:slavic": "Slavic",
-    "family:turkic": "Turkic"
+    "family:turkic": "Turkic",
+    "need:Ore": "ore",
+    "need:Fuel": "fuel",
+    "need:Stone": "stone",
+    "need:Woods": "woods around it",
+    "need:Timber": "timber in reach",
+    "need:Wool": "wool",
+    "need:Hides": "hides",
+    "need:Grain": "grain",
+    "need:Fields": "good fields",
+    "need:Pasture": "pasture",
+    "need:Clay": "clay",
+    "need:RunningWater": "running water",
+    "need:Coast": "a coast",
+    "need:Seagoing": "ships at sea",
+    "need:Fishery": "a living from fishing",
+    "need:SaltGround": "salt ground",
+    "need:Curing": "salt or a cold sea wind",
+    "need:Wealth": "wealth",
+    "need:Connected": "a trade route",
+    "need:Junction": "three trade routes",
+    "need:Market": "a market",
+    "need:Sand": "glass sand",
+    "need:Library": "a library",
+    "need:Mine": "a mine it lives by",
+    "need:Vines": "a climate for vines",
+    "need:Walls": "walls",
+    "need:Seat": "the seat of a realm",
+    "need:Priests": "priests"
   },
   "aftermath": {
     "title": "Aftermath",
@@ -261,7 +289,8 @@
       "size": "World dimensionality",
       "sizeUnits": "World size in units",
       "units": "units",
-      "wrapping": "Planetary wrapping"
+      "wrapping": "Planetary wrapping",
+      "realWays": "Real ways"
     },
     "seed": {
       "random": "Pick a seed at random"
@@ -271,6 +300,9 @@
     },
     "wrapping": {
       "description": "Connect east/west edges seamlessly"
+    },
+    "realWays": {
+      "description": "Journeys and armies follow valleys, passes, rivers and coasts instead of straight lines. The same seed gives another history."
     },
     "source": {
       "settings": "Settings taken from",
@@ -923,7 +955,7 @@
     "map": "Recorded route from {from} to {to}",
     "mapSelected": "Recorded route from {from} to {to}. Selected place: {place}",
     "mapYear": "Year {year}",
-    "mapNote": "Lines connect recorded stops in itinerary order."
+    "mapNote": "Lines join the recorded stops in order. Their course is worked out from the ground."
   },
   "eventList": {
     "hideRecord": "Hide the record",
@@ -1035,13 +1067,13 @@
     "landmarks": "Landmarks",
     "libraries": "Libraries",
     "houses": "Houses",
-    "tradeRoutes": "Trade routes",
-    "roads": "Roads",
+    "waterways": "Sea lanes and rivers",
+    "roads": "Roads and paths",
     "harbourNote": "Anchors sit in the water a harbour was founded for, not on the town. A wave marks a river landing.",
     "houseNote": "A banner marks the throne and a house mark shows where the line rose. Focus a realm to see where its house members lived in the selected year.",
     "houseResidenceFallback": "Where dates are missing, the map uses the last recorded residence or birthplace.",
-    "tradeNote": "Dashed amber is overland demand, blue uses river access, teal the coast. Weight is traffic in {year}. These are logical links; the road under one, where there is one, is drawn separately.",
-    "roadNote": "Solid brown is a way worn between two towns; pale stone is one bridged and paved. Only land routes whose traffic held up for long enough are ever roaded, and a road stays on the map after the trade that paid for it has gone.",
+    "tradeNote": "Dashes at sea are the lanes of ships, and a pale line is a river that carries goods. Ships keep to the coast until one of their two ports has had a shipyard for {years} years. Width is traffic in {year}.",
+    "roadNote": "Dots are a path, solid brown a cut road, pale stone one bridged and paved. The ways are worked out from the ground: they look for valleys, passes and fords, and join where they can. A road stays on the map, fainter, when its trade has gone.",
     "key": "Key",
     "realmInYear": "{name} in {year}",
     "theYear": "The year {year}",
@@ -1108,15 +1140,6 @@
     "people": "people",
     "independentSite": "independent site",
     "unclaimed": "unclaimed",
-    "roadTitle": "{road} of {name}, cut in {built}{paved} · {length} units of made way{abandoned}",
-    "road": "Road",
-    "pavedRoad": "Paved road",
-    "pavedIn": ", paved in {year}",
-    "routeClosed": " · the route it served has closed",
-    "tradeRouteTitle": "{name} · logical {mode} connection{traffic}; {road}",
-    "trafficIn": " · traffic {traffic} in {year}",
-    "noRoad": "no road was ever built for it",
-    "roadBuiltIn": "road cut in {year}",
     "ruinTitle": "{name} · abandoned in {year}"
   },
   "knowledge": {
@@ -2069,6 +2092,36 @@
     "summary.was master of the works at ": "was master of the works at ",
     "summary.commissioned ": "commissioned ",
     "summary.{v0} was still living in {v1}, aged {v2}.": "{v0} was still living in {v1}, aged {v2}."
+  },
+  "trades": {
+    "title": "Trades of the town in {year}",
+    "count": {
+      "one": "{count} trade",
+      "other": "{count} trades"
+    },
+    "about": "about {count}",
+    "since": "since {year}",
+    "none": "Nobody lives here in that year.",
+    "gone": "Trades it had before ({count})",
+    "shops": "Workshops on the plan",
+    "note": "Worked out every ten years from the size of the town, its land, its routes and what it knew. A number counts households for those who live off the country, and shops for the others. These people are not in the chronicle, and nothing in it follows from them.",
+    "family": {
+      "Fields": "Fields",
+      "Herds": "Herds and game",
+      "Wood": "Wood",
+      "Building": "Building",
+      "Mines": "Mines",
+      "Metal": "Metal",
+      "Fire": "Kiln and fire",
+      "Cloth": "Cloth",
+      "Leather": "Leather",
+      "Table": "Food and drink",
+      "Care": "Care",
+      "Letters": "Letters",
+      "Roads": "Trade and roads",
+      "Water": "Water and sea",
+      "Civic": "Town and faith"
+    }
   },
   "townPlan": {
     "Town plan": "Town plan",

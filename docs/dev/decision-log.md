@@ -8291,6 +8291,30 @@ it. Without `OffscreenCanvas` or WebGL 2, the pictures are used.
 **The birth is asked for before the plates start,** for up to three seconds. Beside them it took 11 seconds,
 and 1.5 alone.
 
+## Stone Age traditions with a character (25 December 2026)
+
+A Stone Age "culture" was fifteen skill levels and a number. On a planet with three homelands, one of them held
+270 of the 325 regions of its continent after 100,000 years, from the ice to the desert. The word is now
+"tradition" on every page. The code and the census keep `culture` as the field, so older censuses still read.
+
+`traditions.ts` holds what is new. Eight leanings replace four. Kinship needs a like way of life as well as
+contact, and reaches 2,200 km from the homeland. Attention to one kind of work takes time from the others, so
+its mean stays near 1 and population does not move.
+
+| After 100,000 years, seed 11 | Before | After |
+|---|---|---|
+| Living traditions | 13 | 128 |
+| Regions of the largest | 270 | 128 |
+| People | 1.24 million | 1.24 million |
+
+Customs and names are drawn by hash from the tradition's own number, date and region. They take nothing from the
+random stream, so they never move a migration. A changed custom makes a new record, and earlier millennia
+keep the old one.
+
+A history that starts here has one realm for each living tradition, so it now starts with more of them. Its
+cultures keep the names their people had. Their political values stay neutral, as before: what people ate and
+how they buried the dead says nothing of how they would be ruled.
+
 ## Several homelands, and the one on record (25 December 2026)
 
 The Prehistory tab always drew its homeland anew, over the whole planet. A world whose own record put its
@@ -8301,8 +8325,6 @@ Several homelands are an option and never the default. Each is a founder band of
 its own. Lands less than 600 km apart, from the centre of a region to the next, are taken as one, because
 canoes join them within a few millennia. `StoneAgeCensus` accepts more than one root if all begin in year 0.
 
-"Culture" stays the name of a tradition here. Upstream means to replace the word, since it groups people by
-what they are skilled at, so it is not renamed on this side.
 
 ## Bringing the two lines together (25 December 2026)
 
@@ -8346,3 +8368,146 @@ copy, 17 for the sailor.
 
 A fourth test passed but took over twenty minutes, against one before. It read every figure of the export for every
 reading held, every year, and a millennium now keeps 837 readings held instead of 76. It reads each holding once.
+
+## The trades of a town (25 December 2026)
+
+The chronicle names about one craftsman for two villages, so a village page showed no smith, no miller and no
+ploughman. `TownTrades` works out the rest: 137 trades in fifteen families, each with what it is worth and what it
+asks of the place.
+
+**Nothing in the history rests on them.** They are read from the town after the population is known, take no draw
+from a stream that anything else uses, and emit no event. Counts would be false precision, so they are written in
+round figures. The alternative, letting trades feed wealth and growth, would have made every world another one.
+
+**What a place can hold is asked of the engine's own readings.** The needs are a closed list: ore, fuel, wool,
+running water, a market, walls. No trade can stand on something the world does not have.
+
+**A trade needs enough people to keep it.** Shared by weight alone, a village had 34 trades, one shop of each. Every
+trade now has a least number of places due before it opens, by tier. On six standard worlds a hamlet has 6 trades
+(median), a village 18, a town 58 and a city 108, and each of the 137 is found somewhere.
+
+**A named craftsman may keep a narrower trade**, a locksmith among the smiths. It is chosen from the trades the town
+offers within the craft, from a stream of its own.
+
+Six worlds, with and without: the same history field by field, apart from the two new fields. The files grow by one
+to two percent. The schema goes to 77 and the golden moves with it.
+
+### Trades an author changes
+
+A pack can rename, forbid and add trades (`trades` in `pack.json`, or `trades.json`). Each world has a `TradeTable`: the
+engine's, or the engine's with the pack's changes. Without the section the table is the shared one and nothing is written.
+
+- **Still no event.** Whatever the pack says, the history is the same field by field but for `trades`, `specialty`,
+  `authored.tradeNames` and the config hash, which covers the pack.
+- **A recorded craft cannot be forbidden.** The chronicle would go on naming smiths in a world without smiths, and stopping
+  it would change the history. It can be renamed.
+- **A forbidden trade keeps its row and is worth nothing**, so what stands on it goes too, and the craftsman who would have
+  had it as a specialty draws among the rest.
+- **Not for one people.** A town changes hands and keeps its shops, so a list by people would need a rule for every conquest.
+
+## Ways drawn over the ground (25 December 2026)
+
+The map joined trading towns with straight strokes, over the roads the engine had cut. Of 589 land links in five
+worlds 36 crossed water, and 53 of 85 sea links crossed land.
+
+**The viewer finds the ways.** Every world file holds the ground, the rivers and the years of the shipyards, so
+worlds made before this are drawn like new ones, and no history changes. Finding them takes 0.2 to 0.7 seconds for 70
+to 310 routes, once. A line the engine recorded is kept to within one of its own cells.
+
+**A way depends on earlier ones only.** Used ground is cheaper and the ground beside it dearer, which makes trunks
+and forks instead of strands. Routes are taken in the order they opened, so a year never shows a way that follows a
+road not yet there.
+
+**The high sea needs forty years of a yard** in one of the two ports. Ships go back to the coast if the yard is lost.
+
+**A plan faces what the map shows.** Its shore is the straight line that best parts sea from land around the town.
+The nearest wet cell, used before, had turned the median port of one planet by 86 degrees. Gates open where the ways
+leave. On a globe the plan is turned as well, because the map stretches east and west.
+
+**Ports are moved to the shore in the drawing only.** The engine calls a town coastal when a neighbouring cell of 64
+units is sea, and some stood 150 units inland on a finer map. Moving them in the engine would have changed histories.
+
+### The map draws finer ground than the export holds
+
+A planet's relief is at most 1024 cells around, and older worlds have 256 square samples. On a screen each cell was a
+visible square. A finer export would cost every world file megabytes and could not help the worlds that exist, so the
+viewer invents what lies below a cell: a coast that wanders inside it, ranges on uneven ground, valleys along the
+rivers, dunes in the desert. The same relief always gives the same ground.
+
+- Towns and ways keep their places. A coast stays within a cell or two of where the relief has it.
+- Every distance is drawn by one function. A picture for the globe and another for near views would disagree as the
+  reader comes closer.
+- Twenty countries are drawn where the engine knows thirteen biomes. An export has no temperature or rain, so the climate
+  is read from the biomes around a place. The chronicle still names the thirteen.
+- A lake of one cell must survive, so shores are read by the weighted share of the four nearest cells, not by a spline.
+- Colour follows the biome by default, as on the game maps, because heights alone paint a frozen north green.
+
+### Borders follow the ground
+
+A square of the world grid is hundreds of kilometres wide on a planet, and merged squares still look like squares. Each
+one now has a shape: its heart and its towns are its own, and the land between hearts goes to whichever reaches it more
+easily. Rivers and crests are dear to cross, so borders come to rest on them, and the sea belongs to nobody.
+
+- Settled squares set out first and empty ones later, so that inhabited land reaches into the wild up to an obstacle.
+- A square that is mostly sea and has no town leaves its strip of shore to the land behind it.
+- This is drawing. Who holds which square, and so every war and founding, is unchanged. Doing it in the engine would
+  change every history already written.
+- The shapes depend on the ground and on the whole chronicle, not on the year, so a border only moves when land changes
+  hands.
+
+## Real ways, as an option (25 December 2026)
+
+Journeys and marches were charged the straight distance wherever no road was built, across bays and ranges alike.
+`WorldConfig.RealWays` (`--real-ways`) charges the way the ground offers. It is off by default and enters `ConfigHash` only
+when on, so no existing recipe changes its history. Seeds 2, 7, 11, 42 and 99 have the same fingerprint as before.
+
+**Travel and war only.** Trade strength, plague and expansion keep the straight line. Distance feeds a route's strength, so
+charging the way there too would redraw every trade network, and that is a separate decision.
+
+**One search for roads and ways.** `GroundGrid` holds the search that was in `Roadbed`; roads come out the same. `Wayfinder`
+gives it the costs of a way. It reads the grid hydrology already paid for and samples nothing.
+
+| Cell | Cost (flat dry ground is 10) |
+|---|---|
+| Rugged ground | up to + 90, a third of it on a pass, as for a track |
+| Above the country around it / in a valley | up to + 20 / down to - 3 |
+| Glacier 40, marsh 14, alpine 6, tropical forest 6, desert 5, tundra 5, taiga 2, temperate forest 2 | added |
+| River to cross | + 60, and up to + 90 more with its size |
+| River to follow, on a river route | 4 in all |
+| Lake | closed, or 60 for a town that stands in it |
+| Sea beside land / open sea, following the coast | 10 / 14 |
+| Sea, for ships of the high sea | 10 |
+| Ground between a port and its landing | 30, three cells at most |
+
+**The limit is on each crossing.** The search remembers how many cells ago it last had land beside it: one open cell for a
+coaster, five for a ship of the high sea. A limit on the distance from land would have let a coaster sail a whole ocean one
+cell too far out.
+
+**Forty years after a yard.** A town that has kept shipwrights for forty years sends its ships across. Losing the craft
+sends them back, and a new yard starts the count again. The yard has to be in one of the two towns, unlike the hulls of the
+realm that decide whether a coast carries trade.
+
+**With no route, a march crosses the country.** One search from the battlefield serves the whole host. Where water parts
+the two places the straight line stays.
+
+Measured over 300 years, 4,096 units, 8 realms. "Five" are seeds 2, 7, 11, 42 and 99; "twenty" are twenty others.
+
+| | Five, off | Five, on | Twenty, off | Twenty, on |
+|---|---:|---:|---:|---:|
+| Journeys | 16,041 | 16,875 | 59,298 | 58,379 |
+| Mean days, there and back | 107.6 | 128.1 | 129.8 | 155.1 |
+| Deaths on the road | 295 | 286 | 975 | 953 |
+| Marches | 826 | 712 | 3,797 | 3,447 |
+| Mean days of a march | 114.6 | 126.7 | 123.3 | 156.8 |
+| Wars | 64 | 61 | 262 | 246 |
+| Battles | 261 | 242 | 1,158 | 1,150 |
+| People at the end | 490,175 | 503,870 | 2,674,417 | 2,591,216 |
+| Towns at the end | 254 | 253 | 1,290 | 1,272 |
+
+Over the five, a way by land is 1.15 times the straight line, along the coast 1.77 and by the high sea 1.63. Journeys take
+a fifth longer and marches 10 to 27% longer. In both panels there are 9 to 14% fewer marches, since a soldier who lives
+further away is called less often, and about 5% fewer wars. Deaths on the road, people and towns hold. A world takes about a
+tenth longer to simulate.
+
+One route in the twenty-five worlds had no way: its ports are parted by more open water than a coaster crosses, no yard was
+old enough, and no land joins them. It keeps the straight distance.

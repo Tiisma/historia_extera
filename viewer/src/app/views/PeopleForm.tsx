@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { dateOf } from '../adoption';
 import { Badge, PageTitle, Panel } from '../components/common';
-import { Faults, Field, FIELD, LINK, TRAITS } from '../components/formParts';
+import {
+  Amount, BOX, Choice, Entries, FAINT, Faults, Field, FIELD, GRID, LINK, SaveBar, shown, TRAITS, Words, type Option,
+} from '../components/formParts';
 import { usePageText, type PageText } from '../i18n/pageText';
 import {
   asKind, countFaults, dated, datingOf, datingsOf, FACT_KINDS, FATES, KNOWN_FOR, PLACE_KINDS, factHas, FAITH_CHOICES, FAMILIES,
-  faultsOfFact, faultsOfPeople, firstOf, freshHandle, GOVERNMENTS, historyChanged, historyFile, HOME_BIOMES,
+  faultsOfFact, faultsOfPeople, faultsOfTrades, firstOf, freshHandle, GOVERNMENTS, historyChanged, historyFile, HOME_BIOMES,
   keepPack, NAME_USES, newPeople, PackError, placed, PROHIBITIONS, pruned, readPack, savedPack, sheetChanged,
-  sheetFile, sheetName, SUCCESSIONS, TITLES, townsOf,
+  sheetFile, sheetName, SUCCESSIONS, TITLES, townsOf, tradesChanged,
   type Dating, type FaithChoice, type Pack, type PackEra, type PackFact, type PackFaith, type PackHistory,
   type PackPeople, type Sheet,
 } from '../pack';
@@ -15,14 +17,11 @@ import { href } from '../router';
 import { saveText } from '../saveText';
 import { CAUSES, TEMPERS, type Fault } from '../schedule';
 import type { World } from '../store';
+import { TradesForm } from './TradesForm';
 import {
   FATE_LABELS, HOLY_SITE_LABELS, SPECIALIZATION_LABELS, AFTERLIFE_LABELS, AUTHORITY_LABELS, CAUSE_LABELS, CLERGY_LABELS, DEITY_LABELS, DIET_LABELS, DOGMA_LABELS,
   DRESS_LABELS, FESTIVAL_LABELS, PRAYER_LABELS, SOUL_LABELS, SUCCESSION_LABELS, WEALTH_LABELS,
 } from '../types';
-
-const BOX = 'accent-[var(--primary)]';
-const FAINT = 'text-sm text-[var(--ink-faint)]';
-const GRID = 'mt-3 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3';
 
 const FAITH_LABELS: Readonly<Record<FaithChoice, { label: string; words: Readonly<Record<string, string>> }>> = {
   deity: { label: 'Deity', words: DEITY_LABELS },
@@ -58,6 +57,7 @@ export function PeopleForm({ world }: { world: World }) {
   const t = usePageText();
   const [pack, setPack] = useState<Pack | undefined>(savedPack);
   const [chosen, setChosen] = useState<string>();
+  const [inTrades, setInTrades] = useState(false);
   const [trouble, setTrouble] = useState<Fault>();
   const [adding, setAdding] = useState<string>();
   const folder = useRef<HTMLInputElement>(null);
@@ -70,18 +70,21 @@ export function PeopleForm({ world }: { world: World }) {
       const files = [...list].map((file) => ({ path: file.webkitRelativePath || file.name, text: () => file.text() }));
       change(await readPack(files));
       setChosen(undefined);
+      setInTrades(false);
       setTrouble(undefined);
     } catch (error) {
       setTrouble(error instanceof PackError ? error.fault : { text: 'This folder could not be read.' });
     }
   };
 
-  const people = pack?.peoples.find((one) => one.sheet.id === chosen) ?? pack?.peoples[0];
+  const people = inTrades ? undefined : pack?.peoples.find((one) => one.sheet.id === chosen) ?? pack?.peoples[0];
   const faults = useMemo(
     () => new Map(pack?.peoples.map((one) => [one.sheet.id, faultsOfPeople(pack, one)])),
     [pack],
   );
-  const touched = pack?.peoples.some((one) => sheetChanged(one) || historyChanged(one)) ?? false;
+  const wrongTrades = useMemo(() => (pack ? faultsOfTrades(pack.trades).length : 0), [pack]);
+  const touched = pack !== undefined
+    && (tradesChanged(pack) || pack.peoples.some((one) => sheetChanged(one) || historyChanged(one)));
   const put = (next: PackPeople) =>
     change({ ...pack!, peoples: pack!.peoples.map((one) => (one.sheet.id === next.sheet.id ? next : one)) });
 
@@ -133,7 +136,7 @@ export function PeopleForm({ world }: { world: World }) {
                 key={one.sheet.id}
                 type="button"
                 aria-pressed={one === people}
-                onClick={() => setChosen(one.sheet.id)}
+                onClick={() => { setChosen(one.sheet.id); setInTrades(false); }}
                 className={`${one === people ? 'he-btn-primary' : 'he-btn-secondary'} px-3 py-1.5 text-sm`}
               >
                 {one.sheet.name || one.sheet.id}{(sheetChanged(one) || historyChanged(one)) && ' *'}{wrong > 0 && ` (${wrong})`}
@@ -151,6 +154,7 @@ export function PeopleForm({ world }: { world: World }) {
                 const next = newPeople(adding, pack.peoples);
                 change({ ...pack, peoples: [...pack.peoples, next] });
                 setChosen(next.sheet.id);
+                setInTrades(false);
                 setAdding(undefined);
               }}
             >
@@ -159,8 +163,18 @@ export function PeopleForm({ world }: { world: World }) {
               <button type="button" onClick={() => setAdding(undefined)} className={LINK}>{t('Cancel')}</button>
             </form>
           )}
+          <button
+            type="button"
+            aria-pressed={inTrades}
+            onClick={() => setInTrades(true)}
+            className={`${inTrades ? 'he-btn-primary' : 'he-btn-secondary'} ml-auto px-3 py-1.5 text-sm`}
+          >
+            {t('Trades')}{tradesChanged(pack) && ' *'}{wrongTrades > 0 && ` (${wrongTrades})`}
+          </button>
         </nav>
       )}
+
+      {pack && inTrades && <TradesForm pack={pack} onChange={(trades) => change({ ...pack, trades })} />}
 
       {pack && people && (
         <PeopleEditor
@@ -235,38 +249,6 @@ function PeopleEditor({ pack, people, endYear, faults, onChange, onDiscard }: {
         {people.comments && <p className={`mt-2 ${FAINT}`}>{t('The comments of the old file are not in the new one.')}</p>}
       </SaveBar>
     </>
-  );
-}
-
-function SaveBar({ name, where, changed, wrong, busy, onSave, onBack, children }: {
-  name: string;
-  where: string;
-  changed: boolean;
-  wrong: number;
-  busy?: boolean;
-  onSave: () => void;
-  onBack?: () => void;
-  children?: ReactNode;
-}) {
-  const t = usePageText();
-  return (
-    <Panel>
-      {children}
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button type="button" onClick={onSave} disabled={!changed || wrong > 0 || busy} className="he-btn-primary px-4 py-2 text-sm disabled:opacity-40">
-          {t('Save {file}', { file: name })}
-        </button>
-        {changed && onBack && !busy && (
-          <button type="button" onClick={onBack} className="he-btn-secondary px-3 py-2 text-sm">{t('Undo these changes')}</button>
-        )}
-        <span className={FAINT}>
-          {wrong > 0
-            ? t.count(wrong, '{n} thing must be corrected first.', '{n} things must be corrected first.')
-            : busy ? t('Finish the open entry first.')
-            : changed ? where : t('Nothing changed yet.')}
-        </span>
-      </div>
-    </Panel>
   );
 }
 
@@ -764,10 +746,6 @@ function FactForm({ pack, people, endYear, fact, fresh, others, onKeep, onCancel
 
 // ---- Pieces. ----
 
-type Option = readonly [value: string, label: string];
-
-const shown = (value: number | undefined) => (value === undefined || Number.isNaN(value) ? '' : value);
-
 /** The year of a date counted back from the end. Dates older than the run fall before its first year. */
 const yearOf = (endYear: number, date: number) => Math.min(endYear, endYear + date + 1);
 
@@ -798,51 +776,6 @@ function When({ label, hint, endYear, date, onChange }: {
   );
 }
 
-function Words({ label, value, suggestions, onChange }: {
-  label: string; value: string | undefined; suggestions?: readonly string[]; onChange: (value: string | undefined) => void;
-}) {
-  const list = suggestions && `words-${suggestions.join('|')}`;
-  return (
-    <Field label={label}>
-      <input type="text" className={FIELD} list={list} value={value ?? ''} onChange={(event) => onChange(event.target.value || undefined)} />
-      {suggestions && <datalist id={list}>{suggestions.map((one) => <option key={one} value={one} />)}</datalist>}
-    </Field>
-  );
-}
-
-function Amount({ label, value, step, placeholder, onChange }: {
-  label: string; value: number | undefined; step?: 'any'; placeholder?: string; onChange: (value: number | undefined) => void;
-}) {
-  return (
-    <Field label={label}>
-      <input
-        type="number" step={step ?? 1} className={FIELD} placeholder={placeholder} value={shown(value)}
-        onChange={(event) => onChange(Number.isNaN(event.target.valueAsNumber) ? undefined : event.target.valueAsNumber)}
-      />
-    </Field>
-  );
-}
-
-function Choice({ label, value, options, blank, required, onChange }: {
-  label: string;
-  value: string | undefined;
-  options: readonly Option[];
-  /** Words for no choice. Left out, the engine decides. */
-  blank?: string;
-  required?: boolean;
-  onChange: (value: string | undefined) => void;
-}) {
-  const t = usePageText();
-  return (
-    <Field label={label}>
-      <select className={FIELD} value={value ?? ''} onChange={(event) => onChange(event.target.value || undefined)}>
-        {!required && <option value="">{blank ?? t('Let the engine decide')}</option>}
-        {options.map(([one, words]) => <option key={one} value={one}>{words}</option>)}
-      </select>
-    </Field>
-  );
-}
-
 function YesNo({ label, value, onChange }: { label: string; value: boolean | undefined; onChange: (value: boolean | undefined) => void }) {
   const t = usePageText();
   return (
@@ -861,34 +794,6 @@ function Prose({ label, value, onChange }: { label: string; value: string | unde
         <textarea className={FIELD} rows={3} value={value ?? ''} onChange={(event) => onChange(event.target.value || undefined)} />
       </Field>
     </div>
-  );
-}
-
-/** A list of entries, each with several fields. What is emptied is left out of the file. */
-function Entries<T extends object>({ title, add, items, fresh, render, onChange }: {
-  title: string;
-  add: string;
-  items: readonly T[];
-  fresh: T;
-  render: (item: T, put: (next: T) => void) => ReactNode;
-  onChange: (items: T[]) => void;
-}) {
-  const t = usePageText();
-  return (
-    <section className="mt-4">
-      <h4 className="text-sm font-medium">{title}</h4>
-      {items.map((item, index) => (
-        <div key={index} className="mt-2 border-t border-[var(--rule)] pb-2">
-          <div className={GRID}>
-            {render(item, (next) => onChange(items.map((one, at) => (at === index
-              ? Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined)) as T
-              : one))))}
-          </div>
-          <button type="button" onClick={() => onChange(items.filter((_, at) => at !== index))} className={`${LINK} mt-2 text-sm`}>{t('Remove')}</button>
-        </div>
-      ))}
-      <button type="button" onClick={() => onChange([...items, fresh])} className={`${LINK} mt-2 text-sm`}>{add}</button>
-    </section>
   );
 }
 

@@ -5,6 +5,7 @@ import { cultivate, type Farm } from './stoneAgriculture.ts';
 export { foodSupply, foodPotential } from './stoneEcology.ts';
 import { routes, type Route } from './stoneRoutes.ts';
 import { canoeFishing, SKILLS, index as skill, practice, PREREQUISITE } from './stoneSkills.ts';
+import { attention, countryOf, customsOf, leading, selfName, type Country, type Customs } from './traditions.ts';
 import type { PlanetTerrain } from './terrain.ts';
 
 // One sample per cell of an equirectangular grid. The coast and travel paths
@@ -14,6 +15,13 @@ export const ROWS = 64;
 export const MILLENNIA = 100;
 export const MIN_BAND = 15;
 const EARTH_KM = 6371;
+export function distanceKm(a: { x: number; y: number }, b: { x: number; y: number }) {
+  const north = Math.PI * (0.5 - a.y),
+    other = Math.PI * (0.5 - b.y);
+  const cosine =
+    Math.sin(north) * Math.sin(other) + Math.cos(north) * Math.cos(other) * Math.cos(2 * Math.PI * (a.x - b.x));
+  return EARTH_KM * Math.acos(Math.max(-1, Math.min(1, cosine)));
+}
 export const CAMP_SIZE = 40;
 export const camps = (people: number) => (people > 0 ? Math.max(1, Math.round(people / CAMP_SIZE)) : 0);
 export function areaKm2(c: Habitat) {
@@ -241,6 +249,13 @@ export interface Culture {
   region: number;
   founding: Float32Array;
   specialty: number;
+  /** Where it first stood apart, what it lived by and how it did things. Absent from older censuses. */
+  /** What its people call themselves, and the sounds they have for it. */
+  name?: string;
+  sounds?: string;
+  country?: Country;
+  emphasis?: number;
+  customs?: Customs;
 }
 export type Shock = 'drought' | 'cold' | 'illness' | 'prey';
 export type EventKind =
@@ -257,6 +272,7 @@ export type EventKind =
   | 'origin'
   | 'extinct'
   | 'merge'
+  | 'custom'
   | 'failed'
   | 'scout'
   | 'arrival'
@@ -275,6 +291,7 @@ export interface Memory {
   from?: number;
   migrants?: number;
   into?: number;
+  custom?: Customs[keyof Customs];
   origin?: number; // index in Frame.origins
   route?: Route;
   sent?: number;
@@ -346,6 +363,8 @@ export function culture(
   region: number,
   founding: Float32Array,
   ancestor?: Culture,
+  home?: Habitat,
+  traits?: readonly number[],
 ): Culture {
   // Weight the skills this group developed since its parent culture formed.
   // A small group can remain a branch of the same craft tradition.
@@ -359,9 +378,16 @@ export function culture(
       specialty = i;
     }
   }
-  return { id, parent, year, region, founding, specialty };
+  if (!home) return { id, parent, year, region, founding, specialty };
+  return {
+    id, parent, year, region, founding, specialty,
+    ...selfName(id, year, region, ancestor?.sounds),
+    country: countryOf(home),
+    emphasis: traits ? leading(traits) : 0,
+    customs: customsOf(home, founding, id, year, region, ancestor?.customs),
+  };
 }
-export function found(life: Emergence): Frame {
+export function found(life: Emergence, cells: Habitat[] = []): Frame {
   const homes = homelands(life);
   const frame: Frame = {
     contacts: [],
@@ -395,7 +421,7 @@ export function found(life: Emergence): Frame {
       isolated: 0,
       skills,
     });
-    frame.cultures.push(culture(id, null, 0, region, skills.slice()));
+    frame.cultures.push(culture(id, null, 0, region, skills.slice(), undefined, cells[region]));
     frame.events.push({ year: 0, region, culture: id, kind: 'origin' });
   });
   return frame;
@@ -569,7 +595,7 @@ export function century(cells: Habitat[], frame: Frame, seed: number, options: O
     const old = bands.get(i),
       b = combine(a, old);
     const random = randomStream(tick + 17 * i + 1);
-    practice(cells[i], b.skills, b.people, b.share * 2, cultures[b.culture].specialty, random);
+    practice(cells[i], b.skills, b.people, b.share * 2, cultures[b.culture].specialty, random, (k) => attention(b.traits, k));
     next.set(i, b);
   }
   frame.bands = next;
@@ -607,7 +633,7 @@ export function century(cells: Habitat[], frame: Frame, seed: number, options: O
 }
 
 export function stoneAge(cells: Habitat[], life: Emergence, options: Options = {}) {
-  const cache = [found(life)];
+  const cache = [found(life, cells)];
   return (millennium: number) => {
     if (!Number.isInteger(millennium) || millennium < 0 || millennium > MILLENNIA)
       throw new RangeError('Invalid millennium');

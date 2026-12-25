@@ -211,7 +211,7 @@ public sealed class TravelSystem : ISystem
     internal readonly record struct Leg(TradeRoute? Route, EntityId FromSettlementId, EntityId ToSettlementId)
     {
         /// <summary>Whether this leg is the coastal stretch of the trip.</summary>
-        internal bool Afloat => Route is { Mode: TradeRouteMode.Coastal };
+        internal bool Afloat => Route is { IsAtSea: true };
     }
 
     public string Name => "travel";
@@ -1004,7 +1004,7 @@ public sealed class TravelSystem : ISystem
         {
             Settlement from = world.Settlements[fromId];
             Settlement to = world.Settlements[toId];
-            double direct = world.Distance(from.X, from.Z, to.X, to.Z);
+            double direct = Itineraries.OverlandDistance(world, from, to);
             return DurationDays(direct, world.Config.UnitsPerTravelDay, TradeRouteMode.Overland, null);
         }
 
@@ -1026,6 +1026,7 @@ public sealed class TravelSystem : ISystem
         Settlement from = world.Settlements[fromId];
         Settlement to = world.Settlements[toId];
         double distance = world.Distance(from.X, from.Z, to.X, to.Z);
+        TradeRouteMode mode = corridor?.Mode ?? TradeRouteMode.Overland;
         RoadGrade? grade = null;
 
         if (corridor?.Road is Road road && road.BuiltYear <= year)
@@ -1035,12 +1036,13 @@ public sealed class TravelSystem : ISystem
                 ? RoadGrade.Paved
                 : RoadGrade.Track;
         }
+        else if (corridor?.WayAt(year) is { } way)
+        {
+            distance = way.Length;
+            mode = way.Mode;
+        }
 
-        return DurationDays(
-            distance,
-            world.Config.UnitsPerTravelDay,
-            corridor?.Mode ?? TradeRouteMode.Overland,
-            grade);
+        return DurationDays(distance, world.Config.UnitsPerTravelDay, mode, grade);
     }
 
     /// <summary>Pure duration term, exposed so a surface upgrade can be pinned without dice.</summary>
@@ -1086,7 +1088,8 @@ public sealed class TravelSystem : ISystem
     /// whole of the engine's use of road geometry, and it is a use the route's traffic could not
     /// have served — traffic says how much is carried, not how far round the carrying has to go.
     /// A leg with no road yet contributes its straight-line stretch at open-country safety, the same
-    /// answer a lone unroaded corridor always gave.</para>
+    /// answer a lone unroaded corridor always gave. In a world with real ways it contributes the way
+    /// its travellers take.</para>
     /// </remarks>
     internal static double Ground(WorldState world, Itinerary? itinerary, double direct, int year)
     {
@@ -1126,7 +1129,7 @@ public sealed class TravelSystem : ISystem
             return (surface, road.Length);
         }
 
-        return (1.0, legDirect);
+        return (1.0, leg?.WayAt(year)?.Length ?? legDirect);
     }
 
     /// <summary>The detour toll, applied once to the itinerary's actual length against the direct line.</summary>

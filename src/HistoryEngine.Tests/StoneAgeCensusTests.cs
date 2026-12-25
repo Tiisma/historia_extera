@@ -9,7 +9,8 @@ namespace HistoryEngine.Tests;
 
 public sealed class StoneAgeCensusTests
 {
-    private static StoneAgeCensus Census(double storage = .95, bool duplicate = false, int? secondRoot = null, int secondBirth = 0)
+    private static StoneAgeCensus Census(double storage = .95, bool duplicate = false, int? secondRoot = null, int secondBirth = 0,
+        string[]? names = null, int traits = 4)
     {
         var skills = new double[] { .8, .7, .6, .5, .5, .5, .5, .4, .9, .88, storage, .3, .7, .6, .2 };
         return new StoneAgeCensus(JsonSerializer.Serialize(new
@@ -19,7 +20,7 @@ public sealed class StoneAgeCensusTests
             cultures = Enumerable.Range(0, 3).Select(id => new
             {
                 id, parent = id == 0 || id == secondRoot ? (int?)null : 0,
-                year = id == secondRoot ? secondBirth : id * 1000, region = id, founding = skills, specialty = 0,
+                year = id == secondRoot ? secondBirth : id * 1000, region = id, founding = skills, specialty = 0, name = names?[id],
             }),
             origins = new[] { new { region = 1, year = 3300, culture = 1 } },
             communities = new object[]
@@ -27,7 +28,7 @@ public sealed class StoneAgeCensusTests
                 new
                 {
                     region = 1, x = 10.5 / 128, y = 23.5 / 64, settled = 2000, people = 225, culture = 1,
-                    minority = 2, share = .25, skills, land = 40, water = 195, crops = 0,
+                    minority = 2, share = .25, skills, traits = Enumerable.Repeat(.5, traits), land = 40, water = 195, crops = 0,
                 },
                 new
                 {
@@ -49,6 +50,24 @@ public sealed class StoneAgeCensusTests
         JsonElement cultures = Census(secondRoot: 2).Snapshot.GetProperty("cultures");
         Assert.Equal(JsonValueKind.Null, cultures[2].GetProperty("parent").ValueKind);
         Assert.Throws<InvalidDataException>(() => Census(secondRoot: 2, secondBirth: 1000));
+    }
+
+    [Fact]
+    public void APeopleKeepsTheNameItGaveItself()
+    {
+        static List<string> Names(StoneAgeCensus census) =>
+            WorldBuilder.Create(new WorldConfig { Seed = 42, EastWestPeriodic = true, Years = 2, InitialCivilizations = 7 }
+                .WithPrehistory(census)).Cultures.Select(culture => culture.Name).ToList();
+
+        Assert.Equal(new[] { "Tobbin", "Marrow" }, Names(Census(names: ["Quell", "Tobbin", "Marrow"], traits: 8)));
+
+        // Two peoples of one name are told apart: the later one is named by the engine, as before.
+        List<string> twins = Names(Census(names: ["Quell", "Tobbin", "Tobbin"]));
+        Assert.Equal("Tobbin", twins[0]);
+        Assert.NotEqual("Tobbin", twins[1]);
+
+        Assert.Throws<InvalidDataException>(() => Census(names: ["Quell", "To bbin", "Marrow"]));
+        Assert.Throws<InvalidDataException>(() => Census(traits: 5));
     }
 
     [Fact]

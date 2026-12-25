@@ -266,7 +266,7 @@ public static class Crafts
     /// be wrong: the alternative is a tier threshold that makes the smallest place that can hold a
     /// trade hold none of it.</para>
     /// </remarks>
-    private const double WorkshopShare = 0.055;
+    internal const double WorkshopShare = 0.055;
 
     /// <summary>
     /// How many craftsmen of this trade the town's own population implies.
@@ -1170,6 +1170,7 @@ public static class Crafts
         if (craft == Craft.None || !figure.IsAlive) return;
 
         figure.CraftYear = year;
+        figure.Specialty = TownTrades.SpecialtyOf(world, figure, craft);
 
         world.Chronicle.Record(
             year,
