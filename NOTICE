@@ -33,3 +33,7 @@ viewer/dev/game/fmg-relief.mjs is ported from the same generator's heightmap too
 3cd1a6b, under the same licence, whose text is in that file too.
 Thirty-three figures in viewer/src/app/heraldry/charges.ts, marked there one by
 one, are by the same author and dedicated to the public domain (CC0 1.0).
+
+The Windows app also contains the .NET runtime (MIT License, copyright .NET Foundation and
+Contributors) and Microsoft Edge WebView2's control and loader (BSD 3-Clause License,
+copyright Microsoft Corporation). Their licences are in the app's licences folder.

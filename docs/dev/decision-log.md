@@ -8649,3 +8649,30 @@ room to spare. The level found is kept for that graphics card, and the reader ca
 
 **A page cannot choose the graphics card on Windows.** `powerPreference` was tried and had no effect in Edge 159. The page
 names the card instead and says where to change it.
+
+## A Windows app (25 December 2026)
+
+One program in a folder to unzip: the window, the engine and the pages.
+
+**A server in C#, not Node in the box.** The macOS app carries Node and runs the development server. That would have been
+less work here too, but it means a second runtime to ship, sources copied to a cache at first launch and a compiler
+running while somebody reads. The built pages need a file server and a dozen addresses. The price is that those addresses
+exist twice, in `viewer/dev` and in `HistoryEngine.LocalServer`. On the same folder of seven worlds both gave the same
+catalogue, down to a rounding of one millisecond in file dates.
+
+**One program, not two.** The engine is linked into the window's program and started from it with a switch. Two programs
+would each have carried the .NET runtime, or shared it among some three hundred loose files.
+
+**The engine still runs apart.** In the window's own process a history could not be stopped at once, and one that runs out
+of memory would take the reader's page with it.
+
+**A key for each launch.** An address on the loopback is open to every program of the computer, and a web page can send
+requests to it. This server deletes files, so it answers only the window that holds the key.
+
+**The faster graphics card.** The page could only advise it. The app asks for it when it starts WebView2.
+
+Measured on the laptop of the section above: first page in 0.8 to 1.4 seconds, the GTX 1050 Ti in use without touching any
+Windows setting, 60 and 59 frames a second in 3D at 300 and 40 km on the high level at 1584 × 837. The standard
+world has its pinned fingerprint, in 6.9 seconds against 7.6 for the plain command line. The archive is 65 MB.
+
+**Left for later:** an installer, a signature, and builds for ARM.

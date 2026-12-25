@@ -13,7 +13,8 @@ namespace HistoryEngine.Cli;
 
 internal static class Program
 {
-    private static int Main(string[] args)
+    /// <remarks>Internal so the Windows app can be its own engine; see <c>HistoryEngine.Windows</c>.</remarks>
+    internal static int Main(string[] args)
     {
         try
         {

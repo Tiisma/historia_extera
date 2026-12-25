@@ -256,7 +256,8 @@ already holds the planet.
 
 The generated page lives outside `viewer/src/pages`, so `astro build` excludes it and its
 server endpoints. A static build can browse reachable exports but cannot generate or manage
-local files.
+local files. The one exception is a build made with `HISTORIA_APP=1`, for the Windows app: it
+has the page, expects the app to answer the endpoints, and never contains `worlds/`.
 
 Restart Astro after changing the integration module itself. Config reload can retain an
 already-imported copy.
@@ -275,6 +276,40 @@ worlds are kept separately in Application Support.
 
 Closing the app stops the local server. Swift owns process lifetime only; all generation still
 passes through the C# CLI and all history rendering stays in React.
+
+## Native Windows app
+
+`src/HistoryEngine.Windows` is one program with two faces. Opened normally it is a window: a
+short menu above a WebView2 control. Started as `"Historia Extera.exe" --engine …` it is the
+command line engine, which is how the window runs it.
+
+`src/HistoryEngine.LocalServer` answers the pages. It is a C# counterpart of
+`viewer/dev/world-generator.mjs` and `orogen-terrain.mjs`, so the app carries neither Node nor
+Vite. **A change to an endpoint, a file name or a limit on one side has to be made on the
+other.** Its tests run the real engine and state the shared rules:
+
+```bash
+dotnet test src/HistoryEngine.LocalServer.Tests
+```
+
+- The server listens on 127.0.0.1 only. Every request must carry a key made for that launch,
+  in a cookie only the window has, and name that very address as its host. A web page open in a
+  browser on the same computer can therefore neither read nor delete a world.
+- It prefers one port, 47315, because the pages keep their language and quality by address.
+- The engine and the WebView2 browser are separate processes in a job object. Windows ends them
+  with the window, even when the window is killed. A browser left behind keeps the pages' folder,
+  and the next launch waits up to ten seconds for it.
+- `--force_high_performance_gpu` is passed to WebView2 unless the View menu says otherwise.
+- The menu speaks the language chosen in the page.
+
+These variables are for tests: `HISTORIA_DATA_DIR`, `HISTORIA_WORLD_DIR`, `HISTORIA_TRASH_DIR`,
+`HISTORIA_VIEWER_DIR`, and `HISTORIA_OFFSCREEN=1`, which opens the window outside every screen.
+Together with `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=…` they let a
+script drive the real app without getting in anybody's way.
+
+`tools/build_windows_release.ps1` makes the archive. It stops when a world, a log, or the path
+of a folder of the building computer would be handed out, and warns when the source of the build
+is not committed.
 
 ## Adding a view or entity route
 

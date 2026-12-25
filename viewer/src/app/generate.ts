@@ -1,18 +1,18 @@
 /**
- * Talking to the dev server's generator.
+ * Talking to the generator behind the page.
  *
- * The endpoint exists only under `astro dev` (see `viewer/dev/world-generator.mjs`), so
- * everything here is gated on `CAN_GENERATE`. That constant is `import.meta.env?.DEV`,
- * which Vite replaces with a literal at build time — the generator UI is therefore not
- * merely hidden in a production build, it is removed from the bundle along with this
- * module. A built viewer remains a static file that opens off disk.
+ * It exists under `astro dev` (see `viewer/dev/world-generator.mjs`) and inside the Windows
+ * app (see `src/HistoryEngine.LocalServer`), so everything here is gated on `CAN_GENERATE`.
+ * Vite replaces both parts of that constant with literals at build time — the generator UI is
+ * therefore not merely hidden in an ordinary production build, it is removed from the bundle
+ * along with this module. A built viewer remains a static file that opens off disk.
  */
 
 import type { HistoryEvent, WorldExport } from './types.ts';
 import { rerunSettings } from './rerun.mjs';
 import { isWorldFileName } from './worldBody.ts';
 
-export const CAN_GENERATE: boolean = import.meta.env?.DEV ?? false;
+export const CAN_GENERATE: boolean = (import.meta.env?.DEV || import.meta.env?.HISTORIA_APP) ?? false;
 
 const RUNS = '/api/worlds/runs';
 

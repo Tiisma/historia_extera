@@ -39,7 +39,7 @@ version, it produces the same history byte for byte.
 
 ## Reading a history
 
-Worlds open in the macOS app or in the browser viewer.
+Worlds open in the Windows or macOS app, or in the browser viewer.
 
 **Library.** Every world you have generated, with its seed, length, civilizations, size,
 biome map and final year. Open, rerun, extend or delete a world from here.
@@ -91,6 +91,18 @@ To rebuild and install straight into `/Applications`, quit the app and run
 
 Worlds are saved in `~/Library/Application Support/Historia Extera/Worlds`, so they survive
 reinstalls.
+
+### Windows app
+
+Build a folder that needs nothing installed, as one zip with its checksum in `build/release/`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/build_windows_release.ps1
+```
+
+Unzip it anywhere and open **Historia Extera.exe**. The first launch asks where your worlds are
+kept. The program is not signed, so Windows may ask for **More info** → **Run anyway**. It shows
+its pages with Microsoft Edge WebView2, which Windows 11 and most copies of Windows 10 have.
 
 ### Browser
 
