@@ -325,8 +325,23 @@ public sealed class TerrainAtlas
             GeologicActivity: Bilinear(s00.GeologicActivity, s10.GeologicActivity, s01.GeologicActivity, s11.GeologicActivity, tx, tz),
             ForestDensity: Bilinear(s00.ForestDensity, s10.ForestDensity, s01.ForestDensity, s11.ForestDensity, tx, tz),
             ShrubDensity: Bilinear(s00.ShrubDensity, s10.ShrubDensity, s01.ShrubDensity, s11.ShrubDensity, tx, tz),
-            Water: water);
+            Water: water)
+        {
+            MeasuredOre = s00.MeasuredOre is float o00 && s10.MeasuredOre is float o10
+                && s01.MeasuredOre is float o01 && s11.MeasuredOre is float o11
+                ? Bilinear(o00, o10, o01, o11, tx, tz)
+                : null,
+        };
     }
+
+    /// <summary>
+    /// The ore richness that at least <paramref name="share"/> of the land in
+    /// <paramref name="area"/> reaches, or null when the backend measures no ore. Costs no sample.
+    /// </summary>
+    public double? OreReachedBy(TerrainBounds area, double share) => _sampler.OreReachedBy(area, share);
+
+    /// <summary>The backend's own rivers, or null when they have to be derived. Costs no sample.</summary>
+    public IReadOnlyList<RiverLine>? RiverLines => _sampler.Rivers;
 
     /// <summary>
     /// A true sample of one point, memoised permanently.

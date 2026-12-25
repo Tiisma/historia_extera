@@ -26,6 +26,8 @@ public sealed record ExportGenerationRecipe(
 
         string? reason = config.TerrainSource.Length > 0
             ? "This world uses external terrain. Rerun the original CLI command with the same terrain files."
+            : config.PeoplesSource.Length > 0
+                ? "This world uses authored peoples. Rerun the original CLI command with the same pack."
             : config != supported
                 ? "This world uses custom configuration. Rerun the original CLI command or library invocation."
                 : null;

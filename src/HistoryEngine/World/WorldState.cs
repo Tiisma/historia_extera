@@ -2,6 +2,7 @@ using HistoryEngine.Core;
 using HistoryEngine.Entities;
 using HistoryEngine.Events;
 using HistoryEngine.Naming;
+using HistoryEngine.Peoples;
 using HistoryEngine.Terrain;
 
 namespace HistoryEngine.World;
@@ -32,7 +33,7 @@ public sealed class WorldState
         Terrain = terrain;
         Root = root;
         Names = names;
-        Flavour = WorldFlavour.From(config.Seed, names);
+        Flavour = WorldFlavour.From(config.Seed, names, config.AstraSeed);
 
         Cultures = new EntityTable<Culture>(EntityKind.Culture);
         Civilizations = new EntityTable<Civilization>(EntityKind.Civilization);
@@ -46,6 +47,7 @@ public sealed class WorldState
         Artifacts = new EntityTable<Artifact>(EntityKind.Artifact);
         TradeRoutes = new EntityTable<TradeRoute>(EntityKind.TradeRoute);
         HolySites = new EntityTable<HolySite>(EntityKind.HolySite);
+        HousesOfLetters = new EntityTable<HouseOfLetters>(EntityKind.HouseOfLetters);
 
         Chronicle = new Chronicle();
         Harvest = new HarvestModel(config);
@@ -131,6 +133,19 @@ public sealed class WorldState
     /// </remarks>
     public WorldFlavour Flavour { get; }
 
+    /// <summary>The authored peoples and where they belong, or null in a world that rolled its own.</summary>
+    public AuthoredFounding? Peoples { get; internal set; }
+
+    /// <summary>What keeps the written histories true, or null when nobody has one.</summary>
+    public HistoryLock? History { get; internal set; }
+
+    /// <summary>Whether a region belongs to nobody and is not being kept for a people yet to appear.</summary>
+    public bool IsOpen(Region region) => region.Owner.IsNone && Peoples?.Holds(region) != true;
+
+    /// <summary>Whether this realm in particular may settle an open region.</summary>
+    public bool IsOpenTo(Civilization realm, Region region) =>
+        IsOpen(region) && History?.MayTake(realm, region, Year) != false;
+
     public Chronicle Chronicle { get; }
 
     /// <summary>
@@ -194,6 +209,9 @@ public sealed class WorldState
 
     /// <summary>Every house of worship and independent sacred place ever established.</summary>
     public EntityTable<HolySite> HolySites { get; }
+
+    /// <summary>Every library and university ever founded, standing or lost (#241).</summary>
+    public EntityTable<HouseOfLetters> HousesOfLetters { get; }
 
     /// <summary>What each realm currently holds of the claims made in this world.</summary>
     /// <remarks>
@@ -402,6 +420,7 @@ public sealed class WorldState
         EntityKind.TradeRoute when TradeRoutes.Contains(id) =>
             $"{NameOf(TradeRoutes[id].SettlementAId)}–{NameOf(TradeRoutes[id].SettlementBId)} route",
         EntityKind.HolySite when HolySites.Contains(id) => HolySites[id].Name,
+        EntityKind.HouseOfLetters when HousesOfLetters.Contains(id) => HousesOfLetters[id].Name,
         _ => id.ToString(),
     };
 
@@ -488,6 +507,22 @@ public sealed class WorldState
     /// question inside one year gets the same answer regardless of what has converted since.
     /// </remarks>
     public EntityId FaithOf(Civilization civilization) => civilization.StateReligionId;
+
+    /// <summary>The faith an author gave a people for good, or null when theirs may change.</summary>
+    public Religion? OwnFaithOf(EntityId culture)
+    {
+        foreach (Religion faith in Religions)
+        {
+            if (faith.IsOnly && faith.IsActive && faith.CultureId == culture) return faith;
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether somebody of this realm can take a faith up. Living among a people is not joining it.</summary>
+    public bool MayHold(EntityId realm, EntityId faith) =>
+        !Religions.Contains(faith) || !Religions[faith].IsOnly
+        || (Civilizations.Contains(realm) && Civilizations[realm].StateReligionId == faith);
 
     /// <summary>The faith a figure holds, or <see cref="EntityId.None"/> if none has reached them.</summary>
     public EntityId FaithOf(Figure figure) => figure.ReligionId;

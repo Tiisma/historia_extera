@@ -246,7 +246,7 @@ public sealed class PopulationSystem : ISystem
     {
         SettlementSpecialization specialization = settlement.Specialization;
 
-        double fromLand = DetMath.IntPow(region.Fertility, 2)
+        double fromLand = DetMath.IntPow(culture.FertilityOf(region), 2)
                           * CapacityFromFertility
                           * Specializations.FertilityWeight(specialization)
                           * landShare;
@@ -289,6 +289,7 @@ public sealed class PopulationSystem : ISystem
 
         if (settlement.IsCapital) modifier *= CapitalCapacityBonus;
         if (settlement.IsFortified) modifier *= FortificationBonus;
+        if (world.History is { } history) modifier *= history.Prosperity(settlement, world.Year);
 
         return new SettlementSupport(
             FromSite: fromSite * modifier,

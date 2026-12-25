@@ -16,6 +16,8 @@ Any upstream update should include the workers, their transitive imports, and th
 
 ## Historia integration
 
+On 2026-12-24 Historia Extera added planets of legend: `v2/js/climate/legend.js` and `v2/js/tectonics/scenarios/placed-lands.js` are new, and `v2/js/climate/core.js`, `v2/js/finish/finish.js` and `v2/js/tectonics/scenarios/terrain-scenes.js` call them. Without `climateOptions.legend` and the scene `lands` nothing changes.
+
 On 2026-12-23 Historia Extera adapted `evolution.html`, `js/support-check.js`, `v2/js/evolution/evolution-main.js` and `v2/js/view/projections.js`, and added `historia.js` and `historia.css`. The embedded page skips onboarding and world replacement. It still lets the user inspect any moment, then return to the detailed final moment for export.
 
 On 2026-12-24 the embedded page also gained `drawn` and `hold()` in `evolution-main.js`, so that Historia can tell how the world formed while the first plates are simulated. The final moment's detail is now added while the plates play on, and its loading screen waits until they have been played.
@@ -29,6 +31,8 @@ The same day Historia added `historia-globe.js`, which steers every globe in the
 - Open `evolution.html?historia=1&seed=199485411&cont=30&len=1200&end=none&sim=40000&terrain=160000` in a same-origin iframe to build and play a tectonic history. The final detail pass uses 160,000 cells and a 2048 × 1024 raster on all devices.
 - Read `iframe.contentWindow.historiaPlanet` on load. Its `ready` promise resolves after the final frame has all the required layers. Initialization errors that prevent creating the bridge set `window.historiaPlanetError`. Set `aria-hidden="true"` on the iframe to pause playback and drawing while exports continue.
 - `ready` provides a smaller 1024 × 512 equirectangular surface for Historia, row-major from the northwest. It includes elevation in metres, annual temperature in °C, annual rainfall in mm and binary ocean and lake masks. Elevation is negative only at sea. Missing marine climate samples use 15 °C and 800 mm to keep sentinel values out of interpolation. These substitutions affect only the smaller surface.
+- Since 2026-12-24 the surface also has `ore` when the planet has deposits: the richest of iron, copper, gold, silver, tin, and lead and zinc, from 0 to 255, and zero at sea. It reads the metal rows of the deposits' own grid. Fuels, salt, gems and the metals of later ages are left out.
+- It also has `rivers` when the planet has rivers: one list per reach, in the direction of the water, holding x, z and relative width of each point as whole numbers from 0 to 65535. The width is the square root of the discharge over the planet's largest. Stretches dry most of the year are left out. Reaches that meet share a point.
 - `save()` returns a native `.orogen` Blob with the original simulation frames, settings, mesh and detailed final planet. Open `evolution.html?historia=load`, call `load(blob)` once and await `ready` to read the saved layers without rerunning the simulation.
 - The native export catalogue also includes a color map of plates and a 16-bit plate ID PNG. A zero pixel means no owner. Subtract one from each positive pixel to recover its simulation plate ID. Projection uses nearest-neighbor sampling to retain discrete IDs.
 

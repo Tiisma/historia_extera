@@ -302,7 +302,9 @@ public sealed class ClaimTransmissionTests
     {
         int burnt = 0;
 
-        for (ulong seed = 1; seed <= 16; seed++)
+        // The last two are worlds where a realm did lose a reading with its last copy. That is rare, since
+        // a reading worth copying usually sits in several towns, and the first sixteen may hold no case.
+        foreach (ulong seed in Enumerable.Range(1, 16).Select(n => (ulong)n).Concat([33UL, 52UL]))
         {
             WorldExport export = HistoryRun.Execute(TestWorlds.Standard(seed)).ToExport();
 
@@ -357,7 +359,7 @@ public sealed class ClaimTransmissionTests
 
         // And the burning does take readings away, or the narrowing above would have quietly
         // turned this half of the rule into a rule about nothing.
-        Assert.True(burnt > 0, "No reading in sixteen worlds was lost on a copy that had burned.");
+        Assert.True(burnt > 0, "No reading in eighteen worlds was lost on a copy that had burned.");
     }
 
     /// <summary>

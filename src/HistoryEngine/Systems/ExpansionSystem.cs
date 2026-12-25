@@ -108,7 +108,7 @@ public sealed class ExpansionSystem : ISystem
         foreach (Civilization civilization in world.ActiveCivilizations())
         {
             int settlementCount = CountActive(world, civilization);
-            if (settlementCount == 0) continue;
+            if (settlementCount == 0 || world.Peoples?.HasEnough(civilization) == true) continue;
 
             Culture culture = world.CultureOf(civilization);
 
@@ -120,11 +120,14 @@ public sealed class ExpansionSystem : ISystem
 
             Region target = frontier.Value.Region;
 
-            int open = Seasons.OpenSeasons(target, calendar.SeasonsPerYear, world.Config.WorldSize);
+            int open = Seasons.OpenSeasons(
+                target, calendar.SeasonsPerYear, world.Config.WorldSize, world.Config.Latitudes);
 
             if (open > 0)
             {
-                if (!Seasons.Campaigning(target, season, calendar.SeasonsPerYear, world.Config.WorldSize))
+                if (!Seasons.Campaigning(
+                        target, season, calendar.SeasonsPerYear,
+                        world.Config.WorldSize, world.Config.Latitudes))
                 {
                     continue;
                 }
@@ -198,8 +201,6 @@ public sealed class ExpansionSystem : ISystem
             data: claim.Count == 0 ? null : claim,
             significance: Significance.Routine);
 
-        SiteChoice site = SiteSelection.Best(world, target, SitesPerAxis, frontier.Need);
-
         // Settlers come out of somewhere. Conjuring them made expansion free, so a realm could
         // seed a continent without ever feeling it; taking them from the nearest town means a
         // frontier is paid for by the places behind it.
@@ -213,6 +214,10 @@ public sealed class ExpansionSystem : ISystem
 
             parent.Population -= settlers;
         }
+
+        // Read only once somebody is going. Choosing the ground is what refines the terrain, and a party
+        // too small to leave used to have its site surveyed and thrown away.
+        SiteChoice site = SiteSelection.Best(world, target, SitesPerAxis, frontier.Need);
 
         // A cadet ranked out of the line is precisely who is sent: the heir is needed at home,
         // and a fourth son with no prospect of a throne has every reason to take one. This is the

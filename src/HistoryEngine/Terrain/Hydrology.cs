@@ -14,8 +14,8 @@ namespace HistoryEngine.Terrain;
 ///
 /// <para>Deriving them from elevation sidesteps all of that. Rivers exist identically in every
 /// phase and are guaranteed consistent with the terrain they cut through — a sampled river can
-/// contradict a sampled heightmap, a derived one cannot. When Phase 2 or 3 does supply real river
-/// data, this becomes the fallback rather than the only path; see
+/// contradict a sampled heightmap, a derived one cannot. A terrain that brings its own river lines
+/// is believed all the same, and this is then the fallback; see <see cref="RiverCourses"/> and
 /// <see cref="TerrainCapabilities.Rivers"/>.</para>
 ///
 /// <para><b>On its own grid, not the simulation lattice.</b> This was originally built from the
@@ -63,6 +63,9 @@ public sealed class Hydrology
     private readonly double[] _coastDistance;
     private readonly double _maxAccumulation;
 
+    /// <summary>The true courses to draw, when the terrain brought its own rivers.</summary>
+    private readonly IReadOnlyList<RiverSegment>? _courses;
+
     private Hydrology(
         int width,
         int height,
@@ -77,7 +80,8 @@ public sealed class Hydrology
         double[] shelter,
         double[] riverDistance,
         double[] coastDistance,
-        double maxAccumulation)
+        double maxAccumulation,
+        IReadOnlyList<RiverSegment>? courses)
     {
         _width = width;
         _height = height;
@@ -93,6 +97,7 @@ public sealed class Hydrology
         _riverDistance = riverDistance;
         _coastDistance = coastDistance;
         _maxAccumulation = maxAccumulation;
+        _courses = courses;
     }
 
     /// <summary>
@@ -119,17 +124,38 @@ public sealed class Hydrology
             submerged[i] = grid[i].Height < 0f;
         }
 
-        // Flow is derived from the filled surface; everything else keeps the real one. A
-        // basin's floor is still at its real elevation for siting and fertility — it is only
-        // the question "where does water leave here" that needs the spill route.
-        double[] drainage = FillDepressions(heights, submerged, w, h, atlas.EastWestPeriodic);
+        int[] downstream;
+        double[] accumulation;
+        bool[] isRiver;
+        bool[] isConfluence;
+        IReadOnlyList<RiverSegment>? courses = null;
 
-        int[] downstream = ComputeFlowDirections(
-            drainage, w, h, stride, atlas.EastWestPeriodic);
-        double[] accumulation = ComputeAccumulation(drainage, downstream, n);
-        bool[] isRiver = ClassifyRivers(accumulation, submerged, n);
+        if (atlas.RiverLines is { } lines)
+        {
+            // The terrain knows its rivers, from rain and snow this grid never sees. On a flat map
+            // of a globe, counting cells instead puts the rivers at the stretched poles.
+            RiverCourses laid = RiverCourses.Lay(
+                lines, submerged, w, h, stride, atlas.Bounds, atlas.EastWestPeriodic, RiverFraction);
+            downstream = laid.Downstream;
+            accumulation = laid.Flow;
+            isRiver = laid.IsRiver;
+            isConfluence = laid.IsConfluence;
+            courses = laid.Segments;
+        }
+        else
+        {
+            // Flow is derived from the filled surface; everything else keeps the real one. A
+            // basin's floor is still at its real elevation for siting and fertility — it is only
+            // the question "where does water leave here" that needs the spill route.
+            double[] drainage = FillDepressions(heights, submerged, w, h, atlas.EastWestPeriodic);
+
+            downstream = ComputeFlowDirections(drainage, w, h, stride, atlas.EastWestPeriodic);
+            accumulation = ComputeAccumulation(drainage, downstream, n);
+            isRiver = ClassifyRivers(accumulation, submerged, n);
+            isConfluence = ClassifyConfluences(isRiver, downstream, n);
+        }
+
         bool[] isCoast = ClassifyCoast(submerged, w, h, atlas.EastWestPeriodic);
-        bool[] isConfluence = ClassifyConfluences(isRiver, downstream, n);
         double[] shelter = ComputeShelter(submerged, w, h, atlas.EastWestPeriodic);
 
         double[] riverDistance = DistanceTo(
@@ -157,7 +183,8 @@ public sealed class Hydrology
             shelter,
             riverDistance,
             coastDistance,
-            max);
+            max,
+            courses);
     }
 
     /// <summary>
@@ -789,9 +816,12 @@ public sealed class Hydrology
     /// Exported for the map view instead of a per-cell river flag. A flag rasterises to a block the
     /// size of the lattice stride — 256 world units — so rivers would render as a scatter of squares
     /// that read as lakes rather than as watercourses. Segments follow the actual downstream links,
-    /// so they draw as continuous lines at any zoom and carry a width from their drainage.
+    /// so they draw as continuous lines at any zoom and carry a width from their drainage. When the
+    /// terrain brought its own rivers, the segments follow their true course instead of the grid.
     /// </remarks>
-    public IEnumerable<RiverSegment> RiverSegments()
+    public IEnumerable<RiverSegment> RiverSegments() => _courses ?? DerivedSegments();
+
+    private IEnumerable<RiverSegment> DerivedSegments()
     {
         for (int j = 0; j < _height; j++)
         {

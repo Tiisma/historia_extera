@@ -272,6 +272,11 @@ public enum EventKind
     /// see <c>Epithets</c>.</remarks>
     EpithetEarned = 352,
 
+    /// <summary>A ruler adopted the person who is to follow them.</summary>
+    /// <remarks>Subject is the ruler, object the heir, location the capital, the realm in the
+    /// extras. Only under <see cref="Entities.SuccessionLaw.Adoptive"/>.</remarks>
+    HeirAdopted = 353,
+
     /// <summary>A master mason named on a built work raised this year: walls, or a great house (#257).</summary>
     /// <remarks>
     /// Subject is the master, object the work (the walled town, or the holy site), location the
@@ -336,6 +341,18 @@ public enum EventKind
     StateFaithChanged = 604,
     HolySiteFounded = 605,
 
+    // ---- Houses of letters (610) ----
+    // The loss is one line for the house and every work lost with it, which its extra ids name.
+    HouseOfLettersFounded = 610,
+    HouseOfLettersLost = 611,
+
+    /// <summary>A scribe was given a place in a house: its keeper, a master or its rector (#242).</summary>
+    /// <remarks>Subject is the scribe, object the house. The two rungs below a post write nothing.</remarks>
+    LettersPostGranted = 612,
+
+    /// <summary>A post in a house ended while its holder lived: the house went, or they did.</summary>
+    LettersPostLost = 613,
+
     // ---- Artifacts (620) ----
     ArtifactCreated = 620,
     ArtifactTaken = 621,
@@ -380,4 +397,14 @@ public enum EventKind
     RevoltPrevailed = 703,
     RevoltSeceded = 704,
     RevoltUsurped = 705,
+
+    // ---- Written histories (720) ----
+    /// <summary>Something an author wrote of their own people, in their own words.</summary>
+    HistoryWritten = 720,
+
+    /// <summary>The day the author ends the world, in their own words.</summary>
+    WorldEnded = 721,
+
+    /// <summary>Somebody who did not die that day, and what is known of them.</summary>
+    FigureOutlived = 722,
 }

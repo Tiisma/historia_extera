@@ -17,7 +17,13 @@ import { useEffect, useState } from 'react';
  *   #/knowledge         what people claimed about the world, and what became of it
  *   #/knowledge/fig:203/0                one claim, its evidence and its travels
  *   #/plague  #/disaster                   event-derived histories
+ *   #/authored          what the author of a pack wrote and asked for
+ *   #/authored/lampfolk/reedmen          what passed between two of them
+ *   #/sheets            the form that edits written peoples and their facts
+ *   #/schedule          the form that edits its schedule
+ *   #/authored/lampfolk one written people, by its id in the pack
  *   #/civ  #/set  #/rte  #/fig  #/reg     entity lists
+ *   #/lib                                 libraries and universities
  *   #/civ:3  #/rte:12  #/fig:1204         entity pages (the export's own ids)
  */
 export interface Route {

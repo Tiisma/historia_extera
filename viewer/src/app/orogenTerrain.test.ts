@@ -4,11 +4,12 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer, request, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
+import { Readable } from 'node:stream';
 import path from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { deflateRawSync } from 'node:zlib';
-import { MAX_UPLOAD_BYTES, planetName, publishTerrain } from '../../dev/orogen-terrain.mjs';
+import { MAX_UPLOAD_BYTES, planetName, publishTerrain, stageTerrain } from '../../dev/orogen-terrain.mjs';
 
 // A minimal fixture for the upload envelope. The native Orogen reader owns
 // individual frame decoding and checksums. This server never unpacks a frame.
@@ -55,6 +56,39 @@ test('failed history publication rolls back the planet beside the previous save'
   assert.throws(() => publishTerrain(staged, history, planet, true), /ENOENT/);
   assert.equal(await readFile(history, 'utf8'), 'previous history');
   assert.equal(await readFile(planet, 'utf8'), 'previous planet');
+});
+
+test('the optional layers are staged only when the address announces them', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'historia-stage-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const pixels = 1024 * 512;
+  const planes = Buffer.alloc(pixels * 11);
+  const ore = Buffer.alloc(pixels, 51);
+  const stage = (parts: Buffer[], layers?: object) =>
+    stageTerrain(Readable.from([Buffer.concat(parts)]) as any, dir, 4096, layers);
+  const plain = await stage([planes, archive()]);
+  const manifest = JSON.parse(await readFile(plain.terrain, 'utf8'));
+  assert.deepEqual(Object.keys(manifest), ['worldSize', 'height', 'temperature', 'rainfall', 'water', 'eastWestPeriodic']);
+  const rich = await stage([planes, ore, archive()], { ore: true });
+  assert.deepEqual(JSON.parse(await readFile(rich.terrain, 'utf8')), { ...manifest, ore: { file: 'ore.pgm' } });
+  assert.equal((await readFile(path.join(rich.dir, 'ore.pgm'))).readUInt16BE(18), 13107);
+  assert.deepEqual(await readFile(path.join(rich.dir, 'height.pgm')), await readFile(path.join(plain.dir, 'height.pgm')));
+  assert.deepEqual(await readFile(rich.planet), archive());
+  const lines = { lines: [[0, 1, 2, 3, 4, 5]] };
+  const text = Buffer.from(JSON.stringify(lines));
+  const wet = await stage([planes, text, archive()], { rivers: text.length });
+  assert.equal(JSON.parse(await readFile(wet.terrain, 'utf8')).rivers, 'rivers.json');
+  assert.deepEqual(JSON.parse(await readFile(path.join(wet.dir, 'rivers.json'), 'utf8')), lines);
+  await wet.cleanup();
+  for (const bad of ['{"lines":[[0,1,2,3,4]]}', '{"lines":[[0,1,2,3,4,65536]]}', '{"lines":[["a",1,2,3,4,5]]}', '{}']) {
+    await assert.rejects(stage([planes, Buffer.from(bad), archive()], { rivers: bad.length }), /rivers/);
+  }
+  await assert.rejects(stage([planes, archive()], { rivers: -1 }));
+  await assert.rejects(stage([planes, archive()], { rivers: 1e9 }));
+  await assert.rejects(stage([planes, archive()], { ore: true }));
+  await assert.rejects(stage([planes, ore, archive()]));
+  await Promise.all([plain.cleanup(), rich.cleanup()]);
+  assert.deepEqual(await readdir(dir), []);
 });
 
 test('Orogen uploads stage a matched terrain and only replace a save on success',

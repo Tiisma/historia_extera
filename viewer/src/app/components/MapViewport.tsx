@@ -5,8 +5,14 @@ import {
   initialView, mapPoint, mapScale, type MapScale, panView, wheelZoomFactor, zoomToward,
   ZOOM_MAX, ZOOM_MIN, type Point,
 } from '../mapView';
-import { contains, labelFont, layoutNames, type Box, type Label, type MapNames } from '../mapLabels';
+import {
+  contains, labelFill, labelFont, layoutNames, textMeasure, type Box, type Label, type MapNames,
+} from '../mapLabels';
 import type { Projection, Surface } from '../planetMap';
+import {
+  layoutRealmNames, realmNamesOpacity, realmWeight, type RealmLabel, type RealmName,
+} from '../realmLabels';
+import type { TownView } from './TownsOnMap';
 import { IconMinus, IconPlus, IconRefresh } from './icons';
 
 const ZOOM_STEP = 1.35;
@@ -26,15 +32,20 @@ export interface ViewportProps {
   ground: (lines: number) => ReactNode;
   periodic: boolean;
   names?: MapNames;
+  realmNames?: RealmName[];
   onHover: (point: Point | null, scale: OverlayScale) => void;
   onSelect: (point: Point, scale: OverlayScale) => void;
+  onSelectRealm?: (id: string) => void;
   yearControls?: ReactNode;
+  /** Drawn under the marks, again for every move of the map. */
+  towns?: (view: TownView) => ReactNode;
   children: (scale: OverlayScale) => ReactNode;
 }
 
 /** Keep the map layers stable while a drag moves the terrain and overlay together. */
 export function MapViewport({
-  base, target: destination, ground, periodic, names, onHover, onSelect, yearControls, children,
+  base, target: destination, ground, periodic, names, realmNames, onHover, onSelect, onSelectRealm,
+  yearControls, towns, children,
 }: ViewportProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
@@ -69,32 +80,37 @@ export function MapViewport({
   }, [destination, periodic]);
   const scale = useMemo(() => mapScale(zoom, side), [zoom, side]);
   const overlay = useMemo(() => children(scale), [children, scale]);
-  // Font sizes are in pixels. Measure each name once while panning and zooming.
-  const measure = useMemo(() => {
-    if (!names || typeof document === 'undefined') return;
-    const context = document.createElement('canvas').getContext('2d');
-    if (!context) return;
-    const widths = new Map<string, number>();
-    return (name: string, size: number, weight: number) => {
-      const key = `${weight} ${size}px ${name}`;
-      const width = widths.get(key);
-      if (width !== undefined) return width;
-      context.font = `${weight} ${size}px ${labelFont}`;
-      const measured = context.measureText(name).width;
-      widths.set(key, measured);
-      return measured;
-    };
-  }, [names]);
+  const townView: TownView = {
+    lay: (point, width) => {
+      const margin = width / 2;
+      // Every town once, in the copy of the world that is on the screen.
+      const left = -pan.x * 100 / zoom;
+      const x = periodic ? point.x - 100 * Math.round((point.x - left - 50 / zoom) / 100) : point.x;
+      const top = -pan.y * 100 / zoom;
+      const isIn = (at: number, from: number) => at > from - margin && at < from + 100 / zoom + margin;
+      return isIn(x, left) && isIn(point.y, top) ? { matrix: [1, 0, 0, 1, x, point.y], pixels: zoom * side / 100 } : null;
+    },
+  };
+  const measure = useMemo(textMeasure, []);
+  const realmLabels = useMemo(
+    () => realmNames && measure ? layoutRealmNames(realmNames, view, side, periodic, controls, measure) : [],
+    [realmNames, view, side, periodic, controls, measure],
+  );
   const labels = useMemo(
-    () => names && measure ? layoutNames(names, view, side, periodic, scale.symbols, controls, measure) : [],
-    [names, view, side, periodic, scale, controls, measure],
+    () => names && measure
+      ? layoutNames(names, view, side, periodic, scale.symbols, controls, measure, undefined, realmLabels)
+      : [],
+    [names, view, side, periodic, scale, controls, measure, realmLabels],
   );
 
   // A label is another way to select its dot. The surface still owns the drag gesture.
   const target = (event: { clientX: number; clientY: number; currentTarget: HTMLDivElement }) => {
     const point = position(event, event.currentTarget);
     const pixel = { x: point.x * side, y: point.y * side };
-    return labels.find((box) => contains(box, pixel))?.town ?? mapPoint(view, point, periodic);
+    return {
+      realm: realmLabels.find((box) => contains(box, pixel))?.realm,
+      point: labels.find((box) => contains(box, pixel))?.town ?? mapPoint(view, point, periodic),
+    };
   };
 
   const canDrag = periodic || zoom > ZOOM_MIN;
@@ -159,7 +175,9 @@ export function MapViewport({
     if (!event.isPrimary) return;
     const drag = dragRef.current;
     if (!drag) {
-      onHover(target(event), scale);
+      // The card names what a click opens, and a realm name opens nothing: it sets the focus.
+      const { realm, point } = target(event);
+      onHover(realm ? null : point, scale);
       return;
     }
     if (event.pointerId !== drag.pointerId) return;
@@ -194,7 +212,10 @@ export function MapViewport({
           if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
         }}
         onClick={(event) => {
-          if (!pannedRef.current) onSelect(target(event), scale);
+          if (pannedRef.current) return;
+          const { realm, point } = target(event);
+          if (realm) onSelectRealm?.(realm.id);
+          else onSelect(point, scale);
         }}
       >
         <div
@@ -221,9 +242,11 @@ export function MapViewport({
             className="absolute inset-0 h-full w-full overflow-visible"
           >
             <MapLayer periodic={periodic}>{ground(scale.lines)}</MapLayer>
+            {side > 0 && towns?.(townView)}
             {overlay}
           </svg>
         </div>
+        <RealmLabels labels={realmLabels} opacity={realmNamesOpacity(zoom)} />
         <MapLabels labels={labels} />
       </div>
       <MapControls
@@ -240,7 +263,7 @@ export function MapLabels({ labels }: { labels: Label[] }) {
     <svg
       className="pointer-events-none absolute inset-0 h-full w-full"
       fontFamily={labelFont}
-      fill="#fffaf0"
+      fill={labelFill}
       stroke="rgba(16,22,26,0.9)"
       strokeWidth={3}
       strokeLinejoin="round"
@@ -256,6 +279,38 @@ export function MapLabels({ labels }: { labels: Label[] }) {
           opacity={town.faded ? 0.45 : 1}
         >
           {town.name}
+        </text>
+      ))}
+    </svg>
+  );
+}
+
+/** Spaced small capitals keep realms apart from the plain names of towns. */
+export function RealmLabels({ labels, opacity }: { labels: RealmLabel[]; opacity: number }) {
+  if (!labels.length) return null;
+  return (
+    <svg
+      className="pointer-events-none absolute inset-0 h-full w-full"
+      fontFamily={labelFont}
+      fontVariant="small-caps"
+      fontWeight={realmWeight}
+      stroke="rgba(16,22,26,0.9)"
+      strokeWidth={3}
+      strokeLinejoin="round"
+      paintOrder="stroke"
+      opacity={opacity}
+    >
+      {labels.map(({ realm, size, spacing, x, y, height }) => (
+        <text
+          key={realm.id}
+          x={x + 4 + spacing / 2}
+          y={y + height / 2 + size * 0.35}
+          fontSize={size}
+          letterSpacing={spacing}
+          fill={realm.colour}
+          opacity={realm.faded ? 0.45 : 1}
+        >
+          {realm.name}
         </text>
       ))}
     </svg>

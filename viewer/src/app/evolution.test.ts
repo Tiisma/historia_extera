@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { archiveParams, evolutionURL, planetBody, planetURL, startPlanetRun } from './evolution/planet.ts';
+import { archiveParams, evolutionURL, planetBody, planetLayers, planetURL, startPlanetRun } from './evolution/planet.ts';
 import { eraHref, linkedEra } from './router.ts';
 import { translationsIn } from './i18n/translations.ts';
 
@@ -46,6 +46,20 @@ test('the Historia sampler receives four numerical planes followed by the whole 
   assert.equal(bytes.getFloat32(n * 6 + 8, true), 987.5);
   assert.equal(bytes.getUint8(n * 11 - 1), 1);
   assert.deepEqual(await body.slice(11 * n).arrayBuffer(), await archive.arrayBuffer());
+  assert.deepEqual(planetLayers(terrain), {});
+  const ore = new Uint8Array(n).fill(7);
+  const rich = planetBody({ ...terrain, ore }, archive);
+  assert.equal(rich.size, body.size + n);
+  assert.equal(new Uint8Array(await rich.slice(11 * n, 11 * n + 1).arrayBuffer())[0], 7);
+  assert.deepEqual(await rich.slice(12 * n).arrayBuffer(), await archive.arrayBuffer());
+  assert.deepEqual(planetLayers({ ...terrain, ore }), { ore: 'true' });
+  const rivers = [[0, 0, 9, 65535, 65535, 10]];
+  const wet = planetBody({ ...terrain, ore, rivers }, archive);
+  const layers = planetLayers({ ...terrain, ore, rivers });
+  const text = await wet.slice(12 * n, 12 * n + Number(layers.rivers)).text();
+  assert.deepEqual(JSON.parse(text), { lines: rivers });
+  assert.equal(wet.size, rich.size + text.length);
+  assert.throws(() => planetBody({ ...terrain, ore: ore.subarray(1) }, archive));
   assert.throws(() => planetBody({ ...terrain, width: 512 }, archive));
   assert.throws(() => planetBody(terrain, new Blob()));
 });
@@ -69,6 +83,8 @@ test('replacement requires an explicit decision and an unrelated busy run never 
   assert.equal((await startPlanetRun(params, body, signal, () => true))?.id, 'created');
   assert.equal(paths.length, 3);
   assert.equal(paths[2], paths[0] + '&replace=true');
+  await startPlanetRun(params, body, signal, () => true, undefined, { ore: 'true' });
+  assert.equal(paths[3], paths[0] + '&ore=true');
   conflict = 'busy';
   await assert.rejects(
     startPlanetRun(params, body, signal, () => assert.fail('unexpected overwrite')),

@@ -168,6 +168,8 @@ public static class Narration
         Set(EventKind.FigureDied,
             "{subject} died[ as {data:office}][ {data:aged}][, of {data:cause}]"
             + "[, and the court named {data:suspect}].");
+        SetKeyed(EventKind.FigureDied, "ended",
+            "{subject} died in {data:cause}[, as {data:office}][, {data:aged}].");
         SetAlt(EventKind.FigureDied, 1,
             "{subject} breathed {their:subject} last[ as {data:office}][ {data:aged}][, of {data:cause}]"
             + "[, and the court named {data:suspect}].");
@@ -200,6 +202,7 @@ public static class Narration
         Set(EventKind.RegencyEnded, "{subject} came of age and took {object} in hand.");
         Set(EventKind.SuccessionDisputed,
             "{subject} prevailed over {object} in a disputed succession[ in {location}].");
+        Set(EventKind.HeirAdopted, "{subject} adopted {object} as heir[ at {location}].");
         Set(EventKind.RulerAbdicated,
             "{subject} abdicated as {data:title} of {object}[, {data:cause}].");
 
@@ -280,6 +283,17 @@ public static class Narration
         // A master called to a built work (#257): the work sent for him.
         SetKeyed(EventKind.JourneyMade, "works",
             "{subject} was called to the works at {location}[ on {the}{extra:hol}].");
+
+        // The legs of a search (#229). What was learned is a step of the goal; the line says who was
+        // asked, what was read and where somebody dug.
+        SetKeyed(EventKind.JourneyMade, "questask",
+            "{subject} went to {location} to ask[ {extra:fig}] about {object}.");
+        SetKeyed(EventKind.JourneyMade, "questread",
+            "{subject} went to {location} to read about {object}[ in {extra:art}].");
+        SetKeyed(EventKind.JourneyMade, "questgo",
+            "{subject} followed the trail of {object} to {location}.");
+        SetKeyed(EventKind.JourneyMade, "questsearch",
+            "{subject} searched for {object} at {location}.");
 
         // The legs that open or close an undertaking say so themselves, and the undertaking
         // writes no line of its own for them — see Undertakings.JourneyVoice. One family per
@@ -372,6 +386,30 @@ public static class Narration
             "{subject} never completed {data:objective}[, because {data:cause}].");
         SetKeyed(EventKind.UndertakingFailed, "revenge",
             "{subject} was denied {data:objective}[ at {location}][, because {data:cause}].");
+        // Work at a bench or a desk. The thing is said by its objective and the person by a link, so
+        // the line that ends it can lead to what was made.
+        SetKeyed(EventKind.UndertakingStarted, "work",
+            "{subject} began {data:objective}[ at {location}][, ordered by {object}].");
+        SetKeyed(EventKind.UndertakingStarted, "book",
+            "{subject} began to write {data:objective}[, {object},][ at {location}].");
+        SetKeyed(EventKind.UndertakingCompleted, "work",
+            "{subject} finished {data:objective}[ at {location}][, after {data:years}][: {extra:art}].");
+        SetKeyed(EventKind.UndertakingCompleted, "book",
+            "{subject} finished {data:objective}[, {object},][ at {location}][, after {data:years}][: {extra:art}].");
+        SetKeyed(EventKind.UndertakingFailed, "work",
+            "{subject} never finished {data:objective}[ at {location}][, because {data:cause}].");
+        SetKeyed(EventKind.UndertakingFailed, "book",
+            "{subject} never finished {data:objective}[, {object}][, because {data:cause}].");
+        // The one who brings it back is named by the line about the thing.
+        SetKeyed(EventKind.UndertakingStarted, "quest",
+            "{subject} set out to find {object}[, last heard of at {location}].");
+        // The objective ends in "for the town" or "for the monastery", so the town follows it as "of".
+        SetKeyed(EventKind.UndertakingStarted, "house",
+            "{subject} undertook to found {data:objective}[ of {location}].");
+        SetKeyed(EventKind.UndertakingFailed, "house",
+            "{subject} never founded {data:objective}[ of {location}][, because {data:cause}].");
+        SetKeyed(EventKind.UndertakingFailed, "quest",
+            "{subject} never found {object}[, because {data:cause}].");
         Set(EventKind.ConspiratorJoined,
             "{subject} drew {object} into a conspiracy against {extra:fig}.");
         Set(EventKind.ConspiracyExposed,
@@ -501,6 +539,27 @@ public static class Narration
         Set(EventKind.HolySiteFounded,
             "{subject} was established for {the}{object}[ at {location}].");
 
+        // Both name the house, whose name has the town in it.
+        Set(EventKind.LettersPostGranted, "{subject} became {data:post} of {the}{object}.");
+        Set(EventKind.LettersPostLost, "{subject} ceased to be {data:post} of {the}{object}[ {data:cause}].");
+
+        // The town is in the name of every house but a monastery's, whose line says it.
+        Set(EventKind.HouseOfLettersFounded, "{the}{subject} was founded[ by {object}][, for {the}{extra:hol} at {location}].");
+        SetKeyed(EventKind.HouseOfLettersFounded, "raised",
+            "{the}{extra:lib} became {the}{subject}[, founded by {object}].");
+        // The first work lost is a link and the rest are the event's other ids, which a page can list.
+        Set(EventKind.HouseOfLettersLost,
+            "{the}{subject} was destroyed[ at {location}][, {data:cause}][, with {data:lost} of its works][, {extra:art} among them]"
+            + "[. Works saved: {data:saved}].");
+        SetKeyed(EventKind.HouseOfLettersLost, "one",
+            "{the}{subject} was destroyed[ at {location}][, {data:cause}][, and {extra:art} with it][. Works saved: {data:saved}].");
+        SetKeyed(EventKind.HouseOfLettersLost, "spared",
+            "{the}{subject} was destroyed[ at {location}][, {data:cause}], but every one of its works was saved: {data:saved}.");
+        SetKeyed(EventKind.HouseOfLettersLost, "left",
+            "{the}{subject} was left empty of readers[ at {location}][, {data:cause}][, with {data:lost} works still in it][, {extra:art} among them].");
+        SetKeyed(EventKind.HouseOfLettersLost, "leftone",
+            "{the}{subject} was left empty of readers[ at {location}][, {data:cause}][, with {extra:art} still in it].");
+
         Set(EventKind.ArtifactCreated,
             "{subject}, {data:kind}, was made[ at {location}][ by {data:maker}][ for {object}].");
         Set(EventKind.ArtifactTaken,
@@ -517,11 +576,18 @@ public static class Narration
         Set(EventKind.ArtifactDestroyed,
             "{subject} was destroyed[ at {location}][, {data:cause}].");
         Set(EventKind.ArtifactRecovered,
-            "{subject} was recovered[ at {location}][ by {object}].");
+            "{subject} was recovered[ at {location}][ by {object}][ and brought to {extra:set}].");
+        // One copy of a book, found when no other was left. The work is the subject of both lines.
+        SetKeyed(EventKind.ArtifactFound, "copy",
+            "A copy of {subject} was found[ at {location}].");
+        SetKeyed(EventKind.ArtifactRecovered, "copy",
+            "A copy of {subject} was recovered[ at {location}][ by {object}][ and brought to {extra:set}].");
         Set(EventKind.ArtifactRevised,
             "{subject} was continued[ at {location}][ under {object}].");
         Set(EventKind.ArtifactCopyLost,
             "The copy of {subject}[ kept at {location}] did not survive[, {data:cause}].");
+        SetKeyed(EventKind.ArtifactCopyLost, "left",
+            "The copy of {subject}[ kept at {location}] was left behind[, {data:cause}].");
 
         Set(EventKind.PlagueBegan,
             "[{cap}in {data:season}, ]{the}{data:name} broke out in {subject}[, carrying off {data:lost} people].");
@@ -562,6 +628,16 @@ public static class Narration
         Set(EventKind.RevoltUsurped,
             "{location} took the throne of {object} after the rising in {subject}[, {data:how}][, at a cost of {data:lost} dead].");
 
+        // The author's sentence and nothing around it: any word added here would be put in their mouth.
+        Set(EventKind.HistoryWritten, "{data:text}");
+        Set(EventKind.WorldEnded, "{data:name}: {data:text}");
+        SetKeyed(EventKind.SettlementAbandoned, "ended", "{subject} was destroyed in {data:cause}.");
+        Set(EventKind.FigureOutlived, "{subject} lived through {data:name}.");
+        SetKeyed(EventKind.FigureOutlived, "sea",
+            "{subject} reached a boat[ from {location}] in {data:name}, and nothing more is known of {them:subject}.");
+        SetKeyed(EventKind.FigureOutlived, "unknown",
+            "Nobody knows what became of {subject} in {data:name}.");
+
         Set(EventKind.Unknown, "Something happened.");
 
         // The person is the implied subject. Nested role-gates wrap the optional clauses so a
@@ -583,6 +659,9 @@ public static class Narration
             + "[{as:suspect}{cap}was named in the death of {subject}[, of {data:cause}].]"
             + "[{not:suspect}{self:extra}{subject} {data:familyVerb}[, of {data:cause}]"
             + "[, and the court named {data:suspect}].]");
+        SetKeyedSelf(EventKind.FigureDied, "ended",
+            "[{self:subject}{cap}died in {data:cause}[, as {data:office}][, {data:aged}].]"
+            + "[{self:extra}{subject} died in {data:cause}.]");
         SetKeyedSelf(EventKind.FigureDied, "executed",
             "[{self:subject}{cap}was put to death[ as {data:office}][ {data:aged}][, {data:reason}].]"
             + "[{self:extra}{subject} was put to death[, {data:reason}].]");
@@ -610,6 +689,9 @@ public static class Narration
         SetSelf(EventKind.SuccessionDisputed,
             "[{self:subject}{cap}prevailed over {other} in a disputed succession[ in {location}].]"
             + "[{self:object}{cap}lost a disputed succession to {other}[ in {location}].]");
+        SetSelf(EventKind.HeirAdopted,
+            "[{self:subject}{cap}adopted {other} as heir[ at {location}].]"
+            + "[{self:object}{cap}was adopted as heir by {other}[ at {location}].]");
         SetSelf(EventKind.RulerAbdicated,
             "Abdicated as {data:title} of {object}[, {data:cause}].");
         SetSelf(EventKind.OfficeGranted,
@@ -663,6 +745,15 @@ public static class Narration
         SetKeyedSelf(EventKind.JourneyMade, "voyage", "Shipped out for {location}[ along {the}{extra:rte}].");
         SetKeyedSelf(EventKind.JourneyMade, "voyage.1", "Sailed to {location} and back[ along {the}{extra:rte}].");
         SetKeyedSelf(EventKind.JourneyMade, "works", "Was called to the works at {location}[ on {the}{extra:hol}].");
+        SetKeyedSelf(EventKind.JourneyMade, "questask",
+            "[{self:subject}{cap}went to {location} to ask[ {extra:fig}] about {object}.]"
+            + "[{self:extra}{subject} came to ask about {object}.]");
+        SetKeyedSelf(EventKind.JourneyMade, "questread",
+            "Went to {location} to read about {object}[ in {extra:art}].");
+        SetKeyedSelf(EventKind.JourneyMade, "questgo",
+            "Followed the trail of {object} to {location}.");
+        SetKeyedSelf(EventKind.JourneyMade, "questsearch",
+            "Searched for {object} at {location}.");
         SetKeyedSelf(EventKind.JourneyMade, "pilgrimage",
             "Made the pilgrimage to {location}[ and prayed at {the}{extra:hol}].");
         SetKeyedSelf(EventKind.JourneyMade, "pilgrimage.1",
@@ -726,6 +817,37 @@ public static class Narration
             "[{self:subject}{cap}could not complete {data:objective}[, because {data:cause}].]"
             + "[{self:object}{subject} could not complete {data:objective}[, because {data:cause}].]"
             + "[{self:extra}{cap}was implicated when {subject} failed to complete {data:objective}.]");
+        SetKeyedSelf(EventKind.UndertakingStarted, "work",
+            "[{self:subject}{cap}began {data:objective}[ at {location}][, ordered by {object}].]"
+            + "[{self:object}{cap}ordered {data:objective}[ at {location}] from {subject}.]");
+        SetKeyedSelf(EventKind.UndertakingStarted, "book",
+            "[{self:subject}{cap}began to write {data:objective}[, {object},][ at {location}].]"
+            + "[{self:object}{subject} began to write {data:objective}[ at {location}].]");
+        SetKeyedSelf(EventKind.UndertakingCompleted, "work",
+            "[{self:subject}{cap}finished {data:objective}[ at {location}][, after {data:years}][: {extra:art}].]");
+        SetKeyedSelf(EventKind.UndertakingCompleted, "book",
+            "[{self:subject}{cap}finished {data:objective}[, {object},][ at {location}][, after {data:years}][: {extra:art}].]"
+            + "[{self:object}{subject} finished {data:objective}[ at {location}][: {extra:art}].]");
+        SetKeyedSelf(EventKind.UndertakingFailed, "work",
+            "[{self:subject}{cap}never finished {data:objective}[ at {location}][, because {data:cause}].]"
+            + "[{self:object}{subject} never finished {data:objective}[, because {data:cause}].]");
+        SetKeyedSelf(EventKind.UndertakingFailed, "book",
+            "[{self:subject}{cap}never finished {data:objective}[, {object}][, because {data:cause}].]"
+            + "[{self:object}{subject} never finished {data:objective}[, because {data:cause}].]");
+        SetKeyedSelf(EventKind.UndertakingStarted, "quest",
+            "[{self:subject}{cap}set out to find {object}[, last heard of at {location}].]");
+        SetKeyedSelf(EventKind.UndertakingStarted, "house",
+            "[{self:subject}{cap}undertook to found {data:objective}[ of {location}].]");
+        SetKeyedSelf(EventKind.UndertakingFailed, "house",
+            "[{self:subject}{cap}never founded {data:objective}[ of {location}][, because {data:cause}].]");
+        SetSelf(EventKind.LettersPostGranted, "[{self:subject}{cap}became {data:post} of {the}{object}.]");
+        SetSelf(EventKind.LettersPostLost,
+            "[{self:subject}{cap}ceased to be {data:post} of {the}{object}[ {data:cause}].]");
+        SetSelf(EventKind.HouseOfLettersFounded, "[{self:object}{cap}founded {the}{subject}[ at {location}].]");
+        SetKeyedSelf(EventKind.HouseOfLettersFounded, "raised",
+            "[{self:object}{cap}founded {the}{subject}, where {the}{extra:lib} had stood.]");
+        SetKeyedSelf(EventKind.UndertakingFailed, "quest",
+            "[{self:subject}{cap}never found {object}[, because {data:cause}].]");
         SetSelf(EventKind.ConspiratorJoined,
             "[{self:subject}{cap}drew {other} into a conspiracy against {extra:fig}.]"
             + "[{self:object}{cap}joined {other} in a conspiracy against {extra:fig}.]");
@@ -882,6 +1004,9 @@ public static class Narration
         SetSelf(EventKind.ArtifactCreated,
             "[{self:object}{cap}had {subject} made[ at {location}].]"
             + "[{self:extra}{cap}came into {subject}[ at {location}].]");
+        SetKeyedSelf(EventKind.ArtifactCreated, "written",
+            "[{self:object}{cap}had {subject} written[ at {location}][ by {data:maker}].]"
+            + "[{self:extra}{cap}wrote {subject}[ at {location}][ for {object}].]");
         SetSelf(EventKind.ArtifactTaken,
             "[{self:extra}{cap}took {subject}[ to {location}].]");
         SetSelf(EventKind.ArtifactClaimed,
@@ -893,6 +1018,8 @@ public static class Narration
             "[{self:object}{cap}found {subject}[ at {location}].]");
         SetSelf(EventKind.ArtifactRecovered,
             "[{self:object}{cap}recovered {subject}[ at {location}].]");
+        SetKeyedSelf(EventKind.ArtifactRecovered, "copy",
+            "[{self:object}{cap}recovered a copy of {subject}[ at {location}].]");
         SetSelf(EventKind.ArtifactRevised,
             "[{self:object}{cap}had {subject} continued[ at {location}].]");
         SetSelf(EventKind.DisasterStruck,

@@ -1,8 +1,10 @@
 using System.Globalization;
 using HistoryEngine;
+using HistoryEngine.Core;
 using HistoryEngine.Entities;
 using HistoryEngine.Events;
 using HistoryEngine.Naming;
+using HistoryEngine.Peoples;
 using HistoryEngine.Serialization;
 using HistoryEngine.Terrain;
 using HistoryEngine.World;
@@ -76,7 +78,21 @@ internal static class Program
                 config = config.WithPrehistory(new StoneAgeCensus(File.ReadAllText(options.Prehistory)));
             }
 
-            run = Simulate(config, raster, options, progress);
+            PeoplePack? peoples = LoadPeoples(options);
+            if (peoples is not null)
+            {
+                config = config.WithPeoples(peoples);
+                if (options.CivsGiven && options.Civilizations != config.InitialCivilizations)
+                {
+                    Console.Error.WriteLine(
+                        $"note: --civs {options.Civilizations} ignored; the pack seats " +
+                        $"{config.InitialCivilizations}.");
+                }
+            }
+
+            HistoryRun? agreed = FirstAgreeing(config, raster, peoples, options, progress);
+            if (agreed is null) return Refuse(options, peoples);
+            run = agreed;
         }
 
         if (options.FingerprintOnly)
@@ -98,7 +114,7 @@ internal static class Program
         // refused for not matching, never a world that seems to have a state and does not.
         string statePath = WorldStateFile.PathFor(options.Output);
         long stateBytes = 0;
-        if (options.KeepState) stateBytes = run.SaveState(options.Output);
+        if (options.KeepState && run.CanContinue) stateBytes = run.SaveState(options.Output);
         else File.Delete(statePath);
 
         progress.Saved(run.World, resumed);
@@ -122,7 +138,136 @@ internal static class Program
         EastWestPeriodic = options.EastWestPeriodic,
         InitialCivilizations = options.Civilizations,
         MapRasterResolution = options.RasterResolution,
+        AstraSeed = options.AstraSeed,
     };
+
+    private static PeoplePack? LoadPeoples(CliOptions options)
+    {
+        if (options.Peoples is null)
+        {
+            return options.Branch is null
+                ? null
+                : throw new CliException("--branch changes the schedule of a pack, so it needs --peoples");
+        }
+
+        if (options.Prehistory is not null)
+        {
+            throw new CliException("--prehistory and --peoples each found the first realms; give one of them");
+        }
+
+        return PeoplePack.Load(options.Peoples, options.Branch);
+    }
+
+    /// <summary>Tries seeds until a world agrees with everything the pack says, or null if none does.</summary>
+    private static HistoryRun? FirstAgreeing(
+        WorldConfig config, RasterTerrainSampler? raster, PeoplePack? peoples, CliOptions options,
+        ProgressReporter progress)
+    {
+        if (options.FingerprintOnly)
+        {
+            HistoryRun bare = Simulate(config, raster, peoples, options, progress);
+            return Contradictions(HistoryCheck.Of(bare.World)) > 0 ? null : bare;
+        }
+
+        // Which facts failed, and how often, over the seeds already refused.
+        var failures = new DetMap<string, int>();
+
+        for (int attempt = 1; attempt <= options.Tries; attempt++)
+        {
+            if (attempt > 1)
+            {
+                config = config with { Seed = config.Seed + 1 };
+                Console.WriteLine();
+                Console.WriteLine($"Trying seed {config.Seed} ({attempt} of {options.Tries})");
+            }
+
+            HistoryRun run = Simulate(config, raster, peoples, options, progress);
+            IReadOnlyList<Finding> findings = HistoryCheck.Of(run.World);
+            PrintFindings(run.World, findings);
+            PrintSchedule(run.World, peoples);
+
+            if (Contradictions(findings) == 0) return run;
+
+            foreach (Finding finding in findings)
+            {
+                if (finding.Verdict != Verdict.Contradicted) continue;
+                string fact = $"{finding.People}, {finding.Id}";
+                failures[fact] = failures.GetOrDefault(fact, 0) + 1;
+            }
+        }
+
+        if (options.Tries > 1)
+        {
+            Console.Error.WriteLine();
+            Console.Error.WriteLine("Facts that failed, most often first:");
+            foreach (KeyValuePair<string, int> failure in failures.OrderByDescending(f => f.Value))
+            {
+                Console.Error.WriteLine($"  {failure.Key}: {failure.Value} of {options.Tries} worlds");
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Says that nothing was written, and what to do about it.</summary>
+    private static int Refuse(CliOptions options, PeoplePack? peoples)
+    {
+        Console.Error.WriteLine();
+        Console.Error.WriteLine(
+            $"error: no world agreed with the histories in '{peoples?.Name ?? options.Peoples}'; nothing was written.");
+        Console.Error.WriteLine(options.Tries > 1
+            ? "Two facts may contradict each other. Look first at the one that failed most often."
+            : "Try more seeds with --tries <n>, or look at the facts above.");
+        return 3;
+    }
+
+    private static int Contradictions(IReadOnlyList<Finding> findings) =>
+        findings.Count(finding => finding.Verdict == Verdict.Contradicted);
+
+    /// <summary>What became of the written histories, with every contradiction spelled out.</summary>
+    private static void PrintFindings(WorldState world, IReadOnlyList<Finding> findings)
+    {
+        if (findings.Count == 0) return;
+
+        int Of(Verdict verdict) => findings.Count(finding => finding.Verdict == verdict);
+
+        Console.WriteLine();
+        Console.WriteLine("── Written histories ────────────────────");
+        Console.WriteLine($"  kept           {Of(Verdict.Kept)}");
+        Console.WriteLine($"  shown as text  {Of(Verdict.Shown)}");
+        Console.WriteLine($"  outside        {Of(Verdict.OutsideTheRun)} (dated before the first year)");
+        Console.WriteLine($"  contradicted   {Of(Verdict.Contradicted)}");
+
+        foreach (Finding finding in findings)
+        {
+            if (finding.Verdict != Verdict.Contradicted) continue;
+            Console.Error.WriteLine($"contradicted: {finding.People}, {finding.Id}: {finding.Why}");
+        }
+
+        foreach (KeyValuePair<string, int> prevented in world.History!.Prevented)
+        {
+            Console.WriteLine($"  prevented      {prevented.Key} ({prevented.Value} times)");
+        }
+    }
+
+    /// <summary>What came of everything the pack asked for, done or not.</summary>
+    private static void PrintSchedule(WorldState world, PeoplePack? peoples)
+    {
+        if (peoples is null || peoples.Schedule.Count == 0 || world.History is not { } held) return;
+
+        Console.WriteLine();
+        Console.WriteLine("── Schedule ─────────────────────────────");
+        if (peoples.BranchesAt is { } date)
+        {
+            Console.WriteLine(
+                $"  branch         the same world as without it before year {Math.Max(world.StartYear, world.EndYear + Math.Min(0, date + 1))}");
+        }
+
+        foreach (Scheduled one in held.Schedule(world))
+        {
+            Console.WriteLine($"  {(one.Done ? "done    " : "not done")}       {one.Id} ({one.Do}): {one.What}");
+        }
+    }
 
     private static RasterTerrainSampler? LoadTerrain(CliOptions options)
     {
@@ -140,11 +285,12 @@ internal static class Program
     }
 
     private static HistoryRun Simulate(
-        WorldConfig config, RasterTerrainSampler? raster, CliOptions options, ProgressReporter progress)
+        WorldConfig config, RasterTerrainSampler? raster, PeoplePack? peoples, CliOptions options,
+        ProgressReporter progress)
     {
         if (!options.FingerprintOnly)
         {
-            var flavour = WorldFlavour.From(config.Seed, new MarkovNameGenerator(config.Seed));
+            var flavour = WorldFlavour.From(config.Seed, new MarkovNameGenerator(config.Seed), config.AstraSeed);
             Console.WriteLine(
                 $"Generating {flavour.Designation} — {config.Years} years, seed {config.Seed}, config {config.ConfigHash}");
             Console.WriteLine("Raising terrain and seating civilizations...");
@@ -152,7 +298,14 @@ internal static class Program
             progress.Phase("terrain");
         }
 
-        return HistoryRun.Execute(config, raster, Observer(options, progress));
+        HistoryRun run = HistoryRun.Execute(config, raster, Observer(options, progress), peoples);
+
+        foreach (string note in run.World.Peoples?.Notes ?? Array.Empty<string>())
+        {
+            Console.Error.WriteLine($"note: {note}");
+        }
+
+        return run;
     }
 
     private static Func<WorldState, bool> Observer(CliOptions options, ProgressReporter progress) =>
@@ -199,7 +352,7 @@ internal static class Program
             Console.WriteLine($"note: {ex.Message}; running the seed again from the first year.");
             resumed = false;
             WorldConfig config = ExportGenerationRecipe.ReadConfig(source) with { Years = options.Years };
-            return Simulate(config, null, options, progress);
+            return Simulate(config, null, null, options, progress);
         }
         catch (StateUnavailableException ex)
         {
@@ -459,6 +612,18 @@ internal static class Program
         Console.WriteLine("Only a height layer is required. Any field no raster supplies is modelled");
         Console.WriteLine("from elevation and latitude, and left out of the declared capabilities.");
         Console.WriteLine();
+        Console.WriteLine("Your own peoples:");
+        Console.WriteLine();
+        Console.WriteLine("  --peoples <dir>   folder holding a pack.json; it decides how many peoples start");
+        Console.WriteLine("  --branch <file>   instructions to add to the pack's schedule, to compare what follows");
+        Console.WriteLine("  --tries <n>       seeds to try, from --seed up, until a world agrees with the");
+        Console.WriteLine("                    histories in the pack (default 1)");
+        Console.WriteLine();
+        Console.WriteLine("The sky of a Vintage Story save:");
+        Console.WriteLine();
+        Console.WriteLine("  --astra-seed <n>  stand the world under the sky Astra Extera gives that seed;");
+        Console.WriteLine("                    the history still comes from --seed");
+        Console.WriteLine();
         Console.WriteLine("Identical --seed and config always produce an identical file.");
     }
 }
@@ -477,6 +642,21 @@ internal sealed record CliOptions
     public int Years { get; init; } = 300;
 
     public int Civilizations { get; init; } = 8;
+
+    /// <summary>Whether <c>--civs</c> was given, so a pack overriding it can be flagged.</summary>
+    public bool CivsGiven { get; init; }
+
+    /// <summary>Folder of authored peoples.</summary>
+    public string? Peoples { get; init; }
+
+    /// <summary>File of instructions added to the pack's schedule.</summary>
+    public string? Branch { get; init; }
+
+    /// <summary>Seed of the save whose Astra Extera sky to use.</summary>
+    public long? AstraSeed { get; init; }
+
+    /// <summary>How many seeds to try before giving up on the written histories.</summary>
+    public int Tries { get; init; } = 1;
 
     public int WorldSize { get; init; } = 4096;
 
@@ -563,12 +743,25 @@ internal sealed record CliOptions
                     options = options with { Seed = ParseULong(flag, Next(args, ref i)) };
                     break;
 
+                case "--astra-seed":
+                    options = options with { AstraSeed = ParseLong(flag, Next(args, ref i)) };
+                    break;
+
+                case "--tries":
+                    options = options with { Tries = ParseInt(flag, Next(args, ref i)) };
+                    if (options.Tries < 1) throw new CliException("--tries needs at least 1");
+                    break;
+
                 case "--years":
                     options = options with { Years = ParseInt(flag, Next(args, ref i)), YearsGiven = true };
                     break;
 
                 case "--civs":
-                    options = options with { Civilizations = ParseInt(flag, Next(args, ref i)) };
+                    options = options with
+                    {
+                        Civilizations = ParseInt(flag, Next(args, ref i)),
+                        CivsGiven = true,
+                    };
                     break;
 
                 case "--size":
@@ -579,9 +772,18 @@ internal sealed record CliOptions
                     };
                     break;
 
+                case "--peoples":
+                    options = options with { Peoples = Next(args, ref i) };
+                    break;
+
+                case "--branch":
+                    options = options with { Branch = Next(args, ref i) };
+                    break;
+
                 case "--prehistory":
                     options = options with { Prehistory = Next(args, ref i) };
                     break;
+
                 case "--terrain":
                     options = options with { Terrain = Next(args, ref i) };
                     break;
@@ -619,6 +821,11 @@ internal sealed record CliOptions
         if (i + 1 >= args.Length) throw new CliException($"'{args[i]}' needs a value");
         return args[++i];
     }
+
+    private static long ParseLong(string flag, string text) =>
+        long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out long value)
+            ? value
+            : throw new CliException($"'{flag}' needs a whole number, got '{text}'");
 
     private static int ParseInt(string flag, string text) =>
         int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)

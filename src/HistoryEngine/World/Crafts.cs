@@ -1034,7 +1034,7 @@ public static class Crafts
     /// </remarks>
     private static bool IsOreGround(WorldState world, Settlement settlement) =>
         settlement.Specialization == SettlementSpecialization.Mining
-        || world.Regions[settlement.RegionId].GeologicActivity >= Specializations.OreThreshold;
+        || world.Regions[settlement.RegionId].OreRichness >= Specializations.OreThreshold;
 
     /// <summary>Mean temperature, in °C, at which a coast's sun works a salt pan (#272).</summary>
     /// <remarks>

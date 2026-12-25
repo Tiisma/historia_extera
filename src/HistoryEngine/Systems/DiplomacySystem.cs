@@ -2,6 +2,7 @@ using System.Globalization;
 using HistoryEngine.Core;
 using HistoryEngine.Entities;
 using HistoryEngine.Events;
+using HistoryEngine.Peoples;
 using HistoryEngine.World;
 
 namespace HistoryEngine.Systems;
@@ -172,7 +173,7 @@ public sealed class DiplomacySystem : ISystem
     /// scattering of hamlets, which a founding population of seventy reaches in about sixty years.
     /// Before that a realm is establishing itself, which is what those decades should read as.</para>
     /// </remarks>
-    private const int MinimumWarPopulation = 2000;
+    internal const int MinimumWarPopulation = 2000;
 
     public string Name => "diplomacy";
 
@@ -354,6 +355,12 @@ public sealed class DiplomacySystem : ISystem
                 && Diplomacy.Relation(civilization, ally) >= Diplomacy.AllianceCollapseThreshold
                 && Diplomacy.Relation(ally, civilization) >= Diplomacy.AllianceCollapseThreshold;
 
+            if (!holds && ally.IsActive
+                && world.History?.KeepsAlliance(civilization.Id, ally.Id, year) == true)
+            {
+                holds = true;
+            }
+
             if (!holds) lapsed.Add(pact.Key);
         }
 
@@ -430,11 +437,11 @@ public sealed class DiplomacySystem : ISystem
         if (civilization.CurrentRulerId.IsNone) return;
         if (civilization.Population < MinimumWarPopulation) return;
         if (AlreadyFighting(world, civilization)) return;
+        if (world.History?.Forbids(civilization.Id, Prohibition.DeclareWar, year) == true) return;
 
         Culture culture = world.CultureOf(civilization);
 
         Civilization? target = null;
-        WarCause cause = WarCause.Unknown;
         double bestChance = 0.0;
 
         foreach (KeyValuePair<EntityId, double> neighbour in neighbours)
@@ -452,6 +459,7 @@ public sealed class DiplomacySystem : ISystem
             // been called into an ally's war could still be declared on the following year, which
             // is exactly how seed 99 ended with Vladane in two.
             if (AlreadyFighting(world, other)) continue;
+            if (world.History?.Forbids(other.Id, Prohibition.War, year) == true) continue;
 
             double relation = Diplomacy.Relation(civilization, other);
             if (relation > Diplomacy.HostilityThreshold) continue;
@@ -471,13 +479,27 @@ public sealed class DiplomacySystem : ISystem
 
             bestChance = chance;
             target = other;
-            cause = CauseAgainst(world, civilization, other);
         }
 
         if (target is null || !rng.Chance(bestChance)) return;
 
+        DeclareOn(
+            world, civilization, target,
+            world.History?.Over(civilization.Id, target.Id, year), year, rng);
+    }
+
+    /// <summary>
+    /// Goes to war, for the best grievance there is unless one is given, and calls the allies of both.
+    /// </summary>
+    /// <returns>The war, or null when the target holds no land to fight over.</returns>
+    internal static War? DeclareOn(
+        WorldState world, Civilization civilization, Civilization target, CasusBelli? over, int year, IRng rng)
+    {
         List<Region> front = Diplomacy.Frontline(world, civilization, target);
-        if (front.Count == 0) return;
+        if (front.Count == 0) return null;
+
+        WarCause cause = CauseAgainst(world, civilization, target);
+        if (over is { } given && given != cause.Kind) cause = new WarCause(given);
 
         War war = Warfare.Declare(
             world,
@@ -490,6 +512,7 @@ public sealed class DiplomacySystem : ISystem
             front,
             year);
         CallAllies(world, war, civilization, target, year, rng);
+        return war;
     }
 
     private static bool AlreadyFighting(WorldState world, Civilization civilization)
@@ -596,10 +619,7 @@ public sealed class DiplomacySystem : ISystem
         CasusBelli Kind,
         EntityId ClaimedRelicId = default,
         EntityId AggressorReligionId = default,
-        EntityId DefenderReligionId = default)
-    {
-        public static WarCause Unknown => new(CasusBelli.Unknown);
-    }
+        EntityId DefenderReligionId = default);
 
     /// <summary>
     /// Calls both sides' allies to the field.
@@ -637,6 +657,8 @@ public sealed class DiplomacySystem : ISystem
                 if (Diplomacy.AreAllied(ally, enemy)) continue;
                 if (war.Involves(ally.Id)) continue;
                 if (AlreadyFighting(world, ally)) continue;
+                if (world.History?.Forbids(ally.Id, Prohibition.War, year) == true) continue;
+                if (world.History?.KeepsPeace(ally.Id, enemy.Id, year) == true) continue;
 
                 if (!rng.Chance(chance)) continue;
 

@@ -532,6 +532,35 @@ public sealed class RasterTerrainTests
         Assert.Equal(512, config.WorldSize);
     }
 
+    [Theory]
+    [InlineData("\"latitudes\": [59.5, 20], ", 59.5, 20.0)]
+    [InlineData("", 90.0, -90.0)]
+    public void AManifestSaysWhichPartOfAPlanetItShows(string line, double north, double south)
+    {
+        using RasterFixture fixture = RasterFixture.Create(
+            nameof(AManifestSaysWhichPartOfAPlanetItShows) + line.Length, 2, 2, new[] { 0.6, 0.6, 0.6, 0.6 },
+            "{ \"worldSize\": 512, " + line +
+            "\"height\": { \"file\": \"height.pgm\", \"min\": -900, \"max\": 2400, \"seaLevel\": 0.2 } }");
+
+        Assert.Equal(new LatitudeSpan(north, south), new WorldConfig().WithTerrain(fixture.Load()).Latitudes);
+    }
+
+    [Theory]
+    [InlineData("[20, 59]")]
+    [InlineData("[59]")]
+    [InlineData("[95, 20]")]
+    public void LatitudesThatMakeNoSenseAreRejected(string latitudes)
+    {
+        using RasterFixture fixture = RasterFixture.Create(
+            nameof(LatitudesThatMakeNoSenseAreRejected) + latitudes.Length + latitudes[1], 2, 2,
+            new[] { 0.6, 0.6, 0.6, 0.6 },
+            "{ \"worldSize\": 512, \"latitudes\": " + latitudes +
+            ", \"height\": { \"file\": \"height.pgm\", \"min\": -900, \"max\": 2400, \"seaLevel\": 0.2 } }");
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => fixture.Load());
+        Assert.Contains("latitudes", error.Message);
+    }
+
     // ─── The discipline, on a foreign backend ─────────────────────────────────────
 
     /// <summary>

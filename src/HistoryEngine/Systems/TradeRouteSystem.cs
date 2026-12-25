@@ -346,7 +346,7 @@ public sealed class TradeRouteSystem : ISystem
         Civilization realmA = world.Civilizations[a.CivilizationId];
         Civilization realmB = world.Civilizations[b.CivilizationId];
         if (!realmA.IsActive || !realmB.IsActive) return 0.0;
-        if (Diplomacy.AtWar(world, realmA.Id, realmB.Id)) return 0.0;
+        if (Diplomacy.Closed(world, realmA.Id, realmB.Id)) return 0.0;
 
         double distanceScore = 1.0 - DetMath.InverseLerp(world.Config.RegionSize, MaximumDistance, distance);
         double size = (TierWeight(a.Tier) + TierWeight(b.Tier)) * 0.5;

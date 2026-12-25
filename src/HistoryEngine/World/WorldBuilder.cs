@@ -3,6 +3,8 @@ using HistoryEngine.Core;
 using HistoryEngine.Entities;
 using HistoryEngine.Events;
 using HistoryEngine.Naming;
+using HistoryEngine.Peoples;
+using HistoryEngine.Systems;
 using HistoryEngine.Terrain;
 
 namespace HistoryEngine.World;
@@ -39,12 +41,21 @@ public static class WorldBuilder
     public static WorldState Create(
         WorldConfig config,
         ITerrainSampler? sampler = null,
-        INameGenerator? names = null)
+        INameGenerator? names = null,
+        PeoplePack? peoples = null)
     {
         config.Validate();
 
+        if (config.PeoplesSource != (peoples?.Provenance ?? string.Empty))
+        {
+            throw new InvalidOperationException(
+                "The config does not describe the peoples it was given. Use WorldConfig.WithPeoples.");
+        }
+
         sampler ??= new ProceduralTerrainSampler(
             config.Seed, config.Bounds, config.Terrain, config.EastWestPeriodic);
+        (sampler as RasterTerrainSampler)?.RequireTopology(config.EastWestPeriodic);
+
         var atlas = new TerrainAtlas(
             sampler,
             config.TerrainStride,
@@ -80,6 +91,20 @@ public static class WorldBuilder
                 ("starNextStage", time.NextStageLabel),
                 ("stellarFuture", time.StellarFuture)));
 
+        if (peoples is not null)
+        {
+            if (config.Prehistory is not null)
+            {
+                throw new InvalidOperationException(
+                    "A world is opened by a Stone Age census or by authored peoples, not by both.");
+            }
+
+            world.Peoples = AuthoredFounding.Plan(world, peoples);
+            world.History = HistoryLock.For(world, peoples);
+            world.History?.Know(world.Peoples);
+            world.Peoples.Open(world, config.StartYear);
+        }
+
         if (config.Prehistory is { } census)
         {
             census.Populate(world);
@@ -94,9 +119,11 @@ public static class WorldBuilder
     private static void FoundInitialCivilizations(WorldState world)
     {
         WorldConfig config = world.Config;
-        if (config.InitialCivilizations == 0) return;
+        List<Region> spokenFor = world.Peoples?.Homelands() ?? new List<Region>();
+        int wanted = config.InitialCivilizations - (world.Peoples?.Pack.Peoples.Count ?? 0);
+        if (wanted <= 0) return;
 
-        List<Region> homelands = ChooseHomelands(world, config.InitialCivilizations);
+        List<Region> homelands = ChooseHomelands(world, wanted, spokenFor);
 
         // Fewer than asked is a world that is wet or cold, and the CLI says so. None at all is a
         // world that would simulate every year of an empty planet and report it as a history.
@@ -145,12 +172,12 @@ public static class WorldBuilder
     /// <summary>
     /// Picks well-separated, habitable regions as founding homelands. Costs no terrain samples.
     /// </summary>
-    private static List<Region> ChooseHomelands(WorldState world, int wanted)
+    private static List<Region> ChooseHomelands(WorldState world, int wanted, List<Region> spokenFor)
     {
         var candidates = new List<Region>();
         foreach (Region region in world.Regions)
         {
-            if (region.IsLand && region.Habitability >= MinFoundingHabitability)
+            if (region.IsLand && region.Habitability >= MinFoundingHabitability && world.IsOpen(region))
             {
                 candidates.Add(region);
             }
@@ -166,11 +193,11 @@ public static class WorldBuilder
 
         // Spread civilizations out, so they have room to expand into and eventually meet.
         // Relax the constraint rather than fail if the world is too cramped or too wet.
-        double separation = world.Config.WorldSize / (DetMath.Sqrt(wanted) * 2.2);
+        double separation = world.Config.WorldSize / (DetMath.Sqrt(wanted + spokenFor.Count) * 2.2);
 
         for (int attempt = 0; attempt < 8; attempt++)
         {
-            List<Region> chosen = GreedyPick(world, candidates, wanted, separation);
+            List<Region> chosen = GreedyPick(world, candidates, wanted, separation, spokenFor);
             if (chosen.Count >= wanted || separation < 1.0)
             {
                 return chosen;
@@ -179,13 +206,15 @@ public static class WorldBuilder
             separation *= 0.7;
         }
 
-        return GreedyPick(world, candidates, wanted, 0.0);
+        return GreedyPick(world, candidates, wanted, 0.0, spokenFor);
     }
 
     private static List<Region> GreedyPick(
-        WorldState world, List<Region> candidates, int wanted, double separation)
+        WorldState world, List<Region> candidates, int wanted, double separation, List<Region> spokenFor)
     {
-        var chosen = new List<Region>(wanted);
+        // Already-taken homelands count for distance, and are dropped from the answer at the end.
+        var chosen = new List<Region>(spokenFor);
+        wanted += spokenFor.Count;
         double minSquared = separation * separation;
 
         foreach (Region candidate in candidates)
@@ -208,29 +237,47 @@ public static class WorldBuilder
             if (!tooClose) chosen.Add(candidate);
         }
 
+        chosen.RemoveRange(0, spokenFor.Count);
         return chosen;
     }
 
-    private static void FoundCivilization(WorldState world, Region homeland, int year)
+    /// <summary>Founds a people in its homeland, as its author wrote it where one did.</summary>
+    /// <remarks>
+    /// Everything is rolled first and overridden after, authored or not, so that writing down one
+    /// field of a people does not reshuffle the fields left to chance.
+    /// </remarks>
+    /// <param name="bent">What to hold a people nobody wrote to.</param>
+    internal static Civilization FoundCivilization(
+        WorldState world, Region homeland, int year, AuthoredPeople? people = null, AuthoredValues? bent = null)
     {
         // One fork per civilization, keyed on the homeland region, so founding order cannot
         // shift any civilization's rolled traits.
         IRng rng = world.Root.Fork("worldgen.found", homeland.Id.ToDiscriminator());
 
         EntityId cultureId = world.Cultures.NextId;
+        ulong languageSeed = world.Names.LanguageSeedFor(cultureId);
+        if (people is not null) (world.Names as MarkovNameGenerator)?.Teach(languageSeed, people);
+
+        CultureValues values = CultureValues.Roll(rng);
+        var government = (GovernmentForm)rng.NextInt(Enum.GetValues(typeof(GovernmentForm)).Length);
+
         var culture = new Culture(
             cultureId,
-            world.Names.ForCulture(cultureId),
-            languageSeed: world.Names.LanguageSeedFor(cultureId),
-            values: CultureValues.Roll(rng),
-            government: (GovernmentForm)rng.NextInt(Enum.GetValues(typeof(GovernmentForm)).Length));
+            people?.Name ?? world.Names.ForCulture(cultureId),
+            languageSeed,
+            values: (people?.Values ?? bent)?.Over(values) ?? values,
+            government: people?.Government ?? government,
+            succession: people?.Succession,
+            titles: people?.Titles,
+            termYears: people?.TermYears,
+            climates: people?.Homeland?.Biomes);
         world.Cultures.Add(culture);
 
         EntityId civId = world.Civilizations.NextId;
         var civilization = new Civilization(
             civId,
             cultureId,
-            world.Names.ForCivilization(civId, culture),
+            people?.Name ?? world.Names.ForCivilization(civId, culture),
             year)
         {
             // The founding year runs before the first tick, so the crown system has not settled
@@ -267,8 +314,17 @@ public static class WorldBuilder
             year, EventKind.RegionClaimed, homeland.Id, obj: civId,
             significance: Significance.Routine);
 
-        Figure founder = Houses.FoundDynasty(world, civilization, culture, year, rng);
+        Role? role = people is null ? null : world.History?.Casting.Founder(world, people, year);
+        Figure founder = Houses.FoundDynasty(world, civilization, culture, year, rng, role);
+        if (role is not null) world.History!.Casting.Take(world, role, founder, year);
         Houses.Enthrone(world, civilization, culture, founder, year, "by the founding of the realm");
+
+        if (people?.Faith is { } faith)
+        {
+            ReligionSystem.FoundAuthored(world, civilization, capital, culture, faith, year, rng);
+        }
+
+        return civilization;
     }
 
     /// <summary>Creates a settlement, wires it to its civilization, and records the founding.</summary>
@@ -287,7 +343,8 @@ public static class WorldBuilder
         int population,
         IRng rng,
         Settlement? from = null,
-        Figure? leader = null)
+        Figure? leader = null,
+        string? name = null)
     {
         EntityId id = world.Settlements.NextId;
 
@@ -295,7 +352,7 @@ public static class WorldBuilder
             id,
             civilization.Id,
             region.Id,
-            world.Names.ForSettlement(id, culture),
+            name ?? world.Names.ForSettlement(id, culture),
             site.At.X,
             site.At.Z,
             year,

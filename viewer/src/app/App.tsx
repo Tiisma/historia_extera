@@ -5,9 +5,18 @@ import { canonicalWorldUrl, hashParams, href, linkedEra, linkedYear, useRoute, t
 import { CosmologyPage } from './components/CosmologyPanel';
 import { SiteFooter, SiteNav, generateHref } from './components/SiteChrome';
 import { WorldNav } from './components/WorldNav';
+import { OriginNote } from './components/OriginBadge';
+import { peopleById } from './origins';
+import { AuthoredOverview, AuthoredPeoplePage } from './views/Authored';
+import { PeopleForm } from './views/PeopleForm';
+import { ScheduleForm } from './views/ScheduleForm';
+import { TensionSheet } from './views/TensionSheet';
 import { loadWorld, WorldLoadError, type LoadProgress, type World } from './store';
-import { translateIn } from './i18n/translations';
 import { LanguageProvider, useLanguage } from './i18n/LanguageProvider';
+import { errorMessage } from './i18n/french.ts';
+import { usePageText } from './i18n/pageText';
+import { translateIn } from './i18n/translations.ts';
+import { localizeWorld } from './i18n/world.ts';
 import {
   kindOf,
   type Artifact,
@@ -17,6 +26,7 @@ import {
   type Dynasty,
   type Figure,
   type HolySite,
+  type HouseOfLetters,
   type Region,
   type Religion,
   type Settlement,
@@ -54,6 +64,7 @@ import {
   WarList,
 } from './views/Lists';
 import { FigurePage } from './views/FigurePage';
+import { HouseOfLettersList, HouseOfLettersPage } from './views/HouseOfLetters';
 import { ClaimPage, KnowledgePage } from './views/Knowledge';
 import { MapPage } from './views/MapPage';
 import { WorldsLibrary } from './views/WorldsLibrary';
@@ -82,7 +93,9 @@ function selectedWorldUrl(): string {
 }
 
 function AppContent() {
-  const [world, setWorld] = useState<World | null>(null);
+  const { language } = useLanguage();
+  const [loaded, setWorld] = useState<World | null>(null);
+  const world = loaded && localizeWorld(loaded, language);
   const [error, setError] = useState<LoadError | null>(null);
   const [progress, setProgress] = useState<LoadProgress>();
   const route = useRoute();
@@ -145,10 +158,10 @@ function AppContent() {
   // Every entity page now reads as facts beside a chronicle, which is the layout the war page
   // was widened for — so they all get the same width rather than the old 720px prose column,
   // which squeezed two columns into one column's worth of room.
-  const isEntity = route.path.includes(':');
+  const isEntity = route.path.includes(':') && !route.path.startsWith('/authored/');
   const innerWidth = isMap || route.path === '/timeline'
     ? 'w-full'
-    : isEntity
+    : isEntity || route.path.startsWith('/authored/')
       ? 'mx-auto w-full max-w-[1480px]'
       : 'mx-auto w-full max-w-6xl';
 
@@ -190,7 +203,10 @@ function AppContent() {
           {isMap ? (
             renderRoute(world, route)
           ) : (
-            <div className={innerWidth}>{renderRoute(world, route)}</div>
+            <div className={innerWidth}>
+              {isEntity && <OriginNote world={world} id={route.path.replace(/^\//, '')} />}
+              {renderRoute(world, route)}
+            </div>
           )}
         </main>
       </div>
@@ -216,7 +232,7 @@ function OlderSchemaBanner({ world }: { world: World }) {
           <p>{t('app.missing')}</p>
           <ul className="mt-1 list-disc space-y-1 pl-5">
             {schema.missing.map(feature => (
-              <li key={feature}>{translateIn(language, 'library.features', feature)}</li>
+              <li key={feature}>{translateIn(language, 'schemaFeatures', feature)}</li>
             ))}
           </ul>
         </div>
@@ -263,6 +279,8 @@ function renderRoute(world: World, { path, params }: Route) {
       return <ReligionList world={world} />;
     case 'hol':
       return <HolySiteList world={world} />;
+    case 'lib':
+      return <HouseOfLettersList world={world} />;
     case 'art':
       return <ArtifactList world={world} />;
     case 'plague':
@@ -275,6 +293,19 @@ function renderRoute(world: World, { path, params }: Route) {
       return <RegionList world={world} />;
     default:
       break;
+  }
+
+  // Written peoples go by their id in the pack. One may have no realm to stand for it.
+  const { authored } = world.export;
+  if (authored && target === 'authored') return <AuthoredOverview world={world} authored={authored} />;
+  if (target === 'sheets') return <PeopleForm world={world} />;
+  if (authored && target === 'schedule') return <ScheduleForm world={world} authored={authored} />;
+  if (authored && target.startsWith('authored/')) {
+    const [people, other] = target.split('/').slice(1).map((id) => peopleById(world, decodeURIComponent(id)));
+    if (people && other && people !== other) {
+      const [one, two] = [people, other].map((side) => world.byId.get(side.civilizationId ?? ''));
+      if (one && two) return <TensionSheet world={world} one={one as Civilization} other={two as Civilization} />;
+    } else if (people && target.split('/').length === 2) return <AuthoredPeoplePage key={people.id} world={world} authored={authored} people={people} />;
   }
 
   // A claim has no entity id of its own — it is numbered within the life that made it — so the
@@ -325,6 +356,8 @@ function renderRoute(world: World, { path, params }: Route) {
       return <ReligionPage world={world} religion={entity as Religion} />;
     case 'hol':
       return <HolySitePage world={world} site={entity as HolySite} />;
+    case 'lib':
+      return <HouseOfLettersPage world={world} house={entity as HouseOfLetters} />;
     case 'art':
       return <ArtifactPage world={world} artifact={entity as Artifact} />;
     default:
@@ -390,23 +423,24 @@ const FAILURE_TITLES: Record<LoadError['reason'], string> = {
 };
 
 function LoadFailure({ message, reason }: LoadError) {
+  const t = usePageText();
   return (
     <div className="flex min-h-screen flex-col">
       <SiteNav active="reading" />
       <div className="mx-auto w-full max-w-2xl flex-1 px-4 py-16">
-        <h1 className="he-headline-md">{FAILURE_TITLES[reason]}</h1>
+        <h1 className="he-headline-md">{t(FAILURE_TITLES[reason])}</h1>
         <pre className="he-data mt-4 overflow-x-auto rounded-lg border border-[var(--rule)] bg-[var(--panel)] p-4 whitespace-pre-wrap">
-          {message}
+          {errorMessage(t.language, message)}
         </pre>
 
         {CAN_GENERATE && (
           <p className="mt-4 text-sm">
             <a href={import.meta.env.BASE_URL} className="text-[var(--accent)] underline">
-              Worlds library
+              {t('Worlds library')}
             </a>
             {' · '}
             <a href={generateHref()} className="text-[var(--accent)] underline">
-              Simulate one now
+              {t('Simulate one now')}
             </a>
           </p>
         )}
@@ -414,7 +448,7 @@ function LoadFailure({ message, reason }: LoadError) {
         {reason === 'missing' && (
           <>
             <p className="mt-4 text-sm text-[var(--ink-soft)]">
-              Or generate one from the repository root, then reload:
+              {t('Or generate one from the repository root, then reload:')}
             </p>
             <pre className="mt-2 overflow-x-auto rounded border border-[var(--rule)] bg-[var(--panel)] p-3 text-sm">
               dotnet run --project src/HistoryEngine.Cli -- --seed 42
@@ -428,15 +462,17 @@ function LoadFailure({ message, reason }: LoadError) {
 }
 
 function NotFound({ id }: { id: string }) {
+  const t = usePageText();
   return (
     <div className="py-12 text-center">
-      <h1 className="he-headline-md">Nothing here</h1>
+      <h1 className="he-headline-md">{t('Nothing here')}</h1>
       <p className="mt-2 text-sm text-[var(--ink-soft)]">
-        <code className="rounded bg-[var(--panel)] px-1.5 py-0.5">{id}</code> is not in this world
-        file.
+        {t.rich('{id} is not in this world file.', {
+          id: <code className="rounded bg-[var(--panel)] px-1.5 py-0.5">{id}</code>,
+        })}
       </p>
       <a href={href('/')} className="mt-4 inline-block text-sm text-[var(--accent)] underline">
-        Back to the overview
+        {t('Back to the overview')}
       </a>
     </div>
   );

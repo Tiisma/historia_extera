@@ -1,11 +1,13 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { translateIn } from '../i18n/translations';
-import { contains, labelFont, layoutNames } from '../mapLabels';
+import { contains, layoutNames, textMeasure } from '../mapLabels';
 import { mapScale, type Point } from '../mapView';
 import type { Projection } from '../planetMap';
+import { layoutRealmNames, realmNamesOpacity } from '../realmLabels';
+import { onGlobe } from '../town/onMap.ts';
 import { useSharedView, type SteeredGlobe } from './globeSession';
-import { MapControls, MapLabels, type ViewportProps } from './MapViewport';
+import { MapControls, MapLabels, RealmLabels, type ViewportProps } from './MapViewport';
 
 interface Camera {
   width: number;
@@ -24,7 +26,8 @@ interface Globe extends SteeredGlobe {
 type GlobeProps = ViewportProps & { initialFocus: Point; active?: boolean; onFailure: () => void };
 
 export function GlobeViewport({
-  base, ground, names, target, onHover, onSelect, yearControls, children, initialFocus, active = true, onFailure,
+  base, ground, names, realmNames, target, onHover, onSelect, onSelectRealm, yearControls, towns, children,
+  initialFocus, active = true, onFailure,
 }: GlobeProps) {
   const { language } = useLanguage();
   const tr = (key: string) => translateIn(language, 'worldMap', key);
@@ -76,22 +79,29 @@ export function GlobeViewport({
     return () => { pending = undefined; observer.disconnect(); };
   }, [base, globe, onFailure]);
 
-  const labels = useMemo(() => {
-    if (!names || !camera || !scale.projection || !side) return [];
-    const ctx = document.createElement('canvas').getContext('2d')!;
+  const measure = useMemo(textMeasure, []);
+  const [realmLabels, labels] = useMemo(() => {
+    const project = scale.projection?.project;
+    if (!camera || !project || !side || !measure) return [[], []];
     const controls = [buttons.current!, year.current!].map((el) => ({
       x: el.offsetLeft, y: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight,
     }));
-    return layoutNames(names, { zoom: Math.max(1.3, camera.zoom), pan: { x: 0, y: 0 } }, side, false,
-      scale.symbols, controls, (name, size, weight) => {
-        ctx.font = `${weight} ${size}px ${labelFont}`;
-        return ctx.measureText(name).width;
-      }, scale.projection.project, camera);
-  }, [camera, names, side, scale.symbols]);
+    const pan = { x: 0, y: 0 };
+    const realms = realmNames
+      ? layoutRealmNames(realmNames, { zoom: camera.zoom, pan }, side, false, controls, measure, project, camera)
+      : [];
+    const towns = names
+      ? layoutNames(names, { zoom: Math.max(1.3, camera.zoom), pan }, side, false,
+        scale.symbols, controls, measure, project, realms, camera)
+      : [];
+    return [realms, towns];
+  }, [camera, names, realmNames, side, scale.symbols, measure]);
 
   const probe = useEffectEvent((event: PointerEvent | null, select = false) => {
     if (!event || !scale.projection || !side) return onHover(null, scale);
     const pixel = { x: event.clientX, y: event.clientY };
+    const realm = realmLabels.find(box => contains(box, pixel))?.realm;
+    if (realm) return select ? onSelectRealm?.(realm.id) : onHover(null, scale);
     const label = labels.find(box => contains(box, pixel));
     const point = label ? scale.projection.project(label.town) : { x: pixel.x / unit, y: pixel.y / unit };
     if (point && select) onSelect(point, scale);
@@ -163,9 +173,20 @@ export function GlobeViewport({
       {camera && (
         <svg viewBox={`0 0 ${camera.width / unit} ${camera.height / unit}`}
           className="pointer-events-none absolute inset-0 h-full w-full">
+          {towns?.({
+            lay: (point, width) => {
+              const laid = onGlobe(point, scale.projection!.project);
+              if (!laid) return null;
+              const [, , , , x, y] = laid.matrix;
+              const reach = width * laid.pixels / 2;
+              if (x < -reach || y < -reach || x > camera.width / unit + reach || y > camera.height / unit + reach) return null;
+              return { matrix: laid.matrix, pixels: laid.pixels * side / 100 };
+            },
+          })}
           {children(scale)}
         </svg>
       )}
+      <RealmLabels labels={realmLabels} opacity={camera ? realmNamesOpacity(camera.zoom) : 0} />
       <MapLabels labels={labels} />
       <MapControls
         zoomRef={buttons} yearRef={year} yearControls={yearControls}

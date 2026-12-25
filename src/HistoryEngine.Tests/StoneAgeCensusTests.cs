@@ -9,7 +9,7 @@ namespace HistoryEngine.Tests;
 
 public sealed class StoneAgeCensusTests
 {
-    private static StoneAgeCensus Census(double storage = .95, bool duplicate = false)
+    private static StoneAgeCensus Census(double storage = .95, bool duplicate = false, int? secondRoot = null, int secondBirth = 0)
     {
         var skills = new double[] { .8, .7, .6, .5, .5, .5, .5, .4, .9, .88, storage, .3, .7, .6, .2 };
         return new StoneAgeCensus(JsonSerializer.Serialize(new
@@ -18,7 +18,8 @@ public sealed class StoneAgeCensusTests
             skillNames = "foraging toolmaking fire tracking cordage hunting shelter hides fishing herbalism preservation sewing nets watercraft navigation".Split(' '),
             cultures = Enumerable.Range(0, 3).Select(id => new
             {
-                id, parent = id == 0 ? (int?)null : 0, year = id * 1000, region = id, founding = skills, specialty = 0,
+                id, parent = id == 0 || id == secondRoot ? (int?)null : 0,
+                year = id == secondRoot ? secondBirth : id * 1000, region = id, founding = skills, specialty = 0,
             }),
             origins = new[] { new { region = 1, year = 3300, culture = 1 } },
             communities = new object[]
@@ -41,6 +42,14 @@ public sealed class StoneAgeCensusTests
     private static WorldConfig Config(double storage = .95) =>
         new WorldConfig { Seed = 42, EastWestPeriodic = true, Years = 2, InitialCivilizations = 7 }
             .WithPrehistory(Census(storage));
+
+    [Fact]
+    public void AnotherHomelandMustBeginWithTheFirst()
+    {
+        JsonElement cultures = Census(secondRoot: 2).Snapshot.GetProperty("cultures");
+        Assert.Equal(JsonValueKind.Null, cultures[2].GetProperty("parent").ValueKind);
+        Assert.Throws<InvalidDataException>(() => Census(secondRoot: 2, secondBirth: 1000));
+    }
 
     [Fact]
     public void OpeningCensusPrecedesAnnualChanges()

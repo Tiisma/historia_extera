@@ -1,7 +1,8 @@
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageProvider';
-import { translateIn } from '../i18n/translations.ts';
+import { errorMessage } from '../i18n/french.ts';
+import { numberLocale, translateIn } from '../i18n/translations.ts';
 import { Evolution } from '../evolution/Evolution';
 import { evolutionText } from '../evolution/labels';
 import { ContinueForm, type ContinueChoice } from '../components/ContinueForm';
@@ -409,7 +410,7 @@ export function NewWorld({
 
         {error && (
           <p className="mt-3 rounded border border-[var(--error)] px-3 py-2 text-sm text-[var(--error)]">
-            {error}
+            {errorMessage(language, error)}
           </p>
         )}
 

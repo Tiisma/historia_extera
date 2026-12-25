@@ -34,12 +34,25 @@ system's other planets. The land here is an illustration, not the map the plates
 **Prehistory** to go sooner, or **Birth** to watch the formation again. **Previous** and **Next** move
 between its stages. A saved world keeps the same account under **Cosmology**.
 
-### A single homeland
+### The first homeland, or several
 
 A seeded model chooses one habitat for the species, favoring suitable temperature,
 rainfall, elevation, wild food and connected land. Learning progresses there over generations.
 **Emergence** ends when the group can pass complex skills to its young. **Stone Age**
 starts 120 people in that same place and plays from there. Every other population descends from migrants.
+
+**First people** changes where that happens:
+
+- **Where this world places them** is the first choice for a saved world that records its first people:
+  one begun from the Stone Age, or one with written peoples. It uses their recorded origin, or else their
+  oldest town.
+- **In the best habitat** is the seeded model above.
+- **On each distant land** gives a homeland to every land that holds at least 4% of the ground people can
+  live on. Lands less than 600 km apart count as one, as the islands of an archipelago do. Each starts 120 people with a tradition of its own.
+  They may meet later by sea.
+- **Where I place them** adds or removes a homeland in each region you select on the map.
+
+Changing it plays prehistory again from the start. It does not alter the recorded history.
 
 Step by 1,000, 5,000 or 10,000 years, or play and rewind through 100,000 years.
 The model updates every century. Select a region to follow it as time advances.
@@ -237,6 +250,14 @@ trade routes, roads, walls, and other dated overlays. The right inspector contai
 keys, and that year's chronicle. An episode link marks the recorded site in that year.
 Use the inspector to open the same year in the timeline or return to the disaster record.
 
+Each realm's name stands on its largest stretch of land in that year. Select the name to focus
+the realm, and select it again to clear the focus. Names give way to those of towns and hamlets
+as you zoom in, and **Realm names** turns them off.
+
+Zoom in on a town, on the globe or on the flat map, to see its streets and houses in that year. An abandoned town shows
+its ruins, fainter. Select the town to open its page. Towns are drawn far larger than life, and **Town plans** turns
+them off.
+
 Worlds made on an evolving planet have four eras above the map. **Birth** tells how the world
 formed, as it was told while the world was being made. **Planet** shows how the land formed,
 with its climate, geology and exports. **Prehistory** replays the Stone Age on it, and **History**
@@ -257,10 +278,38 @@ Roads remain visible after the route that created them closes.
 **Timeline** is the exported event ledger. Filter it by event kind and year, then follow a
 linked subject, object, or location to its record. Choose a year beside an event to see that year on the map.
 
+## Written history
+
+A world made from your own [pack of peoples](peoples.md) has a **Written history** page. It lists your
+peoples with their eras, and the schedule with what came of each instruction. A people's page puts its
+facts under their eras, says whether each was held by the simulation or only told, and shows the
+chronicle of its realm for the era you choose.
+
+Three labels say where something comes from:
+
+- **Canon**: you wrote it.
+- **Scheduled**: you asked for it, and the engine carried it out.
+- **Generated**: the engine made it up. It is raw material, not part of your history.
+
+Every entity page starts with its label, and every chronicle can be filtered by origin.
+
+A **tension sheet** for each pair of your peoples lists their wars, what each suffered from the other, what
+is still unsettled, and their faiths, trade and marriages. **Save as Markdown** keeps it outside the viewer.
+
+When the pack has origins, **Before the first year** maps who lived where when the history began, and each
+people's page gives its line of descent and its kin. See [What came before](peoples.md#what-came-before).
+
+**Adopt**, above any chronicle, lets you tick events to hold true in later worlds. See
+[Keeping what you like](peoples.md#keeping-what-you-like).
+
 ## Entity pages and lists
 
+The page of a settlement has a plan of its streets. Move the year or press play to see it grow, be walled, sacked or
+abandoned. There is one house for five inhabitants. Size, walls, gates, temples and water follow the chronicle, and fields and
+woods follow the climate; streets and houses are imagined. The plan has two looks, and **Save as SVG** writes it as shown.
+
 The left index opens lists and pages for realms, settlements, regions, people, houses, wars,
-battles, routes, cultures, faiths, holy sites, artifacts, plagues, and disasters. Links use
+battles, routes, cultures, faiths, holy sites, libraries, artifacts, plagues, and disasters. Links use
 typed ids, so a name in a war, journey, succession, dedication, or relationship returns to
 the same exported entity.
 
@@ -273,14 +322,27 @@ tables. Their list pages summarize the recorded outbreaks and calamities without
 viewer-only ids.
 
 Artifacts include generated tomes. Their pages show the contents and recorded provenance or
-circulation supplied by the simulation. They are not books a player crafts, writes in, or
+circulation supplied by the simulation. The page of a lost thing says whether it was destroyed,
+left behind or taken, and lists those who looked for it with every step of their trail. Tomes are
+not books a player crafts, writes in, or
 carries through an active game world.
+
+**Libraries** lists every library and university, standing or gone. The page of one shows who founded it, how it
+looked, the works it keeps and those lost with it. When a house is lost the chronicle has one line, which opens
+to name every work that went. A town's page lists the houses it has had, and the map marks those standing in the
+selected year with an open book.
+
+A scribe's page shows their career in letters, under the words their realm used: the posts they had in a library or
+a university, and how they lost one. A book's page says what its author was in the year it was written.
 
 ## Figure pages and historical knowledge
 
 A figure page combines exported facts with the event ledger. Its year control is also a
 knowledge boundary: later relationship changes, memories, journey outcomes, plot
-revelations, and other future facts disappear when you select an earlier year.
+revelations, and other future facts disappear when you select an earlier year. Relationships
+read as they stood that year: friends who later married are friends until the wedding. Files
+written before schema 71 keep only how each relationship ended, so one that changed later is
+hidden, and the page says so.
 
 A short summary opens the page: the highest place the person reached, up to two of the deeds they
 are remembered for, and how they died. **Known for** lists those deeds first, such as founding a
@@ -298,6 +360,8 @@ The page also reports:
   selected year;
 - formative memories, wounds, concerns, undertakings, quarrels, plots, friendships,
   betrayals, and military service recorded for that life;
+- the objects and books they made, the books written about them, and the works they began,
+  finished or not;
 - evidence-backed significance and lifetime counts through the selected year;
 - consequences after death, shown only when the selected year has reached them;
 - the raw chronicle through the same year.
@@ -313,14 +377,21 @@ Cosmology is the objective description of the generated system — the numbers t
 built from, which nobody in the world knows. Knowledge is the opposite register.
 
 Its overview is a matrix, not a tech tree and not a set of levels. Rows are the fields the
-export has claims in; columns say what could settle a claim:
+export has claims in, and one more for crafts; columns say what could settle a thing:
 
 - **Observation** — what was written down, and what was derived from it. The sky can answer it.
-- **Practice** — what could actually be done. Answered by the object or the harvest, never by a
-  proposition. The engine does not record this yet, so the column does not appear.
+- **Practice** — which towns knew how. Answered by the object or the harvest, never by a
+  proposition. The crafts row fills this column alone: each learned craft some town knew, its first
+  and last years, and the towns. Files written before schema 70 do not carry it.
 - **Doctrine** — what was believed about why. Nothing settles it, and nothing here grades it.
 
-Only rows and columns the export actually populates are shown.
+Only rows and columns the export actually populates are shown. A world where nobody recorded a
+reading of the sky still shows its crafts.
+
+A town’s page lists the crafts it knew, one line for each time it learned one: the years, how the
+craft came, and how it was lost. A realm’s page lists what its towns knew while they were its towns.
+A craft gained by conquest reads “came with” the town. These are the years a town knew a craft, not
+the years it could work it, which also took materials and a market.
 
 A claim page gives one reading with its claimant, realm, year, register, the sightings it
 rests on, the year it predicted if it named one, and the verdict with the year the sky settled
@@ -359,6 +430,10 @@ supercontinent. Worlds exported before this was added leave it out.
 The night-sky panel is an all-sky galactic view. Longitude runs from −180° to +180° and
 latitude from +90° to −90°. It combines an analytic galactic glow and dust model with a
 deterministic sample of resolved stars.
+
+A world generated with [`--astra-seed`](cli.md#options) shows the galaxy, star, planets and moons
+of that Vintage Story save. The resolved stars in the panel are still a sample of their own, not
+the star field of the game.
 
 It is not a view from a settlement's ground:
 

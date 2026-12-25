@@ -437,7 +437,8 @@ crown's decision and being a rule of the map.
   valley for the soil has no reason to pass good ground to reach other good ground. Skipping cells
   already served by a neighbour's hinterland is a real improvement and a separate measurement —
   it moves every ordinary founding in the world, where this moved one in ten.
-- **No separate deposit map.** `Region.GeologicActivity` above `Specializations.OreThreshold` is
+- **No separate deposit map** (until the planet's own deposits, below, 24 December 2026).
+  `Region.GeologicActivity` above `Specializations.OreThreshold` is
   what "there is ore here" means, and that constant is now shared by all three decisions that ask —
   the search, the site's character, and the trade. Three copies of 0.35 would eventually drift into
   camps founded to work ore that can never be known for it.
@@ -7514,6 +7515,598 @@ names make different runs of namesakes), war names that quote a ruler, shrine de
 annals that quote people. The seed-42 pin moves from `3bbed2bf…` to
 `39fe2d0bfa9e8068ac8b8461523c5a3bd57e8143c60dfe9e488ffa0bec4b276c`.
 
+## A circle of realms shows who fought whom (24 December 2026)
+
+The Wars page and the realm pages draw wars as arrows between realms, with a year slider. The idea
+comes from `WarfareGraph.vue` in [LegendsViewer-Next](https://github.com/Kromtec/LegendsViewer-Next)
+(MIT). No code was taken: that view relies on Vue and three graph libraries, and a world has few
+enough realms for a plain circle in SVG. The reasoning is in
+[the design](design-war-graph.md).
+
+**Allies stand apart.** On seed 7 two realms were named in wars without ever being a main opponent.
+They have no arrow, and calling them "never at war" would contradict their own pages, so they are
+listed under the circle as allies.
+
+## Which town knew which craft, in the file and on the page — issue #210 (24 December 2026)
+
+Schema 70 exports each settlement's `PracticeHolding`s as `settlements[].practices`. The events were
+not enough to rebuild them: `PracticeArrived` names the source town as text and gives the origin only
+through an English phrase. A realm still holds nothing, in the engine and in the file. The viewer works
+out what its towns knew by crossing each holding with whoever held the ground that year. That is how a
+craft gained by conquest shows at all, since nothing arrived and no event was written.
+
+The Knowledge page used to stop when a world held no claim about the sky. Seed 42 holds none, so its
+crafts would have been hidden. It now shows a crafts row whose only filled cell is Practice. Holdings
+stay out of the claim record, for the reason `TheClaimRecordHoldsOnlyWhatAClaimNeeds` gives.
+
+**Six learned crafts, measured** on the exports of seeds 2, 7, 11, 42 and 99 at 1000 years. The table
+under #256 above was taken before later changes to these histories and is left as it was.
+
+| Craft | Founding | Arose | Carried | Followed a route | Lost: abandoned | Lost: sacked | Lost: decline | Held at year 1000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Goldsmith | 22 | 0 | 9 | 579 | 189 | 64 | 70 | 287 |
+| Glassblower | 10 | 0 | 3 | 42 | 17 | 4 | 6 | 28 |
+| Shipwright | 5 | 5 | 1 | 15 | 7 | 2 | 2 | 15 |
+| Dyer | 8 | 0 | 8 | 179 | 70 | 10 | 16 | 99 |
+| Apothecary | 18 | 0 | 12 | 541 | 183 | 50 | 55 | 283 |
+| Bookbinder | 20 | 26 | 1 | 196 | 91 | 19 | 18 | 115 |
+| **All** | 83 | 31 | 34 | 1,552 | 557 | 149 | 167 | 827 |
+
+| Seed | Arrivals | Lost | Held at year 1000 | Towns that ever held one |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 41 | 30 | 11 | 11 |
+| 7 | 666 | 293 | 373 | 244 |
+| 11 | 79 | 38 | 41 | 32 |
+| 42 | 187 | 85 | 102 | 64 |
+| 99 | 727 | 427 | 300 | 246 |
+
+Crafts move along trade routes: 1,552 of 1,700 arrivals. Loss is common, 873 of 1,700. Seed 2 never
+had a shipwright, a dyer or a bookbinder.
+
+The simulation did not change. With `practices` and the schema number taken out, the exports of all five
+seeds at 300 years, and of seeds 42 and 99 at 1000 years, are byte for byte those of the engine before.
+The list adds 79 kB at most, to a file of 153 MB. The seed-42 pin moves from `3ee1e053…` to
+`113ef6090fe11a02f19faefa2c6986870c93c7a04d43d22d2fe8eef4953c2fea`.
+
+## A relationship keeps its past — issue #190 (24 December 2026)
+
+The export carried each relationship as it stood at the end, so the viewer had to hide any that
+changed after the year being read: about three quarters of them, for about three quarters of the
+years they existed. Schema 71 adds `earlier`, the state at the end of each year that wrote to the
+relationship.
+
+**States, not differences.** Readings are clamped, so changes do not add up to what followed.
+`FigureBond.BeginChange` sets the old state aside before anything moves, and is the only way to date a
+bond: the setters are private. The two readings adjusted after the fact, the obligation a betrayal
+clears and the fear a violent death leaves, then land on the present state with no special case.
+Changes that moved nothing are kept, because "guardianship ended" is worth reading. Several changes in
+one year leave one state, which is all a viewer that reads by year can use.
+
+**Weddings.** The viewer dated a marriage from the start of the relationship, so friends who married
+eleven years on were shown as married throughout. It now takes the first year the relationship had the
+role. The count of rulers somebody knew also stopped including people who had not yet taken a throne,
+which reading more past years would have made much more common.
+
+**What it costs**, compact JSON and gzip at level 6:
+
+| Seed | 300 years | gzip | 1000 years | gzip |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 14.1 → 17.4 MB | +18.6% | 39.6 → 49.4 MB | +19.8% |
+| 7 | 19.2 → 22.8 MB | +13.8% | 150.6 → 173.3 MB | +10.1% |
+| 11 | 17.2 → 21.2 MB | +17.4% | 68.1 → 84.3 MB | +18.3% |
+| 42 | 14.8 → 18.2 MB | +16.2% | 71.4 → 85.3 MB | +14.1% |
+| 99 | 16.6 → 19.4 MB | +12.2% | 152.8 → 175.3 MB | +10.1% |
+
+Zeros and the place are left out of past states. Rows without field names would cost about half as
+much, and are left to #231, which proposes them for every large list at once.
+
+The simulation did not change. With `earlier` and the schema number taken out, all ten of these exports
+are byte for byte those of the engine before. The seed-42 pin moves from `113ef609…` to
+`a1391e9b547c6d106b86cd00cca546375ea660432e51fe1a0c365f4bb8ac406f`.
+
+## Craftsmen and scribes begin and finish works — issue #144 (24 December 2026)
+
+No craftsman the chronicle was already following had ever made anything. On seeds 2, 7, 11, 42 and
+99 at 300 years, all 41 makers named on an object had been raised to make it, because the town's
+yearly roll decides that a thing is made and then looks for a hand. That roll stays, for work by
+people nobody wrote down. `Commissions` starts from the recorded person instead.
+
+**Three goals.** A master in a town may be asked for an object (2% a year) by the first who has a
+reason: the ruler without regalia, an officer who fought within twenty years, a cleric of the town's
+faith, somebody married within five years, an officeholder living there. A scribe in a town may begin
+a book (0.3% a year) about a patron, mentor, friend or relative, the ruler failing those, or
+a treasure the realm lost. A journeyman whose admission roll succeeds makes a masterpiece for one to
+three years, and is admitted on it. No reason, no work, and the reason must be an event in the
+chronicle.
+
+**A work can fail.** It ends with its maker's death or removal, with the town, at its deadline, or
+when a dead sponsor's heir will not pay. Work in hand counts against the town's three objects and
+twelve books, or the limits would be passed as works end. Nobody begins a second work for ten years.
+
+**A book asked for by a ruler, a priest or a merchant names the town's scribe as its author**, where
+there is one, and the line that records the book is on both their pages. The asker was recorded as
+author before.
+
+Measured on the same five seeds, before and after:
+
+| | Before | After |
+|---|---|---|
+| Objects | 53 | 70 |
+| ...by a master already in the record | 0 | 16 |
+| Books | 131 | 151 |
+| Scribes who wrote one | 32 | 84 |
+| Biographies | 43 | 72 |
+| ...written by the person they are about | 15 | 8 |
+| Masters admitted by their company | 230 | 180 |
+| Guild adults with no goal in their life | 709 of 908 | 573 of 950 |
+| Pilgrimages by guild members | 634 | 697 |
+| Chronicle lines | 75,950 | 76,464 |
+
+The accepted ceiling was half as many works again, so 79 objects and 196 books. Of 29 commissions
+20 were finished, 31 of 44 books (one is still open), and 180 of 230 masterpieces (eight open). The
+company refused 17 pieces. Death, removal and one deadline took 25 more, so 42 of the 222 judged or
+ended were lost, under the one in five allowed. With 10% of pieces refused, 23% were lost,
+so the rate was lowered to 6% and the company waits three years longer than a sponsor would.
+
+**The share of adults with nothing of their own did not move: 47% before and after.** The design
+expected the masterpiece to lower it. It cannot, because 209 of the 230 admitted masters already had
+an office, a campaign or a wound, most often a seat in their guild. What fell is the number of
+craftsmen who never had a goal. A lost treasure is a possible subject, but none of the 44 books
+begun on these seeds took one.
+
+The history of a given seed changes. The seed-42 pin moves from `3ee1e053…` to
+`6d0179ec9987e2ad11f0ffac8bc19cef754b87e514e3ef96030d7b4dafee9a62`, once, for the whole issue.
+
+## Lost things, and the people who go after them — issue #229 (24 December 2026)
+
+A lost crown was gone for good, and the record did not say whether it had burned or was still lying
+in the old palace. Now every loss has one of three fates. What is lost in a sack is destroyed or left
+behind, half and half; what stood in an abandoned town was left behind; what was robbed on the road was
+taken. Only what was left behind can return, and it returns as the same object.
+
+**Two choices.** The people of a new town may come on what lies under it, rarely and by chance, and
+quests go there too: most towns that were given up have another on the same ground later. What a
+written people lost may return unless its history forbids it; those peoples are on another branch, and
+the design says where the check goes.
+
+**A seeker knows only what their tie proves.** Each thing left behind has 0.5% a year of calling
+somebody: a descendant, then a friend, then a cleric or a scribe. They ask, read or travel one leg at
+a time, and search once when the trail reaches the last town that kept the thing. A first search
+succeeds one time in five, and each earlier one there adds one in ten, up to half. The trail is read
+back from the steps of every earlier quest, so nothing is stored that a reader cannot see.
+
+**Nobody of 55 or more sets out.** The first version sent the lowest id in a family, which is its
+oldest member, and 36 of 131 quests ended in the seeker's death. With the limit, 9 of 103 did.
+
+Measured on seeds 2, 7, 11, 42 and 99, all five together:
+
+| | 300 years before | 300 years after | 600 years before | 600 years after |
+|---|---|---|---|---|
+| Objects | 70 | 70 | 260 | 258 |
+| Books | 151 | 152 | 407 | 430 |
+| Things lost (copies apart) | 48 | 48 | 255 | 241 |
+| ...destroyed | not said | 4 | not said | 22 |
+| ...left behind | not said | 41 | not said | 201 |
+| ...taken | not said | 3 | not said | 18 |
+| Found by chance | 0 | 0 | 0 | 5 |
+| Brought back by a quest | 0 | 1 | 0 | 20 |
+| Quests begun | 0 | 7 | 0 | 103 |
+| ...failed | 0 | 4 | 0 | 70 |
+| ...ended by the seeker's death | 0 | 1 | 0 | 9 |
+| ...still open at the end | 0 | 1 | 0 | 4 |
+| Chronicle lines | 76,464 | 76,355 | 238,890 | 241,123 |
+| Export, MB | 82.04 | 81.89 | 230.47 | 232.99 |
+
+The ceilings of #144 hold (79 objects and 196 books at 300 years). Of the 99 quests that ended, 20
+succeeded, which is the one in five aimed for. There are 21 quests per world of 600 years where the
+design guessed 25, unevenly: 3 on seed 2 and 38 on seed 99. Of 35 quests after a thing somebody had
+already looked for, 9 succeeded.
+
+**A world of 300 years shows almost nothing**, as the design warned: three of the five seeds have no
+quest at all. **Most seekers belong to a great house**, 78 of 103, because crowns, jewels and arms
+pass through those families; 25 ruled at some time in their life. No copy came back, because a copy
+is sought only when nobody can read the work anywhere, and no reading returned with a book: a built
+world proves both.
+
+Schema 71. The history of a given seed changes. The seed-42 pin moves from `6d0179ec…` to
+`171105b4dc73f27835b0729297db0cf7502091b8274c8f629882e5e9175dbb75`, once, for the whole issue: the
+fates are written in the export, and a seeker on the road is not at home doing something else.
+
+## Who can read — issue #237 (24 December 2026)
+
+First step of the chain in `design-issues-237-242-books.md`.
+
+**A share of each town can read, and what the town has decides it**: its size, trade, monastery, scribes and
+books, by how far its realm honours learning. The share closes one fiftieth of the gap each year, so it moves
+over decades. It is kept on the settlement, because a number worked out afresh each year would jump. No random
+draw is made.
+
+**A sack lowers it at once**, by the share of people lost, on top of losing the people themselves: clerks flee
+first.
+
+**Readers replace fixed bonuses in copying.** How likely a book is to be copied, and how many copies a realm
+wants, follow its readers. The flat limit of five copies becomes one, plus one possible for every 400 readers
+in the realm's towns, eight at most. That eight guards the size of the export.
+
+**Books make readers and readers make copies.** Two bounds hold the pair: only eight books count towards a
+town's share, and only eight copies are ever made. At 600 years, on seeds 7 and 42, no town passes 25%.
+
+Measured on seeds 2, 7, 11, 42 and 99 at 300 years:
+
+| | Before | After |
+|---|---|---|
+| Books | 152 | 152 |
+| Copies | 188 | 268 |
+| People who could read, by world | not known | 9 to 14% |
+| Highest share in one town | not known | 24% |
+
+The first version wanted a further copy half the time and made 323, over the accepted 290; three times in ten
+holds it. Copies before are those counted for #144. Towns that keep a book read twice as much as towns of the
+same size that keep none: 8% against 4%.
+
+The yearly curve needs no new schema: a measure is a name the viewer already draws. The seed-42 pin moves from
+`171105b4…` to `2f781cd79a6c8457981980563de0e4d8c2e14df75690fc5c72bdb36e0124c3c6`.
+
+## A life is written by somebody, from something — issue #238 (24 December 2026)
+
+A biography in a book was a list: born, held these offices, died. It read the same whoever wrote it.
+It is now composed from the evidence, rules and selection behind a figure's own page, cut down to
+what the writer could have had.
+
+**Three bases.** A writer who knew the person is a `Witness`: up to four turning points, a few
+friends, and years off by two at most when memory slips. A writer who did not, in a town whose books
+name the person, works from the `Record`: two turning points, off by five. Anyone else has `Hearsay`:
+one turning point, no dates of office, off by twelve, and a line that says little was known. The rolls
+are still `Misremembers`, with more or less learning behind them. The basis is exported (schema 71).
+A life that was itself hearsay is not a record, or a second scribe would know more than the book they
+had read.
+
+**Nothing secret.** `PublicRecord` holds the chronicle's lines about one person up to a year. A plot
+counts from the year it came out, and a quarrel, a friendship or a betrayal once the chronicle tells
+of it. A test takes the undiscovered plots out of the world and gets the same book, word for word.
+
+**The page's sentences are not reused.** They speak of "the record" and "the chronicle" to a reader
+outside the world. A scribe is inside it, so `WrittenLives` has its own, each one a plain template the
+viewer can translate later.
+
+Measured on seeds 2, 7, 11, 42 and 99 at 300 years, before and after:
+
+| | Before | After |
+|---|---|---|
+| Books | 151 | 151 |
+| Biographies | 72 | 72 |
+| References in one, summed over its sections | 11.6 | 18.5 |
+| ...counting each entity once | 9.5 | 10.7 |
+| Characters in one | 311 | 567 |
+| Witness, Record, Hearsay | – | 46, 1, 25 |
+| Export, five files | 80.80 MB | 80.84 MB |
+
+**One life in 72 rests on a record.** Most lives are asked for by kin, and the few towns that own a book
+about a stranger mostly own hearsay. The basis works and is tested on a small case, but it will stay
+rare until towns keep more books.
+
+No draw outside the books moved: between the two exports of each seed, only the contents of
+biographies and the schema number differ. The seed-42 pin moves from `6d0179ec…` to
+`d55d90341954e357da18523d37e3c1c568a6bfd836db444c18a0330e5b44b722`, once.
+
+## Books that teach a trade — issue #240 (24 December 2026)
+
+A captain who stood at a siege, a master of ten years and a merchant with three good ventures can now
+leave a manual. The first two decide once, between 45 and 55, if they can read at all, and the book is
+then a `Composition` like any other. The merchant's replaces the itinerary they would have ordered, once.
+
+**A practice, not a claim.** The issue asks for a claim in a practice register. `ClaimRef` is about the
+sky and has a verdict, so a manual has a record of its own, `TomeTeaching`: the craft, and the sieges,
+works or roads behind it. It gives no town a craft, since that would change what happens.
+
+**One decision in a life.** Whether somebody reads, whether they would write and at what age come from a
+fork of their own. Rolling them each year would have made everybody an author in the end. A master is
+twice as likely to read as the town and an officer 0.7 times.
+
+Measured on seeds 2, 7, 11, 42 and 99 at 300 years:
+
+| | Before | After |
+|---|---|---|
+| Books | 153 | 165 |
+| Copies | 272 | 288 |
+| Siege manuals, craft manuals, route books | – | 4, 8, 9 |
+| Itineraries | 41 | 30 |
+| Manuals begun and not finished | – | 6 |
+
+Both are measured with the houses of letters (#241) in place. A manual is copied once at most: whoever
+wants a handbook of glazing blows glass. Copied like any other book, the manuals took the copies to 298,
+over the accepted 290.
+
+## Libraries and universities — issue #241 (24 December 2026)
+
+Second step of the chain in `design-issues-237-242-books.md`.
+
+**A town with books may be given a house for them.** Three kinds: a monastery library, a library, a university.
+Each is founded by a named person over some years, and is a record of its own, not the first of a general one
+for public buildings. A house raises how many works its town may keep, draws copies, and teaches.
+
+**The limit counts works, copies included.** A town without a house stops at 12 and a full town is sent no
+copy. A work whose original and copy are in one town is counted once.
+
+**A house is lost whole or not at all.** It rolls once, at the odds the disaster already used for each copy. If
+it falls, the number of works saved is drawn evenly from none to all. One event names every work lost.
+
+**Where this departs from the design:**
+
+- One house stands in a town at a time. A greater one takes in the lesser, whose record ends as `Raised`.
+- A monastery library adds nothing to the share who read: the monastery was already counted for that.
+- A war pauses the work. The deadline ends it if the war lasts.
+- A patron is learned from 0.60. The design gave no number, and 0.55 made 22 libraries where it expected 19 at
+  most.
+- In a sack, a book the army does not carry off waits for the roll of the house, with the rest.
+
+Measured on seeds 2, 7, 11, 42 and 99, all five together, and on seeds 7 and 42 at 600 years:
+
+| | 300 years before | 300 years after | 600 years before | 600 years after |
+|---|---|---|---|---|
+| Books | 152 | 153 | 232 | 230 |
+| Copies | 268 | 272 | 629 | 618 |
+| Towns keeping a book | 88 | 85 | 111 | 98 |
+| Most works in one town | 22 | 23 | 26 | 34 |
+| People who could read, by world | 9 to 14% | 9 to 16% | 10 and 12% | 11 and 14% |
+| Highest share in one town | 24% | 35% | 25% | 33% |
+| Monastery libraries founded | 0 | 7 | 0 | 5 |
+| Libraries founded | 0 | 17 | 0 | 42 |
+| Universities founded | 0 | 6 | 0 | 13 |
+| Houses abandoned with their town | 0 | 2 | 0 | 10 |
+| Houses destroyed | 0 | 0 | 0 | 2 |
+| Chronicle lines | 76,449 | 76,510 | 100,674 | 100,742 |
+| Export, MB | 80.94 | 81.01 | 94.71 | 94.85 |
+
+The ceilings hold (196 books and 290 copies at 300 years). **Books gather**: fewer towns keep one, and those with
+a house keep more. **No town passed 25% at 600 years before; now one reaches 33%**, which is the university's
+nine hundredths at work. **Universities are more common than the guess** of one per world at most: seeds 7 and 42
+have two each. **No house burned in 300 years**, as the design warned, and two did in 600, so a small built world
+proves the burning: of 200 fires 80 took the house, and 47% of its works were saved on average.
+
+Schema 73; 72 is left to a branch in progress. The history of a given seed changes. The seed-42 pin moves from
+`2f781cd7…` to `572829956052c01eb9f780a2d4299a1a1621cd14a4736908fdb921d1ade1c965`, once, for the whole issue: the
+houses are written in the export, books copy differently towards them, and more people read beside them.
+
+## A ladder for letters — issue #242 (24 December 2026)
+
+Third step of the chain in `design-issues-237-242-books.md`.
+
+**Five rungs, and the upper three are places in a house.** A copyist is a secretary after eight years, in a town.
+A library has one keeper. A university has three masters and one rector. The two lower rungs write no event, make
+no roll and change nothing else: seed 2, which has no library, keeps every event it had.
+
+**A post can be lost.** It ends with its house, or when its holder moves away or leaves letters. They are a
+secretary again, on a step of their own, so the record shows somebody who ended below their peak. This is why it
+is not a `RankStep`, which is never laid down.
+
+**An author's post weighs on the yearly chance of a copy**, by 0.02, 0.03 or 0.04, inside the clamp that was there.
+A bonus in the route score would have been the same for every destination and changed nothing.
+
+**What the design left open:**
+
+- Renown is one point for each book written and one for each copy made of one. A keeper needs none, a master one
+  and a rector two, as in the upper rungs of the army. Asking a keeper for a book left 17 of 32 houses with nobody
+  ever in a post: few scribes write, and fewer in a town with a library.
+- A secretary waits five years for a post and a master eight for the rector's place.
+- A keeper goes with the library into the university, as a master, whatever they have written.
+- A monastery's keeper is its armarian, whatever the form of government.
+- A town that passes to another realm ends the post of a keeper who does not go over with it.
+- Somebody who leaves letters and comes back keeps the years they had served.
+- A people written by an author can name the five rungs.
+
+Measured on seeds 2, 7, 11, 42 and 99, all five together, and on seeds 7 and 42 at 600 years:
+
+| | 300 years before | 300 years after | 600 years before | 600 years after |
+|---|---|---|---|---|
+| Books | 165 | 165 | 262 | 262 |
+| Copies | 288 | 290 | 638 | 639 |
+| Careers in letters | – | 869 | – | 1,238 |
+| Posts given: keeper, master, rector | – | 56, 9, 5 | – | 135, 24, 12 |
+| Houses that ever had somebody in a post | – | 25 of 32 | – | 51 of 60 |
+| People who reached a post | – | 59 | – | 148 |
+| ...and ended below their peak | – | 14 (24%) | – | 33 (22%) |
+| Posts lost with their house | – | 0 | – | 4 |
+| Books by somebody with a post | – | 7 | – | 17 |
+| Chronicle lines | 76,594 | 76,682 | 102,938 | 103,149 |
+| Export, MB | 98.43 | 98.57 | 113.21 | 113.44 |
+
+**The copies are exactly at the accepted 290**, so the next change that adds one has to take one away. **The weight
+of an author is hardly felt**: seven books in five worlds have it. Of the 70 posts given in 300 years, 39 ended with
+their holder's death and 16 were lost: nine to another career, and seven to a move.
+
+Schema 74. The history of a given seed changes. The seed-42 pin moves from `4b21ef00…` to
+`cf6a92e2b058dad91d1b979340c18d95ae956c4d9d885723462f7799d8493ec9`, once: the careers are written in the export,
+and posts have their events.
+
+## Faiths and endings in the author's words
+
+Authors asked for faiths identical to the ones they wrote, and for a last year that is the end of their world.
+
+- **A written faith can be closed** (`only`). The engine spreads, splits and replaces faiths, which is what an
+  author who wrote one religion for one people does not want. Closed both ways: nobody else takes it up.
+- **The engine's doctrines are hidden beside written beliefs.** Diet, dress or festivals that nobody wrote would
+  read as canon. For the same reason a written holy place has no composed description, and books quote the author.
+- **A realm hemmed in by closed faiths finds its own six times sooner**, or it could stay without any for centuries.
+- **The last day is applied after the last year**, not simulated in it. The years before it are the same with or
+  without it, which a test holds.
+- **No town outlasts it, some people may.** Who reached a boat is all that is recorded: what comes after is not
+  this history.
+- **Things lost that day have no event each.** Hundreds of lines saying the same would bury the day.
+- **A throne that may not pass by blood keeps the realm's first house.** The house of each chosen ruler used to be
+  shown as the ruling one.
+
+Schema 76. The history of a world without a pack does not change:
+the seed-42 pin moves only for the schema number, `description.byAuthor` and the new sentences.
+
+## Tales of the long dead — issue #239 (24 December 2026)
+
+Two scribes in five who begin a book now look first at what their town holds. If a work there names somebody dead
+for 50 years or more, they may write that person's legend. Whoever more works and copies in the town name is
+likelier to be chosen. Rank is not asked.
+
+**A tale starts from the book.** Each life now keeps the few facts it told (`LifeTold`): one turn with its year, a
+motive, a companion, an ending. A legend takes those of the last account in the town and changes one or two. A new
+deed or companion comes from the scribe's own realm. The next legend starts from this one. Where the book only
+mentions the person, the tale has the heaviest moment whose people and places that book names, or none.
+
+**It is said to be a tale, and never graded.** The book opens with "This is a tale about". The viewer puts a note
+above it and shows a person's later accounts apart from what they did. It says when only retellings remain, which
+it works out by following the sources back. Nothing says which account is right.
+
+**What an author wrote is not retold.** Nobody an author cast becomes a legend or a companion in one, and no battle
+of a written war is lent to anybody. In a world with a written history a tale gives no year of its own for a turn
+or an ending, since any year could be one the author wrote something in.
+
+**Where this departs from the design:**
+
+- A legend is a new kind of book, `TomeContentKind.Legend`. The design spoke of a second biography, but a reader
+  must be able to tell a tale from a life at once. A second legend of one person is a Tale, then a Lay, a Saga.
+- The 50 years are counted from the last account of any kind, wherever it is kept.
+- A legend is no record for a later biographer, as a life from hearsay is not.
+- `Told` is on every biography, so the page can compare lives with tales.
+
+Measured on seeds 2, 7, 11, 42 and 99 at 300 years, and on seeds 7 and 42 at 600:
+
+| | 300 years before | 300 years after | 600 years after |
+|---|---|---|---|
+| Books | 165 | 165 | 259 |
+| Copies | 288 | 288 | 620 |
+| Lives | 70 | 61 | 91 |
+| Legends | 0 | 9 | 22 |
+| Legends begun | 0 | 11 | 29 |
+| Export, five files | 98.431 MB | 98.437 MB | – |
+
+The nine legends stand in for nine lives, and no other event moved. The design guessed 14: fewer towns than it
+supposed hold a book that names somebody long dead. **Three accounts of one person are rare**: none of the nine
+subjects had a life of their own, and at 600 years one person has four accounts. So a small built world proves that
+each retelling starts from the last.
+
+Schema 75. The seed-42 pin moves from `4b21ef00…` to
+`4b7867d784d549859f8428ed904128ce4fd7552f266fb0ff5558e0c18156b972`, once.
+
+## Letters, legends and the last day together (24 December 2026)
+
+The three branches are joined at schema 76. Seeds 2, 7, 11, 42 and 99 at 300 years give 165 books and 290 copies
+between them, against ceilings of 196 and 290. The ceiling on copies is then raised to 320, to leave some room.
+
+**Whoever outlives the last day leaves their post**, since its house fell. The end is on their career and has no
+event, as with things lost that day. Somebody who died in it keeps the post they died in.
+
+The seed-42 pin is made again once for the three: `daa690c07cfab236cdbfce18dc2e5f43e80044b62ae7553cd6409da69ffabfcb`.
+
+## Town plans (24 December 2026)
+
+Coded from `design-town-plans.md`, sections 1 to 11: a plan on the page of every settlement, for every year, in two looks,
+with a file to save. Nothing changes in the engine or the export.
+
+**The port keeps the geometry of TownGeneratorOS and none of its coin tosses.** Walls, citadel, market, temples, trades
+and gates come from the chronicle. Its files stay under GPL v3 in their own folder.
+
+**What the design left open or got wrong:**
+
+- A river runs along the edges of the wards. Three wards meet at a corner, so a street that reached the bank had nowhere
+  to go on the far side. Two corners are joined wherever a street comes from each side, and the bridge stands there.
+- A wall beside a river stands on the bank. There is no wall on the side of the sea.
+- Gates have to be on the right side of the town. When 12 tries find no such plan, a road may go round. Then the citadel,
+  the river, the sea and the gates are given up in this order.
+- **A faith its author wrote gets only the temples its author gave it.** Some have none on purpose.
+- Ships do not leave by a gate, so a coastal route has none.
+- The slider opens on the last year, except in a world its author ended: every town would open as a ruin.
+- A disaster is written "an earthquake" in the chronicle, and only an earthquake or an eruption can take walls.
+
+The world map now hides the walls of a town from the year they fell.
+
+Measured on three worlds of 41, 76 and 63 towns: every town has a full plan, in 14 tries at most, and two have a road that
+goes round. The walls of the last year agree with the export everywhere. In a test of 450 difficult cases, fewer than 3%
+leave something out.
+
+## Town plans: houses, painting and maps (24 December 2026)
+
+Section 13 of `design-town-plans.md`. The first plans filled each ward with blocks. They are replaced by single houses, one
+for five inhabitants, and towns now appear on both maps when zooming in (section 12).
+
+- **A house is a rectangle against its street.** Trimming the sharp corners of a plot still left odd angles. The largest
+  rectangle that fits the plot is used instead, and the rest is yard.
+- **A river needs two banks in the street network.** With one shared corner, streets ended in the water and bridges stood
+  askew. Each bank has its own point, and a bridge goes straight across.
+- **Streets may not follow the shore for nothing, but they may follow it.** Forbidding the shore cost one town all its
+  roads. It is dearer, and the street is moved inland.
+- The painted look is ours. The generators that inspired it are closed, and none of their code was used.
+- The map draws a town between 1.5% and 4.6% of its own width, never over a neighbour. True to scale it could not be seen.
+
+## The planet's own ore and rivers (24 December 2026)
+
+A world made from a World Orogen planet now has the planet's mines and the planet's rivers. The terrain manifest gains
+`ore`, `rivers` and `eastWestPeriodic`. The designs are `design-ore-deposits.md` and `design-planet-rivers.md`.
+
+**Nothing else moves.** Seeds 2, 7, 11, 42 and 99 at 300 years give the same fingerprints as before, and the seed-42
+pin is not made again. The export has no new field, so the schema stays at 76.
+
+Three whole planets, history seed 42, 300 years, 4,096 units, before and after both changes:
+
+| | Planet 1 | Planet 2 | Planet 3 |
+|---|---|---|---|
+| Land regions with ore, by altitude, then by deposits | 25%, 25% | 39%, 31% | 31%, 31% |
+| Drawn river pieces beyond a polar circle | 72%, 11% | 21%, 2% | 97%, 17% |
+| Settlements | 45, 49 | 44, 50 | 22, 26 |
+| Of these, within 96 units of a drawn river | 4, 11 | 7, 24 | 2, 12 |
+| Known for mining | 2, 7 | 4, 7 | 2, 4 |
+| Wars | 7, 4 | 13, 14 | 6, 2 |
+
+The first line was counted outside the engine, from the planes. The rest comes from the exports.
+
+**Where this departs from the designs:**
+
+- The deposits' grid is one degree on a planet of 160,000 land cells, not a quarter of a degree. The bridge reads
+  whatever step the planet has.
+- The river file is JSON, not a packed block, so somebody else's generator can write one by hand. The server reads it
+  and writes it again before the engine sees it.
+- Two rivers meet only where they share a point **and** the water goes on. Two that end in the same lake do not meet.
+- A planet's manifest always says that it wraps. So the terrain digest of a planet without ore or rivers changes too.
+  Its history does not depend on the digest.
+- A baked copy now also keeps the latitudes of its source, which it used to lose.
+
+## Coats of arms (24 December 2026)
+
+Realms, houses and settlements have a coat of arms, drawn by the viewer from the world's facts and described in words
+in English and French. The design is `design-coats-of-arms.md`, with option A for its three questions. The engine, the
+export and the schema do not change, and worlds already written get arms too. These are rules number 1 (`ARMS_RULES`).
+
+**A shield can be read.** The outline is the people. A town's upper band is the colour of the realm that founded it,
+even after a conquest, and the figure is its trade or, failing that, its ground. A realm born of a revolt has the old
+arms in other colours inside a border. A realm that leaves that one has a label as well.
+
+Over 1,000 seeds of twelve realms each, two of them born of a revolt, no two realms share a field and a figure, and a
+figure never lies on a colour of its own kind. The code weighs 32 kB minified and the words 4 kB in each language, for a
+target of 60 kB before compression.
+
+**Where this departs from the design:**
+
+- A figure on a field of two colours takes on each part the colour of the other. It is the only way to keep light
+  on dark over both.
+- Patterns and most bands are for houses. A realm has one large figure, so houses and realms do not look alike.
+- A realm is known by a colour and never by silver or gold, which are only two. That is the colour its towns carry.
+- The tower stands for a fortified town with no trade on open ground. The file has no "strategic height" to show.
+- A town with neither trade, special ground nor walls gets a geometric figure at random.
+- Ten shield outlines are kept. The kite and the pavise were too narrow for three figures.
+- Thirteen bands and eleven divisions, not fifteen and twelve.
+- The viewer has a dark theme only. The shields were also looked at on a light page, outside the viewer.
+
+## Maps for a Vintage Story world (24 December 2026)
+
+`viewer/dev/export-game.mjs` draws a planet, or a part of it, as the pictures that WorldWeaver converts. The design is
+`design-game-maps.md`. The engine, the viewer and the schema do not change.
+
+- The converter sets the height of the world and the sea and makes the rivers, lakes and rocks. River beds dug into the
+  ground were coded, looked at and removed.
+- Hills come from Azgaar's generator, ported in one file that keeps its MIT licence. Its rounding down to whole numbers is
+  what ends a hill, and had to be ported too: without it some hills never stopped growing.
+- Orogen's dunes are 3 km apart, a crest every 30 blocks in the game. They are replaced by wider ones.
+- Great rivers get a valley that never rises on the way to the sea. This is not a river bed: the converter still makes the
+  water. Rivers often join in the middle of a line, so heights are worked out for each shared point and not for each line.
+- `--desert` changes the climate of the map around a realm's towns and nothing in its history.
+
 ## Histories that stream to disk and can be continued (24 December 2026)
 
 **The export is written as it is built.** The exporter used to assemble every row, then the whole
@@ -7697,3 +8290,59 @@ it. Without `OffscreenCanvas` or WebGL 2, the pictures are used.
 
 **The birth is asked for before the plates start,** for up to three seconds. Beside them it took 11 seconds,
 and 1.5 alone.
+
+## Several homelands, and the one on record (25 December 2026)
+
+The Prehistory tab always drew its homeland anew, over the whole planet. A world whose own record put its
+first people on one continent could therefore show them on another. `cradles.ts` now reads the record first:
+the roots of the census, the oldest culture of a pack's origins, or the oldest town of a written people.
+
+Several homelands are an option and never the default. Each is a founder band of 120 with a root tradition of
+its own. Lands less than 600 km apart, from the centre of a region to the next, are taken as one, because
+canoes join them within a few millennia. `StoneAgeCensus` accepts more than one root if all begin in year 0.
+
+"Culture" stays the name of a tradition here. Upstream means to replace the word, since it groups people by
+what they are skilled at, so it is not renamed on this side.
+
+## Bringing the two lines together (25 December 2026)
+
+Thirty upstream commits were merged into the branch with authored peoples, ore, rivers, town plans and
+game maps. Most of it was additive. These points needed a choice.
+
+**A world with authored peoples is not saved to be continued.** What the author wrote is dated against the
+last year, up to the day the world ends. More years would need another plan. `HistoryRun.CanContinue` says
+so, and the CLI writes no state file for such a world.
+
+**A census and a pack exclude each other.** Both found the first realms. The CLI refuses `--prehistory`
+with `--peoples`, and `WorldBuilder` refuses the pair as well.
+
+**Two farming models remain.** Prehistory now has cultivation of its own, which the viewer shows and hands
+to a history. `dev/find-origins.mjs` still uses `farmingModel.ts`, which also knows herds and flooded plains,
+because the origins of a pack are written in its terms. It turns the other one off, so that nobody eats twice.
+Origins found before the merge are not found again: the Stone Age underneath has changed.
+
+**Origin is one more filter of the timeline.** `eventChoices` counts and applies it, and it is kept and reset
+with the others. What an author wrote or asked for is never hidden as routine.
+
+**The planet upload carries both sets of layers.** In order: the census, the four planes, ore, rivers, the archive.
+
+The schema stays at 76. What upstream added to the export is optional, and upstream did not raise it either.
+
+## What the whole suite found before publication (25 December 2026)
+
+All 1,098 engine tests were run on the joined line. Three failed.
+
+**A party that never left had its site surveyed.** Expansion chose the ground first, sixty terrain reads, and
+only then found that the nearest town could not spare settlers. Seed 42 spent 75 surveys on 70 towns in 540
+years, 64.3 reads a town where 64 is the limit. The waste was always there; our histories have a few more such
+parties. The ground is now chosen once somebody is going. Six worlds were compared field by field before and
+after: only the count of reads and the time estimated from it differ, and the golden moved for those two numbers
+alone.
+
+**Two tests stood on one lucky event.** A reading lost with its last copy came from a single world of sixteen,
+and a sailor who stayed abroad from two voyages in seven hundred and thirty. Books that travel further moved both
+elsewhere. The rules hold as before, so each panel gained worlds where the event does happen: 33 and 52 for the
+copy, 17 for the sailor.
+
+A fourth test passed but took over twenty minutes, against one before. It read every figure of the export for every
+reading held, every year, and a millennium now keeps 837 readings held instead of 76. It reads each holding once.
