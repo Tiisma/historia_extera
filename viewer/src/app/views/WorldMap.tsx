@@ -16,7 +16,8 @@ import { useMapSurface } from '../components/useMapSurface';
 import { MapLayer, MapViewport, type OverlayScale } from '../components/MapViewport';
 import { WaysOnMap } from '../components/WaysOnMap';
 import TownsOnMap, { type MapTown, type Shown } from '../components/TownsOnMap';
-import { townWidths } from '../town/onMap.ts';
+import TownsInRelief from '../components/TownsInRelief';
+import { townWidths, widthsInRelief } from '../town/onMap.ts';
 import { labelFill, type MapNames } from '../mapLabels';
 import { realmPlaces, type RealmName } from '../realmLabels';
 import { wallsByTown } from '../walls';
@@ -38,7 +39,7 @@ import { navigate, yearHref } from '../router';
 import { markerDistanceSquared, settlementRadius, type Point } from '../mapView';
 import type { GroundLayer } from '../terrainCanvas';
 import { settlementOf, type World } from '../store';
-import { drawnAt } from '../ashore.ts';
+import { seenAt } from '../mooring.ts';
 import { SEASONED } from '../ways.ts';
 import { provinceAt, realmShapes, squaresOf } from '../borders';
 import { riverPaths } from '../mapDetail';
@@ -103,7 +104,7 @@ function link(from: Stroke, periodic: boolean): Stroke[] {
 
 /** What a year shows before the reader asks for the rest of it. */
 const YEAR_EVENTS = 3;
-const noTowns: MapTown[] = [];
+const noWidths: ReadonlyMap<string, number> = new Map();
 
 export function WorldMap({
   world, source, initialYear, episode, active,
@@ -302,7 +303,7 @@ export function WorldMap({
 
   // A port is drawn on the shore of the map, and so is all that belongs to it.
   const townPoint = (town: { x: number; z: number }) => {
-    const { x, z } = drawnAt(world, town);
+    const { x, z } = seenAt(world, town);
     return { x: toWorld(x, 'x'), y: toWorld(z, 'z') };
   };
 
@@ -511,13 +512,13 @@ export function WorldMap({
     };
   }, [
     data.world, standing, focus, showSettlements, showHarbours, harbours, showLandmarks, landmarks,
-    showLibraries, libraries, showHouses, houses, showRuins, ruins, showHolySites, independentHolySites, battles, episodePlace, shown,
+    showLibraries, libraries, showHouses, houses, showRuins, ruins, showHolySites, independentHolySites, battles, episodePlace, shown, ways,
   ]);
 
-  const widths = useMemo(
-    () => townWidths(data.settlements.map((town) => ({ id: town.id, peak: town.peakPopulation, ...townPoint(town) })), periodic),
-    [data, periodic],
-  );
+  const [widths, inRelief] = useMemo(() => {
+    const all = data.settlements.map((town) => ({ id: town.id, peak: town.peakPopulation, ...townPoint(town) }));
+    return [townWidths(all, periodic), widthsInRelief(all)];
+  }, [data, periodic, ways]);
   const planned = useMemo<MapTown[]>(() => {
     if (!showTownPlans) return [];
     const of = (settlement: Settlement) => ({ settlement, ...townPoint(settlement), width: widths.get(settlement.id)! });
@@ -527,7 +528,7 @@ export function WorldMap({
         ...of(entry.settlement), colour: colourOf(entry.civilizationId), faded: dimmed(entry.civilizationId),
       })) : []),
     ];
-  }, [showTownPlans, showRuins, ruins, showSettlements, dots, widths, colouring, focus, world]);
+  }, [showTownPlans, showRuins, ruins, showSettlements, dots, widths, colouring, focus, world, ways]);
 
   const realmNames = useMemo<RealmName[] | undefined>(() => {
     if (!showRealmNames) return;
@@ -577,7 +578,9 @@ export function WorldMap({
             towns={(view) => (
               <>
                 {!solid && view.globe && waysAt(view.globe.lines, view.globe.project)}
-                <TownsOnMap world={world} towns={solid ? noTowns : planned} year={year} view={view} onShown={setShown} />
+                {view.relief
+                  ? <TownsInRelief world={world} towns={planned} ways={ways} widths={showTownPlans ? inRelief : noWidths} year={year} view={view.relief} onShown={setShown} />
+                  : !solid && <TownsOnMap world={world} towns={planned} year={year} view={view} onShown={setShown} />}
               </>
             )}
             yearControls={

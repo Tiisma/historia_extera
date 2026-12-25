@@ -163,7 +163,16 @@ those maps (`countries.ts`) by the climate usual around them and by the ground.
 The 3D button opens `historia-land.html`, a second page for `GlobeViewport.tsx` with the same interface as the globe's.
 `historia-land.js` builds the planet from square tiles, finer towards the reader, with the heights and pictures the
 same workers dig. Borders, rivers and roads are painted on the tiles, and marks and names are placed over them and hidden
-behind mountains. The camera turns about a place on the ground. Towns are marks there and have no plans yet.
+behind mountains. The camera turns about a place on the ground. Towns stand in it
+as soon as they are 30 pixels wide, and are marks from farther away.
+
+`TownsInRelief.tsx` chooses the towns in view and builds them one at a time while the page is idle, from the same layout
+and state as their plans. `town/solid.ts` gives a plan its heights: walls, pitched roofs, ramparts, towers, gates, bridges
+and trees. `townGround` in `town/painted.ts` draws the streets, fields and water under it. `historia-towns.js` puts both in
+the scene, bends them with the planet and lights the windows at night. `historia-level.js` levels the ground
+under every town that ever stands, at the height `town/groundAt.ts` finds, so the ground does not change with the year.
+`mooring.ts` moves ports, by 95 km at most, onto the shore of the fine ground, on every map. `town/arrivals.ts` leads the
+roads of the map to the nearest gate or street.
 
 The Satellite terrain, the default in 3D, shows the ground as from space. `historia-satellite.js` colours it in the same
 workers, from the countries around a place, its inferred climate, its height, slope and rivers. The colours carry no

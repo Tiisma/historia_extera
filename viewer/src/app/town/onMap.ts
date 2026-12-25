@@ -17,6 +17,24 @@ export function widthFor(peak: number, nearest: number): number {
   return Math.min(wide, nearest * 0.8);
 }
 
+/** How wide a town is drawn in the relief if it has the room, in kilometres: a hamlet some thirteen, a great city sixty. */
+export const widthInRelief = (peak: number): number => 13 + 47 * Math.min(1, Math.max(0, (Math.sqrt(homesFor(peak)) - 4) / 55));
+
+/** The width of every town in the relief. */
+export function widthsInRelief(towns: readonly Placed[]): Map<string, number> {
+  const [around, down] = [400.3, 200.15];
+  return new Map(towns.map((town) => {
+    let nearest = Infinity;
+    for (const other of towns) {
+      if (other === town) continue;
+      const dx = other.x - town.x;
+      const narrow = Math.sin((Math.PI * (town.y + other.y)) / 200);
+      nearest = Math.min(nearest, Math.hypot((dx - 100 * Math.round(dx / 100)) * around * narrow, (other.y - town.y) * down));
+    }
+    return [town.id, Math.min(widthInRelief(town.peak), Math.max(2, nearest * 0.8))];
+  }));
+}
+
 export interface Placed { id: string; x: number; y: number; peak: number }
 
 /** The width of every town. Two neighbours never lie on one another. */
@@ -47,6 +65,20 @@ export function chooseTowns<T extends { pixels: number }>(inView: readonly T[]):
       if (full) plans++;
       return { town, detail: full ? 'plan' : 'silhouette' };
     });
+}
+
+/** In the relief, `whole` has what is only seen from near, such as merlons and every tree. */
+export type ReliefDetail = 'whole' | 'simple';
+export const reliefFrom = 30;
+export const wholeFrom = 190;
+export const mostInRelief = 26;
+export const mostWhole = 7;
+
+export function chooseInRelief<T extends { pixels: number }>(inView: readonly T[]): { town: T; detail: ReliefDetail }[] {
+  return inView.filter(({ pixels }) => pixels >= reliefFrom)
+    .sort((a, b) => b.pixels - a.pixels)
+    .slice(0, mostInRelief)
+    .map((town, i) => ({ town, detail: town.pixels >= wholeFrom && i < mostWhole ? 'whole' : 'simple' }));
 }
 
 /**

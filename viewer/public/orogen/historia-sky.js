@@ -43,8 +43,38 @@ export const CLOUD = `
         return textureLod(uClouds, at, 0.0).r;
     }`;
 
+/** The light on a place at `at`, whose up is given: from the sky, and from the sun where neither ground nor cloud is before it. */
+export const SUNLIT = `
+    uniform sampler2D uShade; uniform mat4 uShadeAt; uniform float uShadeTexel, uShaded;
+    /** How much of the sun gets past the ground, from 0 to 1. */
+    float sunAt(vec3 at, vec3 normal) {
+        if (uShaded <= 0.0) return 1.0;
+        vec3 spotAt = (uShadeAt * vec4(at + (2.2 * normal + uSun) * uShadeTexel, 1.0)).xyz;
+        vec2 edge = min(spotAt.xy, 1.0 - spotAt.xy);
+        if (min(edge.x, edge.y) <= 0.0) return 1.0;
+        vec2 spot = spotAt.xy * ${SHADOWS.toFixed(1)} - 0.5, part = fract(spot), corner = floor(spot) + 0.5;
+        float lit = 0.0;
+        // Sixteen dots, the outer ones by how far the place lies towards them.
+        for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) {
+            float wide = (i == -1 ? 1.0 - part.x : i == 2 ? part.x : 1.0) * (j == -1 ? 1.0 - part.y : j == 2 ? part.y : 1.0);
+            lit += wide * step(spotAt.z, textureLod(uShade, (corner + vec2(i, j)) / ${SHADOWS.toFixed(1)}, 0.0).r);
+        }
+        return mix(1.0, lit / 9.0, uShaded * smoothstep(0.0, 0.08, min(edge.x, edge.y)));
+    }
+    /** The normal is the slope the light finds, and the lie the slope as it is drawn. Gives the share of the sun back too. */
+    vec3 lightOn(vec3 at, vec3 up, vec3 normal, vec3 lie, out float sun) {
+        float high = dot(up, uSun);
+        sun = smoothstep(-0.02, 0.07, high) * sunAt(at, lie);
+        if (uCloudy > 0.0) sun *= 1.0 - 0.5 * uCloudy * smoothstep(CLEAR, FULL, cloudOver(normalize(at + uSun * uCloudHigh / max(0.25, high))));
+        // The eye gets used to a low sun, so the ground does not go dark with it at once.
+        float lit = sun * max(0.0, dot(normal, uSun)) / (0.36 + 0.64 * max(0.0, high));
+        return mix(vec3(0.17, 0.19, 0.29), vec3(0.34, 0.37, 0.43), dayAt(up)) * (0.6 + 0.4 * dot(normal, up)) + 0.76 * sunlight(high) * lit;
+    }
+    /** How dark it is: people light their lamps before the sun is quite down. */
+    float nightAt(vec3 up) { return 1.0 - smoothstep(-0.06, 0.14, dot(up, uSun)); }`;
+
 // Whole numbers, as each corner is asked for by eight cells and must answer them all alike.
-const NOISE = `
+export const NOISE = `
     float slope(ivec3 at, vec3 f) {
         uvec3 q = uvec3(at + 32768) * uvec3(1597334677u, 3812015801u, 2798796415u);
         uint h = (q.x ^ q.y ^ q.z) * 1597334677u;

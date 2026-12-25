@@ -7,12 +7,15 @@ import { stateAt } from '../town/state.ts';
 import { paintedShapes, paintOf, townSilhouette } from '../town/painted.ts';
 import { reachOf } from '../town/svg.ts';
 import type { Settlement } from '../types';
+import type { ReliefView } from './TownsInRelief';
 
 /** Where a point of the map goes in the drawing, and how many pixels one unit of the map is there. */
 export interface TownView {
   /** `wide` is how much longer a step east is there than on the square map. */
   lay: (point: Point, width: number) => { matrix: number[]; pixels: number; wide?: number } | null;
   /** On a globe: where a point of the map is seen, if it is, and how wide a line of one unit is drawn. */
+  /** In the relief, towns stand on the ground itself. */
+  relief?: ReliefView;
   globe?: { project: (point: Point) => Point | null; lines: number };
 }
 

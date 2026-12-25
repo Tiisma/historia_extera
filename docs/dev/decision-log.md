@@ -8492,6 +8492,22 @@ gave straight lines over hills. The viewer now looks for each way again on place
 It is drawing only. Journeys take as long as before, and the export does not change. The search took 4 s for 142 ways and
 10 s for 381, in a worker, after the ground had been dug. Until then the map shows the coarse ways.
 
+### Towns stand in the relief
+
+The 3D view now builds the towns whose plans the map already draws:
+
+- They are larger than life, or nobody would find them: about 13 km for a hamlet and up to 60 km for a great city.
+  Neighbours too close for that are drawn smaller so that they do not overlap.
+- Relief drawn twenty times too high would tilt every street, so the ground is level under a town and slopes back to
+  the relief around it. It is level in every year, even before the town is founded, so the land keeps its shape.
+- The chronicle knows a port only by a coarse cell. On the fine ground some lay up to 60 km out at sea, so they are moved
+  to the shore and kept apart.
+- At most 26 towns stand at once, and only the 7 nearest have every detail.
+- Windows are lit in the evening for as many houses as have people in them. Ruins stay dark.
+
+It is drawing only, and the export does not change. A road may still cross the river of a plan without a bridge where no
+gate can be reached on dry ground. How smoothly the view runs was not measured on a real graphics card.
+
 ## Real ways, as an option (25 December 2026)
 
 Journeys and marches were charged the straight distance wherever no road was built, across bays and ranges alike.

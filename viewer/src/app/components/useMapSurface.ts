@@ -8,6 +8,7 @@ import type { PlanetTerrain } from '../evolution/terrain';
 import type { DecodedRaster, World } from '../store';
 import { alongGround, linesOf, waysOf, type Stretch } from '../ways.ts';
 import { BIOME_ORDER } from '../types';
+import { moor, moorTowns } from '../mooring.ts';
 import { terrainCanvas, type GroundLayer } from '../terrainCanvas';
 
 interface Painter {
@@ -127,12 +128,16 @@ export function useMapSurface(world: World, source: string, layer: GroundLayer, 
   useEffect(() => {
     if (!ground || !bordered || trodden.has(raster)) return;
     let wanted = true;
-    const found = waysOf(world), { order, lines, towns } = linesOf(world, found);
-    ground.ways(lines, towns).then(lines => {
-      const along = alongGround(world, found, order, lines);
+    const find = async () => {
+      const moved = await moorTowns(world, ground.land());
+      const found = waysOf(world), { order, lines, towns } = linesOf(world, found, moved);
+      const along = alongGround(world, found, order, await ground.ways(lines, towns));
+      // Towns and ways change places together.
+      moor(world, moved);
       trodden.set(raster, along);
       if (wanted) setWays(along);
-    }).catch(console.error);
+    };
+    find().catch(console.error);
     return () => { wanted = false; };
   }, [ground, bordered, raster, world]);
   const land = useMemo(() => ground?.land(look), [ground, look]);

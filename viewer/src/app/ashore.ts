@@ -1,4 +1,5 @@
 import type { World } from './store.ts';
+import type { Settlement } from './types.ts';
 
 /** The furthest a port is moved, in cells of the map: the engine finds the sea on a coarser grid than this. */
 const FAR = 5;
@@ -16,12 +17,14 @@ export function drawnAt(world: World, place: Place): Place {
   let ports = known.get(world);
   if (!ports) {
     ports = new Map(world.export.settlements
-      .filter(({ site }) => site === 'Coastal' || site === 'Harbour' || site === 'Estuary')
+      .filter(isPort)
       .map((town) => [`${town.x},${town.z}`, ashore(world, town)]));
     known.set(world, ports);
   }
   return ports.get(`${place.x},${place.z}`) ?? place;
 }
+
+export const isPort = ({ site }: Settlement) => site === 'Coastal' || site === 'Harbour' || site === 'Estuary';
 
 function ashore({ export: { world }, raster }: World, town: Place): Place {
   const { resolution } = raster;
