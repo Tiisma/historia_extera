@@ -324,9 +324,11 @@ export function WorldMap({
     const found = world.indices.eventsByYear[String(year)] ?? [];
     return found
       .map((index) => data.events[index])
-      .filter((event) => event.significance !== 'Routine')
+      // Ordinary life among the first peoples is all there is to tell of the years before the realms.
+      .filter((event) => event.significance !== 'Routine' || event.kind.startsWith('Early'))
       // The few shown first are the ones that mattered most. The sort keeps their order otherwise.
-      .sort((a, b) => Number(b.significance === 'Notable') - Number(a.significance === 'Notable'));
+      .sort((a, b) => Number(b.significance === 'Notable') - Number(a.significance === 'Notable')
+        || Number(a.kind.startsWith('Early')) - Number(b.kind.startsWith('Early')));
   }, [data, world, year]);
   const line = (event: (typeof yearEvents)[number]) => (
     <li key={event.id} className="text-xs leading-relaxed">
