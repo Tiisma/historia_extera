@@ -213,4 +213,5 @@ bundle.
 | claim transmission | `ClaimTransmission.cs`, `Tomes.cs` | derived from surviving carriers; draws no randomness |
 | export field | `WorldExport.cs`, `WorldExporter.cs`, `viewer/src/app/types.ts` | schema bump, compatibility, fingerprint |
 | historical rendering | `viewer/src/app/timeline.ts`, relevant view | event replay and final-state distinction |
-| native lifecycle | `ViewerServer.swift`, build script | writable paths, cache identity, packaged tools |
+| native lifecycle | `ViewerServer.swift`, `MainWindow.cs`, build scripts | writable paths, cache identity, packaged tools |
+| generator endpoints | `viewer/dev/world-generator.mjs`, `src/HistoryEngine.LocalServer/` | both sides, file names, limits |

@@ -174,11 +174,21 @@ export function worldGenerator() {
     name: 'historia:world-generator',
     hooks: {
       'astro:config:setup': ({ command, injectRoute, updateConfig }) => {
-        // `build` and `preview` get nothing at all — not the route, not the endpoint.
+        // The Windows app answers these addresses itself, so its build gets the page but not
+        // the endpoint. See tools/build_windows_release.ps1.
+        const app = command === 'build' && process.env.HISTORIA_APP === '1';
+        updateConfig({ vite: { define: { 'import.meta.env.HISTORIA_APP': JSON.stringify(app) } } });
+        if (app) injectRoute({ pattern: '/new', entrypoint: './dev/new.astro' });
+
+        // Any other `build`, and `preview`, get nothing at all — not the route, not the endpoint.
         if (command !== 'dev') return;
 
         injectRoute({ pattern: '/new', entrypoint: './dev/new.astro' });
         updateConfig({ vite: { plugins: [generatorEndpoint()] } });
+      },
+      'astro:build:done': async ({ dir }) => {
+        // Worlds are the reader's own, and the app opens them where they are.
+        if (process.env.HISTORIA_APP === '1') await rm(new URL('worlds/', dir), { recursive: true, force: true });
       },
     },
   };
