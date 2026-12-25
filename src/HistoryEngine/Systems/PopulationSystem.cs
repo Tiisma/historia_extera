@@ -128,6 +128,10 @@ public sealed class PopulationSystem : ISystem
         // quietly hand the world's first realm the best land.
         Hinterland hinterland = Hinterland.Survey(world);
 
+        // And the routes once more, indexed by town, for the craft each trade stands on: the supply
+        // question walks a settlement's neighbours several times, and the table only once here.
+        RouteNeighbours routes = RouteNeighbours.Survey(world);
+
         foreach (Civilization civilization in world.ActiveCivilizations())
         {
             Culture culture = world.CultureOf(civilization);
@@ -138,7 +142,8 @@ public sealed class PopulationSystem : ISystem
                 Region region = world.Regions[settlement.RegionId];
                 double harvest = world.Harvest.QualityAt(region, year);
 
-                double capacity = CapacityOf(
+                CraftAvailability crafts = Crafts.RequiredAvailability(world, settlement, routes);
+                SettlementSupport support = SupportFor(
                     world,
                     civilization,
                     culture,
@@ -146,11 +151,13 @@ public sealed class PopulationSystem : ISystem
                     region,
                     harvest,
                     traffic.At(settlement.Id),
-                    hinterland.ShareFor(world, settlement));
+                    hinterland.ShareFor(world, settlement),
+                    crafts.Shortfall);
+                settlement.ObserveCraftSupply(year, crafts, support.FromTrade);
 
                 // Logistic: approaches zero at capacity, negative beyond it, and steeper on the
                 // way down than up.
-                double headroom = 1.0 - (settlement.Population / capacity);
+                double headroom = 1.0 - (settlement.Population / support.Capacity);
                 double rate = headroom >= 0.0
                     ? BaseGrowthRate * headroom
                     : BaseGrowthRate * headroom * DeclineSharpness;
@@ -195,6 +202,9 @@ public sealed class PopulationSystem : ISystem
     /// <para><paramref name="landShare"/> is the fraction of the surrounding country this
     /// settlement feeds itself from rather than a neighbour — see <see cref="Hinterland"/>. One
     /// means nothing else is near enough to compete.</para>
+    ///
+    /// <para><paramref name="craftShortfall"/> is the share of the settlement's required crafts it
+    /// cannot hold — see <see cref="Crafts.Shortfall"/>. Zero leaves the trade's yield whole.</para>
     /// </remarks>
     public static double CapacityOf(
         WorldState world,
@@ -204,9 +214,11 @@ public sealed class PopulationSystem : ISystem
         Region region,
         double harvest,
         double routeTraffic,
-        double landShare) =>
-        SupportFor(world, civilization, culture, settlement, region, harvest, routeTraffic, landShare)
-            .Capacity;
+        double landShare,
+        double craftShortfall) =>
+        SupportFor(
+            world, civilization, culture, settlement, region, harvest, routeTraffic, landShare,
+            craftShortfall).Capacity;
 
     /// <summary>
     /// The same calculation as <see cref="CapacityOf"/>, itemised.
@@ -229,7 +241,8 @@ public sealed class PopulationSystem : ISystem
         Region region,
         double harvest,
         double routeTraffic,
-        double landShare)
+        double landShare,
+        double craftShortfall)
     {
         SettlementSpecialization specialization = settlement.Specialization;
 
@@ -238,14 +251,28 @@ public sealed class PopulationSystem : ISystem
                           * Specializations.FertilityWeight(specialization)
                           * landShare;
 
+        // Inherited communities already work a measured catchment. Its yield includes
+        // local skills, stocks and crop selection. The generic field estimate would
+        // erase both fishing economies and the distinction between gatherers and growers.
+        if (settlement.Inherited is { } source)
+            fromLand = source.Land + source.Water + source.Crops;
+
         // What the roads bring in. A settlement no route reaches gets nothing here and lives on its
         // fields alone, which is what keeps the great majority of settlements villages.
         double fromTrade = routeTraffic * Specializations.ImportReliance(specialization);
 
         double fromSite = Specializations.SiteCapacity(specialization);
 
+        // A trade nobody can practise does not yield in full (#253). The two terms the trade earns
+        // take the drag; the land does not, because the fields feed a place whatever it is known for.
+        double practised = Crafts.YieldFromCraftSupply(craftShortfall);
+        fromTrade *= practised;
+        fromSite *= practised;
+
         // A poor year bites in proportion to how exposed the settlement's trade is to it.
         double sensitivity = Specializations.HarvestSensitivity(specialization);
+        if (settlement.Inherited is { } local && 0.18 + 1.04 * harvest < 1)
+            sensitivity *= 1 - .35 * local.Preservation;
         double modifier = DetMath.Lerp(1.0, DetMath.Lerp(0.18, 1.22, harvest), sensitivity);
 
         // Overextension. A realm can only feed and defend so far from its seat, and how far

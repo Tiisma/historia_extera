@@ -11,7 +11,7 @@
  */
 
 /** The schema the current engine writes. `compat.ts` has the oldest one the viewer reads. */
-export const SCHEMA_VERSION = 63;
+export const SCHEMA_VERSION = 69;
 
 /**
  * Whether an event carries the history or merely records a life.
@@ -40,6 +40,11 @@ export type EntityKind =
   | 'hol';
 
 export interface WorldExport {
+  prehistory?: {
+    census: import('./evolution/stoneInheritance.ts').StoneInheritance;
+    cultures: { lineage: number; id: EntityId }[];
+    settlements: { region: number; id: EntityId; tier: SettlementTier }[];
+  };
   schemaVersion: number;
   meta: ExportMeta;
   world: ExportWorld;
@@ -336,6 +341,67 @@ export interface ExportCosmology {
   checks: ExportCosmologyCheck[];
 }
 
+export type FormationStageKind =
+  | 'Disk'
+  | 'Planetesimals'
+  | 'Embryos'
+  | 'HostGiant'
+  | 'MoonCloud'
+  | 'GiantImpact'
+  | 'HomeMoons'
+  | 'MagmaOcean'
+  | 'FirstRain'
+  | 'Bombardment'
+  | 'Continents'
+  | 'Life'
+  | 'Oxygen'
+  | 'Supercontinent';
+
+/** One stage of how the world formed, dated in millions of years from the birth of its star. */
+export interface FormationStage {
+  kind: FormationStageKind;
+  startMyr: number;
+  durationMyr: number;
+  /** The body the stage is about, where it is about one. */
+  massEarth?: number;
+  count?: number;
+}
+
+/** What a seed says about its world before anything is simulated. */
+export interface WorldBirth {
+  name: string;
+  kind: WorldKind;
+  designation: string;
+  parentName?: string;
+  formation: FormationStage[];
+  /** Where its night sky comes from. */
+  galaxy: ExportGalaxy;
+  star: BirthStar;
+  /** For a moon, the giant it circles. */
+  home: Orbit;
+  neighbours?: Orbit[];
+  /** The world's own moons. */
+  moons?: BirthMoon[];
+}
+
+export interface BirthStar {
+  class: StarSpectralClass;
+  radiusSolar: number;
+  luminositySolar: number;
+}
+
+export interface BirthMoon {
+  orbitalDistanceEarthRadii: number;
+  massEarth: number;
+}
+
+export interface Orbit {
+  semiMajorAxisAu: number;
+  massEarth: number;
+  /** Given for the neighbours. */
+  radiusEarth?: number;
+}
+
 export interface ExportWorld {
   /** The world's own proper name: the planet, or the moon this history is set on. */
   name: string;
@@ -369,6 +435,10 @@ export interface ExportWorld {
   capabilities: string;
   raster: ExportRaster;
   rivers: ExportRiver[];
+  /** Only on a world built on a whole planet, by an engine that exports it. */
+  relief?: ExportRelief;
+  /** Absent from exports older than the formation account. */
+  formation?: FormationStage[];
 }
 
 /**
@@ -398,6 +468,17 @@ export interface ExportRaster {
   height: string;
   biome: string;
   flags: string;
+}
+
+/**
+ * A planet's elevation in metres, as steps from the cell to the west: every low byte, then every
+ * high byte. Below zero is sea. `lakes` has one bit a cell, lowest first.
+ */
+export interface ExportRelief {
+  width: number;
+  height: number;
+  elevation: string;
+  lakes: string;
 }
 
 export const FLAG_RIVER = 1;
@@ -1037,7 +1118,19 @@ export interface HolySite {
   description?: HolySiteDescription;
 }
 
-export type ArtifactKind = 'Regalia' | 'Weapon' | 'Relic' | 'Tome' | 'Idol' | 'Jewel';
+/**
+ * `Armor` is produced from #255 on, `Clothing` from #261 on; older exports simply never contain
+ * them.
+ */
+export type ArtifactKind =
+  | 'Regalia'
+  | 'Weapon'
+  | 'Relic'
+  | 'Tome'
+  | 'Idol'
+  | 'Jewel'
+  | 'Armor'
+  | 'Clothing';
 
 export const ARTIFACT_LABELS: Record<ArtifactKind, string> = {
   Regalia: 'Regalia',
@@ -1046,6 +1139,8 @@ export const ARTIFACT_LABELS: Record<ArtifactKind, string> = {
   Tome: 'Book',
   Idol: 'Idol',
   Jewel: 'Jewel',
+  Armor: 'Armour',
+  Clothing: 'Garment',
 };
 
 export type TomeContentKind =
@@ -1094,6 +1189,11 @@ export interface TomeCopy {
   lostYear?: number;
   /** What ended it — a sack, an abandonment, a fire. Absent while it survives. */
   lostCause?: string;
+  /**
+   * True for a gilded and painted copy, a treasure rather than a working text (#273). Absent for
+   * a plain one, and always absent in exports before schema 68.
+   */
+  illuminated?: boolean;
 }
 
 /** Contents fixed when the tome was made; later history never rewrites them. */
@@ -1155,6 +1255,8 @@ export interface Artifact {
   ownerId?: EntityId;
   lostYear?: number;
   provenance: Provenance[];
+  /** True for a garment whose cloth was dyed (#262; schema 68); absent otherwise and in older exports. */
+  dyed?: boolean;
 }
 
 /**
@@ -1189,7 +1291,8 @@ export type SettlementSpecialization =
   | 'Mining'
   | 'Trade'
   | 'Crafts'
-  | 'Shrine';
+  | 'Shrine'
+  | 'Military';
 
 export const SPECIALIZATION_LABELS: Record<SettlementSpecialization, string> = {
   None: '—',
@@ -1200,6 +1303,7 @@ export const SPECIALIZATION_LABELS: Record<SettlementSpecialization, string> = {
   Trade: 'Trade',
   Crafts: 'Craftwork',
   Shrine: 'Pilgrimage',
+  Military: 'Military',
 };
 
 /**
@@ -1266,6 +1370,21 @@ export interface Settlement {
    * and for any export written before schema 15.
    */
   support?: Support;
+  /** Dated population-step observations, present only if trade craft supply changed. */
+  craftSupplyChanges?: CraftSupplyChange[];
+}
+
+export interface CraftSupplyChange {
+  year: number;
+  specialization: SettlementSpecialization;
+  initialShortage: boolean;
+  unavailable?: Craft[];
+  becameUnavailable?: Craft[];
+  becameAvailable?: Craft[];
+  /** Carrying capacity contributed by trade under the year's actual craft supply. */
+  tradeSupport: number;
+  /** Trade contribution with prior supply that same year, or full supply on initial shortage. */
+  tradeSupportWithoutChange: number;
 }
 
 /** Where the greater part of a settlement's living comes from. */
@@ -1346,7 +1465,10 @@ export type DeathCause =
   | 'Childbirth'
   | 'Plague'
   | 'Disaster'
-  | 'Poisoning';
+  | 'Poisoning'
+  | 'Duel'
+  /** Drowned or wrecked on a passage by sea (schema 67). */
+  | 'LostAtSea';
 
 export const DEATH_LABELS: Record<DeathCause, string> = {
   Unknown: 'unknown causes',
@@ -1360,6 +1482,8 @@ export const DEATH_LABELS: Record<DeathCause, string> = {
   Plague: 'plague',
   Disaster: 'a disaster',
   Poisoning: 'poisoning',
+  Duel: 'a quarrel settled with steel',
+  LostAtSea: 'the sea',
 };
 
 export type Sex = 'Female' | 'Male';
@@ -1426,6 +1550,14 @@ export const CRAFT_GRADE_LABELS: Record<CraftGrade, string> = {
   Apprentice: 'Apprentice',
   Journeyman: 'Journeyman',
   Master: 'Master',
+};
+
+/** The sea kept its own ladder, and the engine words it the same way (#260). */
+export const SAILOR_GRADE_LABELS: Record<CraftGrade, string> = {
+  None: 'Not of a trade',
+  Apprentice: "Ship's boy",
+  Journeyman: 'Mariner',
+  Master: 'Master mariner',
 };
 
 /**
@@ -1514,7 +1646,17 @@ export interface Campaign {
   promotionYear?: number;
 }
 
-export type JourneyKind = 'Visit' | 'Trade' | 'Pilgrimage' | 'Mission' | 'Wandering' | 'Campaign';
+export type JourneyKind =
+  | 'Visit'
+  | 'Trade'
+  | 'Pilgrimage'
+  | 'Mission'
+  | 'Wandering'
+  | 'Campaign'
+  /** A sailor's season along a coastal passage (schema 67). */
+  | 'Voyage'
+  /** A master mason called to a built work away from home (#257; schema 68). */
+  | 'Works';
 
 export const JOURNEY_KIND_LABELS: Record<JourneyKind, string> = {
   Visit: 'Visit',
@@ -1523,6 +1665,8 @@ export const JOURNEY_KIND_LABELS: Record<JourneyKind, string> = {
   Mission: 'Mission',
   Wandering: 'Wander-years',
   Campaign: 'March to war',
+  Voyage: 'At sea',
+  Works: 'Called to the works',
 };
 
 /** How a journey ended. Most end the dull way; the other two are why the road is worth drawing. */
@@ -1603,6 +1747,35 @@ export const BOND_LABELS: Record<BondKind, string> = {
   Betrayer: 'Turned on them',
 };
 
+const OTHER_SIDE: Partial<Record<BondKind, BondKind>> = {
+  Parent: 'Child',
+  Child: 'Parent',
+  Patron: 'Client',
+  Client: 'Patron',
+  Mentor: 'Apprentice',
+  Apprentice: 'Mentor',
+  Guardian: 'Ward',
+  Ward: 'Guardian',
+};
+
+/**
+ * What the other person is to the one holding the bond.
+ *
+ * The engine records each directional kind as the holder's own role: a mother's bond to her son
+ * carries `Parent`, an apprentice's bond to their master carries `Apprentice`. A page that lists
+ * people beside a figure means the reverse — "Volos, parent" — so every label shown next to the
+ * other person goes through here. `Betrayer` is the exception the engine already writes from the
+ * other side ("this person turned on the holder"), and symmetric kinds read the same either way.
+ */
+export function otherRole(kind: BondKind): BondKind {
+  return OTHER_SIDE[kind] ?? kind;
+}
+
+/** The label for a bond kind, read as what the other person is to the holder. */
+export function bondRoleLabel(kind: BondKind): string {
+  return BOND_LABELS[otherRole(kind)];
+}
+
 export type BondCause =
   | 'Unknown'
   | 'Kinship'
@@ -1653,7 +1826,10 @@ export type MemoryKind =
   | 'Conspiracy'
   | 'Wonder'
   | 'Siege'
-  | 'Hardship';
+  | 'Hardship'
+  | 'Friendship'
+  | 'Courtship'
+  | 'Heartbreak';
 
 export const MEMORY_LABELS: Record<MemoryKind, string> = {
   Bereavement: 'Bereavement',
@@ -1673,6 +1849,9 @@ export const MEMORY_LABELS: Record<MemoryKind, string> = {
   Wonder: 'Wonder',
   Siege: 'Siege endured',
   Hardship: 'Lived through it',
+  Friendship: 'Friendship',
+  Courtship: 'Courtship',
+  Heartbreak: 'Heartbreak',
 };
 
 export type ResidenceReason =
@@ -1763,6 +1942,8 @@ export interface FigureInjury {
   year: number;
   severity: InjurySeverity;
   recoveryYear: number;
+  travelRestrictedYears?: number[];
+  delayedDepartures?: { year: number; undertakingId: number; destinationId: EntityId; viaId?: EntityId }[];
   permanent: boolean;
   detail: string;
 }
@@ -2306,6 +2487,8 @@ export interface Figure {
   deathCause: DeathCause;
   /** Specific form of the cause when known, such as a named plague or a flood. */
   deathDetail?: string;
+  /** The byname posterity gave them at death — "the Pious". Schema 64+. */
+  epithet?: string;
   birthSettlementId?: EntityId;
   /**
    * Where they actually live, when that is finer than a realm. Set for a governor, who

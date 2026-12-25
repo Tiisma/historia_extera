@@ -105,11 +105,43 @@ public sealed class UnrestTests
     /// histories secede and not a suppression of secession: the rule stated at the top holds,
     /// the path is carried, and this is a resample. The tail was 112, 113, 150 and 175 and is
     /// now 69, 149, 225 and 547 — the last of which secedes three times over.
+    ///
+    /// <b>Resampled a ninth time when the smith's metal began to travel (#254)</b>, which changes
+    /// which towns hold a forge and so who is bound to which trade from the first generation on.
+    /// Measured over the wide net the entry above asked for: 15 of 960 seeds, <b>1.56%</b>, and 5
+    /// of the first 320. That is inside the range the eight earlier readings span, and the path is
+    /// carried, so this is a resample. It is also below the 2.40% the same 960 seeds gave last
+    /// time; 15 against 23 is not a separable difference at these counts, but it is the reading to
+    /// compare the next wide scan with. The tail was 69, 149, 225 and 547 and is now 91, 145, 189
+    /// and 215.
+    ///
+    /// <b>Seed 31 left the panel when a world with nowhere to settle stopped being one (#350).</b>
+    /// It raises nine land regions at this size and none habitable, so it always ran with no realm
+    /// in it and could never contribute a rising. World creation now refuses it rather than
+    /// simulating an empty planet. No other seed here changed, so this is not a resample.
+    ///
+    /// <b>Resampled a tenth time when the goldsmith became a learned craft (#256)</b>, which decides
+    /// which towns keep goldsmiths and so who is bound to which trade, and when a late sack's
+    /// hardship began resolving in its own year. Over the same wide net: 20 of 960 seeds,
+    /// <b>2.08%</b>, with seven refused as uninhabitable. That is between the last two wide readings
+    /// (1.56% and 2.40%) and the path is carried, so this is a resample. 91, 145 and 189 still
+    /// secede; 215 stopped with the hardship fix alone. The tail was 91, 145, 189 and 215 and is
+    /// now 91, 145, 158 and 175.
+    ///
+    /// <b>Resampled an eleventh time when the remaining crafts met (#257–#274)</b>, which decide
+    /// which towns can mill, bake, brew, tan, dye, build and bind, and so move every history from
+    /// the first generation. The tail had already thinned before them: on main, after the
+    /// shipwright and the sailor (#259, #260), only 175 still seceded — twice — and the two tests
+    /// below rested on that one seed. With the crafts it stopped as well, and the panel carried
+    /// none. Over the same wide net: 17 of 960 seeds, <b>1.77%</b>, with the same seven refused as
+    /// uninhabitable, and 4 of the first 320. That is between the last two wide readings (1.56%
+    /// and 2.08%) and the path is carried, so this is a resample. The tail was 91, 145, 158 and
+    /// 175 and is now 64, 113, 266 and 309, the four lowest seeds that secede — 113 twice.
     /// </remarks>
     private static readonly ulong[] RareSeeds =
     {
-        2, 7, 11, 42, 99, 123, 777, 2024, 3, 5, 13, 17, 19, 23, 29, 31, 37, 41, 47, 53, 61, 71,
-        69, 149, 225, 547,
+        2, 7, 11, 42, 99, 123, 777, 2024, 3, 5, 13, 17, 19, 23, 29, 37, 41, 47, 53, 61, 71,
+        64, 113, 266, 309,
     };
 
     /// <summary>

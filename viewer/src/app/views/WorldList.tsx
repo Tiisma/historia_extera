@@ -1,20 +1,27 @@
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { IconChevronRight, IconPlay, IconRefresh, IconTrash } from '../components/icons';
+import { ContinueDialog, type ContinueChoice } from '../components/ContinueForm';
+import { IconChevronRight, IconPlay, IconRefresh, IconSettings, IconTrash } from '../components/icons';
+import { RunDialog } from '../components/RunProgress';
 import { generateHref } from '../components/SiteChrome';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { translateIn } from '../i18n/translations.ts';
 import {
+  BOUNDS,
   POLL_MS,
   cancelRun,
+  continueRun,
+  finishRun,
   generatorUrl,
   readRun,
+  runningRun,
   startRun,
   worldFileName,
   type Run,
   type RunParams,
 } from '../generate';
-import { SynthesisModal } from './NewWorld';
+import { evolutionText } from '../evolution/labels';
+import { eraHref } from '../router';
 import { MIN_SCHEMA_VERSION, schemaVerdict, type SchemaVerdict } from '../compat';
 import { BIOME_ORDER, FLAG_COAST, type Biome } from '../types';
 import { SCHEMA_VERSION } from '../types';
@@ -39,9 +46,23 @@ export function WorldList({ query = '' }: { query?: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [run, setRun] = useState<Run | null>(null);
   const [opening, setOpening] = useState(false);
+  const [continuing, setContinuing] = useState<SavedWorld | null>(null);
 
   const running = run?.status === 'running';
   const synthesizing = run !== null && run.status !== 'cancelled';
+
+  // A history left running, by going back or reloading, is picked up again here.
+  useEffect(() => {
+    let stopped = false;
+    runningRun()
+      .then((found) => {
+        if (!stopped && found) setRun((current) => current ?? found);
+      })
+      .catch(() => {});
+    return () => {
+      stopped = true;
+    };
+  }, []);
 
   // Poll while the CLI is working. Keyed on id and status rather than the run object, so an
   // answer that only moved the clock forward does not tear the timer down and rebuild it.
@@ -77,15 +98,6 @@ export function WorldList({ query = '' }: { query?: string }) {
   }, [run?.status, run?.world]);
 
   useEffect(() => {
-    if (!synthesizing) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, [synthesizing]);
-
-  useEffect(() => {
     let stopped = false;
 
     listWorlds()
@@ -107,6 +119,19 @@ export function WorldList({ query = '' }: { query?: string }) {
     if (!needle) return worlds;
     return worlds.filter((world) => matchesQuery(world, needle));
   }, [worlds, query]);
+
+  // A seed can have several histories with the same name, even at the same length.
+  // Keep the identifying filename visible when a search narrows those down to one.
+  const repeatedNames = useMemo(() => {
+    const seen = new Set<string>();
+    const repeated = new Set<string>();
+    for (const world of worlds ?? []) {
+      const title = displayNameOf(world);
+      if (seen.has(title)) repeated.add(title);
+      seen.add(title);
+    }
+    return repeated;
+  }, [worlds]);
 
   /**
    * Runs a saved world's settings again, here, rather than opening a form about them.
@@ -151,6 +176,29 @@ export function WorldList({ query = '' }: { query?: string }) {
     }
   }
 
+  async function carryOn(world: SavedWorld, choice: ContinueChoice) {
+    setContinuing(null);
+    setActionError(null);
+    setNotice(null);
+    try {
+      const started = await continueRun(world.name, choice, () =>
+        window.confirm(translateIn(language, 'generator', 'continue.replace', { years: choice.years })),
+      );
+      if (started) setRun(started);
+    } catch (cause) {
+      setActionError(messageOf(cause));
+    }
+  }
+
+  async function finish() {
+    if (!run) return;
+    try {
+      setRun(await finishRun(run.id));
+    } catch (cause) {
+      setActionError(messageOf(cause));
+    }
+  }
+
   async function abandon() {
     if (!run) return;
 
@@ -166,14 +214,15 @@ export function WorldList({ query = '' }: { query?: string }) {
   }
 
   function dismissFailed() {
-    setActionError(run?.error ?? translateIn(language, 'generator.modal', 'error'));
+    setActionError(run?.error ?? translateIn(language, 'runProgress', 'error'));
     setRun(null);
     setOpening(false);
   }
 
   async function remove(world: SavedWorld) {
     const confirmed = window.confirm(
-      tr('error.deleteConfirm', { name: world.name }),
+      tr('error.deleteConfirm', { name: world.name }) +
+        (world.orogen ? '\n\n' + evolutionText(language)('remove') : ''),
     );
     if (!confirmed) return;
 
@@ -206,36 +255,38 @@ export function WorldList({ query = '' }: { query?: string }) {
       )}
 
       {error ? (
-        <p className="text-sm text-[var(--error)]">{tr('error.list', { error })}</p>
+        <p role="alert" className="text-sm text-[var(--error)]">{tr('error.list', { error })}</p>
       ) : worlds === null ? (
-        <p className="text-sm text-[var(--ink-faint)]">{tr('loading.worlds')}</p>
+        <p role="status" className="text-sm text-[var(--ink-faint)]">{tr('loading.worlds')}</p>
       ) : worlds.length === 0 ? (
         <EmptyLibrary />
       ) : visible.length === 0 ? (
-        <p className="border border-[var(--rule)] px-4 py-10 text-center text-sm text-[var(--ink-faint)]">
+        <p role="status" className="wrap-anywhere border border-[var(--rule)] px-4 py-10 text-center text-sm text-[var(--ink-soft)]">
           {tr('searchEmpty', { query: query.trim() })}
         </p>
       ) : (
-        <div className="overflow-x-auto border border-[var(--rule)]">
-          <table className="w-full min-w-[64rem] border-collapse text-left text-sm">
-            <thead>
+        <div className="border border-[var(--rule)]">
+          <table className="w-full border-collapse text-left text-sm max-[69rem]:block">
+            <thead className="max-[69rem]:hidden">
               <tr>
-                <th className="he-label px-5 pt-4 pb-3">{tr('columns.world')}</th>
-                <th className="he-label px-5 pt-4 pb-3">{tr('columns.exported')}</th>
-                <th className="he-label px-5 pt-4 pb-3">{tr('columns.seed')}</th>
-                <th className="he-label px-5 pt-4 pb-3">{tr('columns.years')}</th>
-                <th className="he-label px-5 pt-4 pb-3">{tr('columns.civilizations')}</th>
-                <th className="he-label px-5 pt-4 pb-3 text-right">{tr('columns.actions')}</th>
+                <th scope="col" className="he-label w-[38%] px-4 py-3">{tr('columns.world')}</th>
+                <th scope="col" className="he-label px-3 py-3">{tr('columns.exported')}</th>
+                <th scope="col" className="he-label px-3 py-3">{tr('columns.seed')}</th>
+                <th scope="col" className="he-label px-3 py-3">{tr('columns.years')}</th>
+                <th scope="col" className="he-label px-3 py-3">{tr('columns.civilizations')}</th>
+                <th scope="col" className="he-label px-4 py-3 text-right">{tr('columns.actions')}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="max-[69rem]:block">
               {visible.map((world) => (
                 <WorldRow
                   key={world.name}
                   world={world}
+                  repeated={repeatedNames.has(displayNameOf(world))}
                   deleting={deleting === world.name}
                   deleteDisabled={deleting !== null || running}
                   runDisabled={running || opening}
+                  onContinue={() => setContinuing(world)}
                   onRerun={() => rerun(world)}
                   onDelete={() => remove(world)}
                 />
@@ -245,11 +296,21 @@ export function WorldList({ query = '' }: { query?: string }) {
         </div>
       )}
 
+      {continuing?.years && (
+        <ContinueDialog
+          name={displayNameOf(continuing)}
+          years={continuing.years}
+          resumable={Boolean(continuing.resumable)}
+          onContinue={(choice) => void carryOn(continuing, choice)}
+          onClose={() => setContinuing(null)}
+        />
+      )}
       {synthesizing && run && (
-        <SynthesisModal
+        <RunDialog
           run={run}
           opening={opening}
-          onAbort={abandon}
+          onFinish={finish}
+          onDiscard={abandon}
           onDismiss={dismissFailed}
         />
       )}
@@ -277,16 +338,20 @@ function EmptyLibrary() {
 
 function WorldRow({
   world,
+  repeated,
   deleting,
   deleteDisabled,
   runDisabled,
+  onContinue,
   onRerun,
   onDelete,
 }: {
   world: SavedWorld;
+  repeated: boolean;
   deleting: boolean;
   deleteDisabled: boolean;
   runDisabled: boolean;
+  onContinue: () => void;
   onRerun: () => void;
   onDelete: () => void;
 }) {
@@ -305,10 +370,14 @@ function WorldRow({
   // name, and a title attribute nobody hovers is not a way to say which of the three it is.
   const verdict = schemaVerdict(world.schemaVersion);
   const params = worldParams(world);
+  // From its saved state, or failing that by running the seed again for longer.
+  const continuable = Boolean((world.resumable || params) && world.years && world.years < BOUNDS.years.max);
   const title = displayNameOf(world);
+  const name = repeated ? `${title} (${world.name})` : title;
+  const subtitle = repeated ? world.name : world.worldName && world.designation;
   const openUrl = verdict.readable ? viewerUrl(world.world) : undefined;
   const openHint = verdict.readable
-    ? tr('actions.open', { name: title })
+    ? tr('actions.open', { name })
     : verdict.state === 'unreadable'
       ? (world.error ?? schemaSummary(verdict, language))
       : schemaSummary(verdict, language);
@@ -338,18 +407,18 @@ function WorldRow({
   return (
     <>
       <tr
-        className="cursor-pointer border-t border-[var(--rule)] hover:bg-[var(--hover)]"
+        className={`cursor-pointer border-t border-[var(--rule)] hover:bg-[var(--hover)] max-[69rem]:grid max-[69rem]:grid-cols-[1fr_1fr_1fr_0.5fr_1.25fr_1.25fr] sm:max-[69rem]:grid-cols-6 max-[69rem]:items-center max-[69rem]:gap-y-3 max-[69rem]:[&_td]:min-w-0 max-[69rem]:px-3 max-[69rem]:py-3 ${expanded ? 'bg-[var(--surface-container-low)]' : ''}`}
         onClick={(event) => {
           if ((event.target as HTMLElement).closest('a, .he-row-actions')) return;
           toggle();
         }}
       >
-        <td className="max-w-sm px-5 py-4">
-          <div className="flex items-start gap-2">
+        <td className="col-span-full row-start-1 min-w-0 sm:col-span-4 min-[69rem]:px-4 min-[69rem]:py-3">
+          <div className="flex items-start gap-2 wrap-anywhere">
             <button
               type="button"
               aria-expanded={expanded}
-              aria-label={tr(expanded ? 'actions.collapse' : 'actions.expand', { name: title })}
+              aria-label={tr(expanded ? 'actions.collapse' : 'actions.expand', { name })}
               // The row toggles too, so without stopping here the chevron toggled twice and
               // therefore never at all — which left the compatibility detail below reachable
               // only by clicking somewhere other than the control that says it opens it.
@@ -357,15 +426,15 @@ function WorldRow({
                 event.stopPropagation();
                 toggle();
               }}
-              className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--ink-faint)] hover:text-[var(--primary)]"
+              className="-mt-1.5 inline-flex size-9 shrink-0 items-center justify-center rounded text-[var(--ink-soft)] hover:bg-[var(--surface-container-high)] hover:text-[var(--primary)]"
             >
               <IconChevronRight
-                className={`h-4 w-4 transition-transform ${expanded ? 'rotate-90' : ''}`}
+                className={`size-4 motion-safe:transition-transform ${expanded ? 'rotate-90' : ''}`}
               />
             </button>
             <div className="min-w-0">
               {openUrl ? (
-                <a href={openUrl} className="font-medium text-[var(--ink)] hover:text-[var(--primary)]">
+                <a href={openUrl} aria-label={openHint} className="text-base font-semibold text-[var(--primary)]! underline-offset-4 hover:underline focus-visible:underline">
                   {title}
                 </a>
               ) : (
@@ -373,55 +442,77 @@ function WorldRow({
                   {title}
                 </div>
               )}
-              {world.designation && world.worldName && (
-                <div className="mt-0.5 truncate text-xs text-[var(--ink-faint)]">
-                  {world.designation}
+              {subtitle && (
+                <div className="mt-0.5 text-xs text-[var(--ink-soft)]">
+                  {subtitle}
                 </div>
               )}
               <SchemaChip verdict={verdict} />
+              {world.orogen && (
+                <a href={viewerUrl(world.world) + eraHref('planet')}
+                  className="mt-1 block w-fit text-xs text-[var(--primary)] hover:underline"
+                  title={evolutionText(language)('saved')}>
+                  {evolutionText(language)('layers')} →
+                </a>
+              )}
             </div>
           </div>
         </td>
-        <td className="he-data whitespace-nowrap px-5 py-4 text-[var(--ink-soft)]">
+        <td className="he-data col-span-3 row-start-3 text-[var(--ink-soft)] sm:col-span-2 sm:row-start-2 min-[69rem]:px-3 min-[69rem]:whitespace-nowrap">
+          <span className="he-label block font-sans min-[69rem]:hidden">{tr('columns.exported')}</span>
           {formatExportDate(world.modifiedAt)}
         </td>
-        <td className="he-data px-5 py-4 text-[var(--ink-soft)]">
+        <td className="he-data col-span-2 row-start-2 wrap-anywhere text-[var(--ink-soft)] min-[69rem]:px-3">
+          <span className="he-label block font-sans min-[69rem]:hidden">{tr('columns.seed')}</span>
           {world.seed ?? params?.seed ?? '—'}
         </td>
-        <td className="he-data px-5 py-4 text-[var(--ink-soft)]">
-          {(world.years ?? params?.years)?.toLocaleString() ?? '—'}
+        <td className="he-data col-span-2 row-start-2 wrap-anywhere text-[var(--ink-soft)] sm:col-span-1 min-[69rem]:px-3">
+          <span className="he-label block font-sans min-[69rem]:hidden">{tr('columns.years')}</span>
+          {(world.years ?? params?.years)?.toLocaleString(language) ?? '—'}
         </td>
-        <td className="he-data px-5 py-4 text-[var(--ink-soft)]">
+        <td className="he-data col-span-2 row-start-2 wrap-anywhere text-[var(--ink-soft)] sm:col-span-1 min-[69rem]:px-3">
+          <span className="he-label block font-sans min-[69rem]:hidden">{tr('columns.civilizations')}</span>
           {world.initialCivilizations ?? params?.civs ?? '—'}
         </td>
-        <td className="px-5 py-4">
-          <div className="he-row-actions flex items-center justify-end gap-0.5">
+        <td className="col-span-3 row-start-3 sm:col-span-2 sm:row-start-1 min-[69rem]:px-4">
+          <div className="he-row-actions flex items-center justify-end gap-1">
+            <IconAction
+              disabled={!continuable || runDisabled}
+              onClick={onContinue}
+              label={
+                continuable
+                  ? tr('actions.continue', { name })
+                  : tr(world.years && world.years >= BOUNDS.years.max ? 'actions.longest' : 'actions.cannotContinue')
+              }
+            >
+              <IconPlay className="h-4 w-4" />
+            </IconAction>
             <IconAction
               disabled={!params || runDisabled}
               onClick={onRerun}
               label={
                 params
-                  ? tr('actions.run', { name: title })
+                  ? tr('actions.run', { name })
                     : translateRerunReason(world.rerunReason, language)
               }
             >
-              <IconPlay className="h-4 w-4" />
+              <IconRefresh className="h-4 w-4" />
             </IconAction>
             <IconAction
               href={params ? generatorUrl(params, world.name) : undefined}
               disabled={!params || runDisabled}
               label={
                 params
-                  ? tr('actions.settings', { name: title })
+                  ? tr('actions.settings', { name })
                   : translateRerunReason(world.rerunReason, language)
               }
             >
-              <IconRefresh className="h-4 w-4" />
+              <IconSettings className="h-4 w-4" />
             </IconAction>
             <IconAction
               disabled={deleteDisabled}
               destructive
-              label={deleting ? tr('actions.deleting') : tr('actions.delete', { name: title })}
+              label={deleting ? tr('actions.deleting') : tr('actions.delete', { name })}
               onClick={onDelete}
             >
               <IconTrash className="h-4 w-4" />
@@ -430,15 +521,15 @@ function WorldRow({
         </td>
       </tr>
       {expanded && (
-        <tr className="border-t border-[var(--rule)] bg-[var(--surface-container-low)]">
-          <td colSpan={6} className="px-5 py-4">
-            <div className="flex flex-wrap gap-6 lg:flex-nowrap">
+        <tr className="border-t border-[var(--rule)] bg-[var(--surface-container-low)] max-[69rem]:block">
+          <td colSpan={6} className="px-3 py-4 max-[69rem]:block sm:px-5">
+            <div className="grid items-start gap-5 wrap-anywhere sm:grid-cols-[8rem_minmax(0,1fr)] min-[69rem]:grid-cols-[8rem_18rem_minmax(0,1fr)]">
               <WorldThumb
                 preview={expansion?.preview}
                 loading={expansionLoading}
                 error={expansionError && !expansion}
               />
-              <dl className="grid w-full max-w-sm shrink-0 grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm lg:w-72">
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
                 {world.designation && (
                   <>
                     <dt className="text-[var(--ink-faint)]">{tr('details.designation')}</dt>
@@ -446,7 +537,7 @@ function WorldRow({
                   </>
                 )}
                 <dt className="text-[var(--ink-faint)]">{tr('details.kind')}</dt>
-                <dd>{world.kind ?? '—'}</dd>
+                <dd>{world.kind ? translateIn(language, 'worldNav', world.kind) : '—'}</dd>
                 <dt className="text-[var(--ink-faint)]">{tr('details.extent')}</dt>
                 <dd>
                   {params
@@ -480,28 +571,29 @@ function WorldRow({
                 )}
                 <dt className="text-[var(--ink-faint)]">{tr('details.file')}</dt>
                 <dd className="he-data min-w-0">
-                  <span className="block truncate" title={world.name}>
-                    {world.name}
-                  </span>
+                  <span className="block">{world.name}</span>
                   <span className="text-[var(--ink-faint)]">{formatBytes(world.bytes)}</span>
                 </dd>
                 {openUrl && (
                   <>
                     <dt className="text-[var(--ink-faint)]">{tr('details.read')}</dt>
                     <dd>
-                      <a href={openUrl} className="text-[var(--primary)] hover:underline">
+                      <a href={openUrl} className="text-[var(--primary)]! hover:underline">
                         {tr('actions.openChronicle')}
+                        <span className="sr-only"> {name}</span>
                       </a>
                     </dd>
                   </>
                 )}
               </dl>
-              <EndStatePanel
-                eventCount={world.eventCount}
-                endState={expansion?.endState}
-                loading={expansionLoading}
-                error={expansionError && !expansion}
-              />
+              <div className="min-w-0 max-[69rem]:col-span-full">
+                <EndStatePanel
+                  eventCount={world.eventCount}
+                  endState={expansion?.endState}
+                  loading={expansionLoading}
+                  error={expansionError && !expansion}
+                />
+              </div>
             </div>
           </td>
         </tr>
@@ -763,8 +855,8 @@ function IconAction({
   children: React.ReactNode;
 }) {
   const className = destructive
-    ? 'inline-flex h-8 w-8 items-center justify-center rounded text-[var(--ink-faint)] transition-colors hover:text-[var(--error)] disabled:pointer-events-none disabled:opacity-35'
-    : 'inline-flex h-8 w-8 items-center justify-center rounded text-[var(--ink-faint)] transition-colors hover:text-[var(--primary)] disabled:pointer-events-none disabled:opacity-35';
+    ? 'inline-flex size-9 items-center justify-center rounded text-[var(--ink-faint)] transition-colors hover:text-[var(--error)] disabled:pointer-events-none disabled:opacity-35'
+    : 'inline-flex size-9 items-center justify-center rounded text-[var(--ink-faint)] transition-colors hover:text-[var(--primary)] disabled:pointer-events-none disabled:opacity-35';
 
   if (href && !disabled) {
     return (
@@ -830,12 +922,12 @@ function translateRerunReason(reason: string | null | undefined, language: strin
   const key = 'details.noRecipe';
   const fallback = 'No generation recipe. Use the original CLI command.';
   if (!reason || reason === fallback) return translateIn(language, 'library', key);
-  return reason;
+  return translateIn(language, 'library.rerunReasons', reason);
 }
 
 function schemaSummary(verdict: SchemaVerdict, language: string): string {
   const tr = (key: string, values?: Readonly<Record<string, string | number | undefined>>) =>
-    translateIn(language, 'library.schemaSummary', key, values);
+    translateIn(language, 'library', `schemaSummary.${key}`, values);
   switch (verdict.state) {
     case 'current':
       return tr('current', { version: verdict.version ?? '' });

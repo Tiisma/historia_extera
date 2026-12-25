@@ -49,7 +49,7 @@ public static class Houses
             id,
             civilization.Id,
             culture.Id,
-            world.Names.ForFigure(id, culture),
+            world.Names.ForFigure(id, culture, sex),
             sex,
             birthYear)
         {
@@ -728,6 +728,8 @@ public static class Houses
             }
         }
 
+        bool notable = inPower || IsExceptional(cause);
+
         world.Chronicle.Record(
             year,
             EventKind.FigureDied,
@@ -735,9 +737,12 @@ public static class Houses
             obj: realm,
             extra: IndexedOn(figure, survivingSpouse, bereaved, extra),
             data: obituary,
-            significance: inPower || IsExceptional(cause)
-                ? Significance.Notable
-                : Significance.Routine);
+            significance: notable ? Significance.Notable : Significance.Routine);
+
+        // Who was at the bedside, written after the death and read by nothing (#274).
+        Apothecaries.AtDeathbed(world, figure, year, cause, notable);
+
+        Epithets.Consider(world, figure, year);
 
         LifeStories.Bereave(world, figure, bereaved, year, cause);
         Upbringings.OnDeath(world, figure, year);
@@ -792,10 +797,15 @@ public static class Houses
         return ids.Count == 0 ? null : ids.ToArray();
     }
 
+    /// <summary>The verb a relative's page puts before <c>", of {cause}"</c>.</summary>
+    /// <remarks>
+    /// "Slain" only where the cause names the hand or the weapon ("was slain, of a knife in the
+    /// dark"). A soldier's or a duellist's cause already says how — "wounds taken at the Siege of
+    /// Przeg" — and "was slain, of wounds taken…" says it twice and badly.
+    /// </remarks>
     private static string FamilyDeathVerb(DeathCause cause) => cause switch
     {
-        DeathCause.Battle or DeathCause.Assassination or DeathCause.Execution
-            or DeathCause.Poisoning or DeathCause.Duel => "was slain",
+        DeathCause.Assassination or DeathCause.Execution or DeathCause.Poisoning => "was slain",
         _ => "died",
     };
 
@@ -919,6 +929,7 @@ public static class Houses
         DeathCause.Disaster => "a disaster",
         DeathCause.Poisoning => "poisoning",
         DeathCause.Duel => "a quarrel settled with steel",
+        DeathCause.LostAtSea => "the sea",
         _ => "unknown causes",
     };
 }

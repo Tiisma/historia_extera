@@ -19,9 +19,13 @@ Use `--help` for the usage text compiled into the current checkout.
 | `--size <n>` | `4096` | Side length of the square world in abstract units. |
 | `--east-west-periodic` | off | Join east and west while leaving north and south bounded. |
 | `--raster <n>` | `256` | Resolution per axis of the map raster in the export. |
-| `--out <path>` | `viewer/public/worlds/world.json` | Output JSON path. Parent directories are created. |
+| `--out <path>` | `viewer/public/worlds/world.json` | Output JSON path. Parent directories are created. A path ending `.gz` is written gzipped. |
 | `--pretty` | off | Indent JSON. Pretty output is not the canonical byte form. |
 | `--sample <n>` | `12` | Print that many narrated events after the summary; zero disables samples. |
+| `--continue <path>` | none | Carry a saved world on to `--years`, its new total length. See [Continuing a world](#continuing-a-world). |
+| `--no-state` | off | Do not write the state file that `--continue` needs. |
+| `--controlled` | off | For programs: report progress as JSON lines and accept `stop` on standard input. |
+| `--birth` | off | Print the seed's world and how it formed as JSON and simulate nothing. |
 | `--fingerprint` | off | Print only the export SHA-256 digest and write no world file. |
 | `--terrain <path>` | none | Load a raster manifest instead of procedural terrain. |
 | `--emit-terrain <dir>` | none | Bake procedural terrain to a manifest and PGM layers, then exit. |
@@ -52,6 +56,31 @@ simulation-affecting configuration, terrain contents, engine behavior, and syste
 The export records a configuration hash, system-order hash, engine version, and seed.
 `--raster` affects the presentation payload and is deliberately excluded from the simulation
 configuration hash.
+
+## Continuing a world
+
+Every run writes a state file beside its world: `world.json` gets `world.state.gz`. With it, the
+engine can pick the history up where it stopped:
+
+```bash
+dotnet run --project src/HistoryEngine.Cli -- --out worlds/a.json.gz --seed 42 --years 300
+dotnet run --project src/HistoryEngine.Cli -- --continue worlds/a.json.gz --years 500
+```
+
+The second command simulates years 301 to 500 and replaces `a.json.gz`. Give `--out` another
+path to leave the shorter world alone. The result is byte-identical to a single 500-year run.
+
+A state file is only valid for the engine build that wrote it and the world it was written with.
+If it cannot be used, the engine can still run the seed again from year 1, but only when `--out`
+names a different file, so that a history is never replaced by one that may differ from it.
+
+With `--controlled`, progress is written as lines of `progress` followed by one JSON object. Its
+`phase` is `terrain`, `restoring`, `land`, `history`, `saving` or `saved`. The one `land` line holds
+the map raster in the export's encoding. A `history` line carries the year, a small census, the
+standing towns (`[x, y, people, realm, capital]`, with places as fractions from the northwest) and
+sometimes a headline. Watching a run does not change the world it writes. Send the line `stop` to end after the current
+year and save. Closing standard input abandons the run without saving, so a run does not outlive
+the program that started it.
 
 ## Raster terrain
 

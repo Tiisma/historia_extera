@@ -20,6 +20,49 @@ public sealed class TravelTests
     public TravelTests(ITestOutputHelper output) => _output = output;
 
     [Fact]
+    public void ClosingSeasonWoundFirstRestrictsTravelTheFollowingYear()
+    {
+        var config = new WorldConfig
+        {
+            Seed = 73, Years = 75, WorldSize = 4096, InitialCivilizations = 5, MapRasterResolution = 64,
+        };
+        var export = HistoryRun.Execute(config).ToExport();
+        // By id, not name: new name lists rename everyone without moving the history.
+        var survivor = Assert.Single(export.Figures, figure => figure.Id == EntityId.Parse("fig:99"));
+        var wound = Assert.Single(survivor.Injuries, injury =>
+            injury.SourceKind == EventKind.DisasterStruck && injury.Year == 72);
+        Assert.Equal(74, wound.RecoveryYear);
+        Assert.Equal(new[] { 73 }, wound.TravelRestrictedYears);
+        Assert.Null(wound.DelayedDepartures);
+    }
+
+    [Fact]
+    public void DelayedDepartureBelongsToTheVentureThatEventuallyMadeTheTrip()
+    {
+        // One figure, found by scanning seeds; the case is rare (none of seeds 1–160 carries it
+        // now, and three of 161–480 do). Re-grounded from seed 99 when the goldsmith's spread
+        // (#256) moved that history, from seed 65 when carted fuel and the glasshouse (#265, #266)
+        // moved it, from seed 53 when the shipwright (#259) did, from seed 11 when the sailor
+        // (#260) did, from seed 50 when the weaver's garments (#261) did, and from seed 113 when
+        // the remaining crafts (#257–#274) did. Seed 288's case is chosen for falling in the first
+        // generation, where the least history stands between a change and the fixture.
+        var config = new WorldConfig
+        {
+            Seed = 288, Years = 390, WorldSize = 4096, InitialCivilizations = 10, MapRasterResolution = 32,
+        };
+        var export = HistoryRun.Execute(config).ToExport();
+        var survivor = Assert.Single(export.Figures, item => item.Id == EntityId.Parse("fig:25"));
+        var wound = Assert.Single(survivor.Injuries, item => item.SourceKind == EventKind.DisasterStruck && item.Year == 24);
+        Assert.Equal(new[] { 25 }, wound.TravelRestrictedYears);
+        var delay = Assert.Single(wound.DelayedDepartures!);
+        Assert.Equal(25, delay.Year);
+        var venture = Assert.Single(survivor.Undertakings, item => item.Id == delay.UndertakingId);
+        Assert.True(venture.StartYear < wound.Year);
+        Assert.Contains(venture.Steps, step => step.Year == wound.RecoveryYear &&
+            step.PlaceId == delay.DestinationId && step.SubjectId == delay.ViaId && step.Outcome == "Returned");
+    }
+
+    [Fact]
     public void JourneysAreTripsNotMoves()
     {
         WorldState world = HistoryRun.Execute(TestWorlds.Standard(42)).World;
@@ -94,7 +137,8 @@ public sealed class TravelTests
                         // mortality pass would have given them.
                         Assert.False(figure.IsAlive);
                         Assert.Equal(journey.Year, figure.DeathYear);
-                        Assert.Equal(DeathCause.Accident, figure.DeathCause);
+                        // Drowned or wrecked when the mishap fell on the water (#260).
+                        Assert.Contains(figure.DeathCause, new[] { DeathCause.Accident, DeathCause.LostAtSea });
                         Assert.NotNull(figure.DeathDetail);
                         break;
                 }
@@ -353,6 +397,10 @@ public sealed class TravelTests
             // the destination is the reason. A march carries no via at all — the host is not a
             // place or a person the chronicle names separately from the battle it marches to.
             if (kind is JourneyKind.Trade or JourneyKind.Wandering or JourneyKind.Campaign) continue;
+
+            // A master called to a town's walls (#257) is in the same case: the work is the town
+            // the line already names. Called to a great house, the house is named and is asserted.
+            if (kind == JourneyKind.Works && ViaOf(world, entry).IsNone) continue;
 
             string named = world.NameOf(ViaOf(world, entry));
             Assert.Contains(named, prose);

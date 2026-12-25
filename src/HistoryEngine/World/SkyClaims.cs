@@ -100,9 +100,12 @@ public static class SkyClaims
         {
             claim.Quantity = new ClaimQuantity(ClaimUnit.Years, seen.Interval!.Value);
             claim.PredictedYear = year + claim.IntervalYears;
-            claim.Verdict = claim.PredictedYear > world.EndYear
-                ? ClaimVerdict.Untested
-                : ClaimVerdict.Standing;
+
+            // Standing even when the year named lies past the end of the run. How long this run
+            // happens to be is not something anyone in it can know, and an interval too long is
+            // refuted by the comet coming back early, which can happen before the end. The export
+            // is what says Untested, because only the export knows where the record stopped.
+            claim.Verdict = ClaimVerdict.Standing;
         }
         else
         {
@@ -259,7 +262,7 @@ public static class SkyClaims
         Figure? vindicated = null;
         bool vindicatedIsProven = false;
 
-        foreach (Figure other in world.Figures)
+        foreach (Figure other in world.LivingFigures)
         {
             if (!other.IsAlive || other.Id == claimant.Id) continue;
             if (other.CivilizationId != claimant.CivilizationId) continue;

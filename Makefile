@@ -15,6 +15,7 @@ GOLDEN      := src/HistoryEngine.Tests/Goldens/standard-seed42.sha256
 MAC_PACKAGE := macos/HistoriaExteraApp
 MAC_BUILD   := build/swift
 MAC_APP     := build/Historia Extera.app
+MACOS_INSTALL_DIR ?= /Applications
 VERSION     := $(shell sed -nE 's/^version = "([0-9]+\.[0-9]+\.[0-9]+)"$$/\1/p' pyproject.toml | head -n1)
 MAC_ARCH    := $(shell uname -m)
 MAC_RELEASE := build/release/Historia-Extera-v$(VERSION)-macos-$(MAC_ARCH).zip
@@ -59,7 +60,7 @@ ifneq ($(SAMPLE),)
 endif
 CLI_FLAGS += $(ARGS)
 
-.PHONY: help golden bump bump-patch bump-minor bump-major bump-dry generate fingerprint terrain-bake terrain-worldengine terrain-generate test test-quiet build viewer install preview macos-app macos-run macos-release macos-release-upload docs-build docs-serve clean
+.PHONY: help golden bump bump-patch bump-minor bump-major bump-dry generate fingerprint terrain-bake terrain-worldengine terrain-generate test test-quiet build viewer install preview macos-app macos-run macos-install macos-release macos-release-upload docs-build docs-serve clean
 
 help:
 	@echo "Historia Extera"
@@ -77,6 +78,7 @@ help:
 	@echo "  make preview       # npm run preview in viewer/"
 	@echo "  make macos-app     # build the native SwiftUI shell"
 	@echo "  make macos-run     # build and open the macOS app"
+	@echo "  make macos-install # rebuild and install the self-contained app in /Applications"
 	@echo "  make macos-release # self-contained app archive + .dmg for this Mac architecture"
 	@echo "  make docs-build    # ProperDocs → site/ (uv)"
 	@echo "  make docs-serve    # ProperDocs live reload (uv)"
@@ -182,14 +184,18 @@ preview:
 # developer's absolute path into the executable.
 macos-app:
 	swift build --package-path $(MAC_PACKAGE) --scratch-path $(MAC_BUILD) -c release
-	mkdir -p "$(MAC_APP)/Contents/MacOS"
+	mkdir -p "$(MAC_APP)/Contents/MacOS" "$(MAC_APP)/Contents/Resources"
 	cp "$(MAC_BUILD)/release/HistoriaExtera" "$(MAC_APP)/Contents/MacOS/HistoriaExtera"
 	cp "$(MAC_PACKAGE)/Info.plist" "$(MAC_APP)/Contents/Info.plist"
+	cp "$(MAC_PACKAGE)/AppIcon.icns" "$(MAC_APP)/Contents/Resources/AppIcon.icns"
 	codesign --force --deep --sign - "$(MAC_APP)"
 	@echo "built $(MAC_APP)"
 
 macos-run: macos-app
 	open "$(MAC_APP)"
+
+macos-install: install
+	sh tools/build_macos_release.sh --install "$(MACOS_INSTALL_DIR)"
 
 macos-release:
 	sh tools/build_macos_release.sh

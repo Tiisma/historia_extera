@@ -25,6 +25,10 @@ import {
   type War,
   type WorldExport,
 } from './types.ts';
+import { JsonSectionError } from './jsonSections.ts';
+import { buildBynames, type Byname } from './namesakes.ts';
+import { unpackRelief, type PlanetRaster } from './planetMap.ts';
+import { readWorldJson } from './worldBody.ts';
 
 /**
  * The loaded world, plus the lookup maps the views need.
@@ -50,6 +54,11 @@ export interface World {
   /** Every yearly measure recorded for one entity, in the order the engine sampled them. */
   seriesFor: (id: EntityId) => Series[];
   nameOf: (id: EntityId) => string;
+  /**
+   * What tells a figure apart from a contemporary of the same name and culture, or nothing for
+   * someone who has no such namesake. Built on first use. See `buildBynames`.
+   */
+  bynameOf: (id: EntityId) => Byname | undefined;
   raster: DecodedRaster;
   /** The world as it stood in any year, replayed from the chronicle. */
   timeline: Timeline;
@@ -67,6 +76,8 @@ export interface DecodedRaster {
   biome: Uint8Array;
   flags: Uint8Array;
   biomeAt: (index: number) => Biome;
+  /** The planet's own elevation, when the world was built on one. */
+  relief?: PlanetRaster;
 }
 
 /**
@@ -85,17 +96,131 @@ export class SchemaMismatchError extends Error {
   }
 }
 
-export async function loadWorld(url: string): Promise<World> {
+/**
+ * Thrown when a world cannot be opened for a reason the reader can name: the file is not there,
+ * is not a world export, or is larger than this browser can hold.
+ *
+ * The last is the one this exists for. A world past the heap's limit used to take the tab down
+ * with it; the loader now counts the bytes as they arrive and stops while there is still a page
+ * left to say why.
+ */
+export class WorldLoadError extends Error {
+  readonly reason: 'missing' | 'malformed' | 'too-large';
+
+  constructor(reason: WorldLoadError['reason'], message: string) {
+    super(message);
+    this.name = 'WorldLoadError';
+    this.reason = reason;
+  }
+}
+
+/**
+ * V8 heap a world occupies per byte of its JSON, rounded up.
+ *
+ * Measured with `dev/measure-load.mjs` once the World is built: 1.3 for a 260 MB schema-55
+ * file, 1.56 for a 53 MB schema-66 one (newer files write shorter numbers, so the same history
+ * is fewer bytes for the same objects). Rounded to 2 for headroom, since the heap also has to
+ * hold the page and whatever a view derives.
+ */
+const HEAP_PER_JSON_BYTE = 2;
+
+/**
+ * JSON bytes to attempt when the browser does not say how large its heap may grow.
+ *
+ * Only Chromium reports `performance.memory`. Elsewhere — Safari, the macOS app's WebKit view —
+ * this is a guess, kept well above the largest world in the library (283 MB) and well below
+ * where a 64-bit WebKit content process starts being killed for its memory.
+ */
+const FALLBACK_BYTE_BUDGET = 1024 * 1024 * 1024;
+
+/** Top-level sections an export may carry that nothing in the viewer reads. */
+const UNREAD_SECTIONS = [
+  // Written up to schema 56 and rebuilt on load ever since (`buildIndices`). Skipped rather
+  // than parsed and dropped: in a 260 MB world it is 9 MB of text and a quarter-million arrays.
+  'indices',
+];
+
+/** How many bytes of JSON this browser can be expected to turn into a World. */
+export function worldByteBudget(): number {
+  const memory = (performance as Performance & { memory?: { jsHeapSizeLimit?: number } }).memory;
+  const limit = memory?.jsHeapSizeLimit;
+  if (typeof limit === 'number' && Number.isFinite(limit) && limit > 0) {
+    return Math.floor(limit / HEAP_PER_JSON_BYTE);
+  }
+  return FALLBACK_BYTE_BUDGET;
+}
+
+/** How far opening a world has got. */
+export interface LoadProgress {
+  bytes: number;
+  /** Bytes of JSON in all, where the server says. */
+  total?: number;
+  /** The part of the export being read, or `null` once it is all in and being indexed. */
+  section: string | null;
+}
+
+/** Often enough to look alive, seldom enough not to slow the reading. */
+const PROGRESS_MS = 100;
+
+export async function loadWorld(
+  url: string,
+  byteBudget = worldByteBudget(),
+  onProgress?: (progress: LoadProgress) => void,
+): Promise<World> {
   const response = await fetch(url);
 
   if (!response.ok) {
-    throw new Error(
+    throw new WorldLoadError(
+      'missing',
       `Could not load ${url} (${response.status}). Generate a world first:\n` +
         `dotnet run --project src/HistoryEngine.Cli -- --seed 42`,
     );
   }
 
-  const data = (await response.json()) as WorldExport;
+  // The declared length is a lower bound on the JSON (a gzipped body inflates to more), so a
+  // file already past the budget can be refused before a byte of it is read.
+  const declared = Number(response.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > byteBudget) {
+    await response.body?.cancel().catch(() => {});
+    throw tooLarge(url, declared, byteBudget);
+  }
+
+  const total = jsonLength(response, url);
+  let bytes = 0;
+  let reported = 0;
+
+  let data: WorldExport;
+  try {
+    data = (await readWorldJson(response, {
+      skip: UNREAD_SECTIONS,
+      maxBytes: byteBudget,
+      onTooLarge: (read) => tooLarge(url, read, byteBudget, true),
+      onProgress: onProgress && ((read, section) => {
+        bytes = read;
+        const now = performance.now();
+        if (now - reported < PROGRESS_MS) return;
+        reported = now;
+        onProgress({ bytes, total, section });
+      }),
+      // `schemaVersion` is the first key the engine writes, so a file from outside the
+      // readable range is refused on its first few bytes rather than after its last.
+      onSection: (key, value) => {
+        if (key !== 'schemaVersion') return;
+        const verdict = schemaVerdict(value as number);
+        if (!verdict.readable) throw new SchemaMismatchError(verdict);
+      },
+    })) as unknown as WorldExport;
+  } catch (error) {
+    if (error instanceof JsonSectionError) {
+      throw new WorldLoadError('malformed', `${url} is not a world export that can be read: ${error.message}.`);
+    }
+    // What a heap that has run out looks like, when it is caught at all.
+    if (error instanceof RangeError && /string length|allocat|memory/i.test(error.message)) {
+      throw tooLarge(url, null, byteBudget);
+    }
+    throw error;
+  }
+  performance.mark('world:parsed');
 
   // Refuse a file whose shape we cannot vouch for — a wrong chronicle is still worse than a
   // refused one. An older export inside the supported range is a different case: it is a
@@ -103,7 +228,36 @@ export async function loadWorld(url: string): Promise<World> {
   const verdict = schemaVerdict(data.schemaVersion);
   if (!verdict.readable) throw new SchemaMismatchError(verdict);
 
-  return buildWorld(data);
+  if (onProgress) {
+    onProgress({ bytes, total, section: null });
+    // Indexing holds the thread, so let the page say so first.
+    await new Promise((resolve) => setTimeout(resolve));
+  }
+
+  const world = buildWorld(data);
+  performance.mark('world:built');
+  return world;
+}
+
+/** How many bytes of JSON a response will turn out to be, when that can be known beforehand. */
+function jsonLength(response: Response, url: string): number | undefined {
+  const inflated = Number(response.headers.get('x-historia-inflated-length'));
+  if (inflated > 0) return inflated;
+  // A compressed body's length says nothing about what comes out of it.
+  if (response.headers.get('content-encoding') || new URL(url, 'http://x').pathname.endsWith('.gz')) return undefined;
+  return Number(response.headers.get('content-length')) || undefined;
+}
+
+function tooLarge(url: string, bytes: number | null, budget: number, atLeast = false): WorldLoadError {
+  const mb = (n: number) => `${Math.round(n / (1024 * 1024)).toLocaleString('en')} MB`;
+  const size = bytes === null ? 'too large' : `${atLeast ? 'at least ' : ''}${mb(bytes)}`;
+  return new WorldLoadError(
+    'too-large',
+    `${url} is ${size} of history, and this browser can hold about ${mb(budget)} of it. ` +
+      `The load was stopped before it could take the tab down with it.\n\n` +
+      `A shorter history of the same seed opens (fewer --years), and so does this one in a ` +
+      `browser that allows the page more memory.`,
+  );
 }
 
 export function buildWorld(input: WorldExport): World {
@@ -171,8 +325,14 @@ export function buildWorld(input: WorldExport): World {
   // because a realm that is teal on the map and orange in a list is a realm you cannot follow.
   const colours = new Map<EntityId, string>();
   data.civilizations.forEach((civ, index) => {
-    colours.set(civ.id, `hsl(${(index * 137.508) % 360} 62% 52%)`);
+    colours.set(civ.id, realmColour(index));
   });
+
+  let bynames: Map<EntityId, Byname> | undefined;
+  const bynameOf = (id: EntityId): Byname | undefined => {
+    bynames ??= buildBynames(data.figures, nameOf, data.meta.endYear);
+    return bynames.get(id);
+  };
 
   return {
     export: data,
@@ -181,6 +341,7 @@ export function buildWorld(input: WorldExport): World {
     eventsFor,
     seriesFor: (id) => seriesByEntity.get(id) ?? [],
     nameOf,
+    bynameOf,
     raster: decodeRaster(data),
     timeline: buildTimeline(data),
     colourOf: (id) => colours.get(id) ?? 'var(--ink-faint)',
@@ -227,7 +388,7 @@ function buildIndices(events: HistoryEvent[]): ExportIndices {
 }
 
 function decodeRaster(data: WorldExport): DecodedRaster {
-  const { raster } = data.world;
+  const { raster, relief } = data.world;
 
   const height = base64ToBytes(raster.height);
   const biome = base64ToBytes(raster.biome);
@@ -241,10 +402,17 @@ function decodeRaster(data: WorldExport): DecodedRaster {
     biome,
     flags,
     biomeAt: (index) => BIOME_ORDER[biome[index]] ?? 'Ocean',
+    relief: relief && unpackRelief(
+      relief.width, relief.height, base64ToBytes(relief.elevation), base64ToBytes(relief.lakes)),
   };
 }
 
-function base64ToBytes(encoded: string): Uint8Array {
+/** By the order realms were founded in, so a realm keeps its colour from the run to the reader. */
+export function realmColour(index: number): string {
+  return `hsl(${(index * 137.508) % 360} 62% 52%)`;
+}
+
+export function base64ToBytes(encoded: string): Uint8Array {
   const binary = atob(encoded);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);

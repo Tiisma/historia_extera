@@ -1,9 +1,12 @@
 // @ts-check
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { copyFile, mkdir, open, readdir, rename, stat, unlink } from 'node:fs/promises';
+import { createReadStream, existsSync, renameSync, rmSync } from 'node:fs';
+import { copyFile, link, lstat, mkdir, mkdtemp, open, readdir, rename, rm, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
+import { promisify } from 'node:util';
+import { createGunzip } from 'node:zlib';
+import { MAX_UPLOAD_BYTES, planetName, publishTerrain, stageTerrain } from './orogen-terrain.mjs';
 import { rerunSettings, MISSING_RECIPE } from '../src/app/rerun.mjs';
 
 /**
@@ -33,9 +36,19 @@ const WORLD_CATALOG = '/api/worlds';
 
 /** Exact world files that can be moved out of the catalog. */
 const WORLD_FILES = `${WORLD_CATALOG}/files/`;
+const PLANETS = `${WORLD_CATALOG}/planet/`;
+
+/** The world a seed will make and how it formed, for telling while its plates are simulated. */
+const BIRTH = `${WORLD_CATALOG}/birth`;
 
 /** Where the viewer asks for a world file, and what `?world=` points at. */
 const WORLDS = '/worlds/';
+
+/**
+ * What a world file may be called: the plain export, or the gzipped form the generator writes.
+ * The engine picks gzip from the `.gz` suffix; see `WorldFile` in the engine.
+ */
+const WORLD_EXTENSIONS = ['.json.gz', '.json'];
 
 /** Where the CLI lives during repository development. */
 const CLI_PROJECT = 'src/HistoryEngine.Cli';
@@ -52,6 +65,12 @@ const WORLD_DIR = ['viewer', 'public', 'worlds'];
  * be. `build/` is already the repository's home for regenerable scratch output, and ignored.
  */
 const TRASH_DIR = ['build', 'world-trash'];
+
+/** What the engine keeps beside a world so its history can be continued; see `WorldStateFile`. */
+const STATE_EXTENSION = '.state.gz';
+
+/** Tells the page how much JSON a gzipped world holds. Read by `loadWorld`. */
+const INFLATED_LENGTH = 'x-historia-inflated-length';
 
 /** Native release builds override these with writable Application Support paths. */
 const NATIVE_CLI = process.env.HISTORIA_CLI?.trim();
@@ -87,8 +106,20 @@ const PARAMS = {
 const REGION_SIZE = 128;
 const REGIONS_PER_CIV = 16;
 
+/** A birth is instant once the CLI is built. The planet does not wait longer than this for one. */
+const BIRTH_TIMEOUT_MS = 60_000;
+
 /** Lines of CLI output kept per run. Enough for the summary, bounded against a runaway build log. */
 const LOG_LINES = 200;
+
+/** Points of the population curve kept per run. Older ones thin out as a history grows. */
+const SAMPLES = 160;
+
+/** Headlines kept per run. */
+const HEADLINES = 6;
+
+/** How far back the pace of a run is measured, so an estimate follows a history that slows. */
+const PACE_MS = 6000;
 
 /** Finished runs kept for inspection before the oldest are dropped. */
 const RUN_HISTORY = 20;
@@ -100,6 +131,8 @@ const RUN_HISTORY = 20;
  *   civs: number,
  *   size: number,
  *   eastWestPeriodic: boolean,
+ *   orogen?: boolean,
+ *   prehistoryYear?: number,
  * }} RunParams
  * @typedef {'running' | 'done' | 'failed' | 'cancelled'} RunStatus
  * @typedef {{
@@ -114,8 +147,22 @@ const RUN_HISTORY = 20;
  *   finishedAt?: number,
  *   year?: number,
  *   endYear?: number,
+ *   fromYear?: number,
+ *   continues?: Continuation,
+ *   phase: 'starting' | 'terrain' | 'restoring' | 'history' | 'saving' | 'saved',
+ *   land?: { resolution: number, minHeight: number, maxHeight: number, height: string, biome: string },
+ *   towns?: number[][],
+ *   census?: { realms: number, settlements: number, population: number | null, wars: number, events: number },
+ *   samples: [year: number, population: number][],
+ *   headlines: object[],
+ *   pace: { at: number, year: number }[],
+ *   savingBytes?: number,
+ *   savedYears?: number,
+ *   resumed?: boolean,
+ *   stopping?: boolean,
  *   child?: import('node:child_process').ChildProcess,
  * }} Run
+ * @typedef {{ name: string, years: number, until: number, keep: boolean }} Continuation
  */
 
 /**
@@ -146,6 +193,11 @@ function generatorEndpoint() {
   /** At most one at a time: repository `dotnet run` invocations contend over the same obj/bin. */
   /** @type {Run | null} */
   let active = null;
+  let starting = false;
+  let closing = false;
+  /** The last birth asked for. A run waits for it, since both may build the CLI. */
+  /** @type {Promise<unknown>} */
+  let births = Promise.resolve();
 
   return {
     name: 'historia:world-generator-endpoint',
@@ -178,12 +230,24 @@ function generatorEndpoint() {
 
       // The repository path normally exists already. A first native-app launch has an
       // empty Application Support directory, so create it before listing or generating.
-      void mkdir(worldDir, { recursive: true });
+      void mkdir(worldDir, { recursive: true }).then(() => clearStaging(worldDir)).catch(() => {});
 
       server.middlewares.use((req, res, next) => {
         const url = new URL(req.url ?? '/', 'http://localhost');
 
         if (url.pathname.startsWith(WORLDS)) return serveWorld(url.pathname, req, res, next);
+
+        if (url.pathname.startsWith(PLANETS) && (req.method === 'GET' || req.method === 'HEAD')) {
+          let name;
+          try {
+            name = worldName(url.pathname.slice(PLANETS.length));
+          } catch (cause) {
+            return send(res, 400, { error: message(cause) });
+          }
+          servePlanet(worldDir, name, req, res).catch((cause) =>
+            send(res, isNodeError(cause) && cause.code === 'ENOENT' ? 404 : 500, { error: message(cause) }));
+          return;
+        }
 
         if (req.method === 'GET' && url.pathname === WORLD_CATALOG) {
           listWorlds(worldDir)
@@ -213,13 +277,58 @@ function generatorEndpoint() {
           return;
         }
 
+        if (req.method === 'GET' && url.pathname === BIRTH) {
+          let seed;
+          try {
+            seed = readNumber('seed', url.searchParams.get('seed') ?? undefined);
+          } catch (cause) {
+            return send(res, 400, { error: message(cause) });
+          }
+          if (starting || active?.status === 'running') {
+            return send(res, 409, { error: 'a world is already being generated' });
+          }
+          const reading = births.then(() => readBirth(root, seed));
+          births = reading.catch(() => {});
+          reading
+            .then((birth) => send(res, 200, birth))
+            .catch((cause) => send(res, 500, { error: message(cause) }));
+          return;
+        }
+
         if (!url.pathname.startsWith(RUNS)) return next();
 
         const id = url.pathname.slice(RUNS.length).replace(/^\//, '');
 
-        if (req.method === 'POST' && id === '') {
-          start(req, res);
+        if (req.method === 'POST' && id.endsWith('/finish')) {
+          const run = runs.get(id.slice(0, -'/finish'.length));
+          if (!run) return send(res, 404, { error: 'no such run' });
+          if (run.status === 'running') finishEarly(run);
+          return send(res, 200, report(run));
+        }
+
+        if (req.method === 'POST' && (id === '' || id === 'orogen')) {
+          if (starting || active?.status === 'running') {
+            return send(res, 409, {
+              error: 'a world is already being generated',
+              running: active ? report(active) : undefined,
+            });
+          }
+          // Reserve the generator before awaiting either request body.
+          starting = true;
+          start(req, res, id === 'orogen' ? url.searchParams : null)
+            .catch((cause) => send(res, 500, { error: message(cause) }))
+            .finally(() => { starting = false; });
           return;
+        }
+
+        // For a page that was not there when the run began, or was left while it went on.
+        if (req.method === 'GET' && id === '') {
+          return send(res, 200, { running: active?.status === 'running' ? report(active) : null });
+        }
+
+        if (req.method === 'GET' && id.endsWith('/land')) {
+          const land = runs.get(id.slice(0, -'/land'.length))?.land;
+          return land ? send(res, 200, land) : send(res, 404, { error: 'no land yet' });
         }
 
         if (req.method === 'GET' && id !== '') {
@@ -240,53 +349,118 @@ function generatorEndpoint() {
 
       // A dev server that goes away should not leave a detached simulation behind.
       server.httpServer?.on('close', () => {
+        closing = true;
         if (active) stop(active);
       });
 
       /**
        * @param {import('node:http').IncomingMessage} req
        * @param {import('node:http').ServerResponse} res
+       * @param {URLSearchParams | null} query
        */
-      async function start(req, res) {
-        if (active?.status === 'running') {
-          return send(res, 409, {
-            error: 'a world is already being generated',
-            running: report(active),
-          });
+      async function start(req, res, query) {
+        if (query && req.headers['content-type'] !== 'application/octet-stream') {
+          return send(res, 415, { error: 'expected an Orogen binary upload' });
+        }
+        if (query && Number(req.headers['content-length']) > MAX_UPLOAD_BYTES) {
+          return send(res, 413, { error: 'planet exceeds 512 MiB' });
         }
 
         /** @type {RunParams} */
         let params;
+        let handoff;
+        /** @type {Continuation | undefined} */
+        let continues;
         try {
-          params = readParams(await readJson(req));
+          if (query) {
+            const periodic = query.get('eastWestPeriodic');
+            if (periodic !== 'false' && periodic !== 'true') throw new Error('eastWestPeriodic must be true or false');
+            for (const key of Object.keys(PARAMS)) {
+              if (!query.get(key)) throw new Error(`missing ${key}`);
+            }
+            const inherited = query.has('prehistoryYear') || query.has('prehistoryBytes');
+            params = readParams({ ...Object.fromEntries(query), eastWestPeriodic: periodic === 'true' }, inherited);
+            if (inherited) {
+              const year = Number(query.get('prehistoryYear'));
+              const bytes = Number(query.get('prehistoryBytes'));
+              if (!query.has('prehistoryYear') || !Number.isSafeInteger(year) || year < 0 ||
+                  year > 100000 || year % 1000 || !Number.isSafeInteger(bytes) || bytes <= 0)
+                throw new Error('invalid Stone Age handoff');
+              handoff = { ...params, year, bytes };
+            }
+            params.orogen = true;
+            params.prehistoryYear = handoff?.year;
+          } else {
+            const body = await readJson(req);
+            if (body?.orogen) throw new Error('Orogen generation requires a planet upload');
+            if (body?.continue !== undefined) {
+              ({ params, continues } = await readContinuation(body, worldDir));
+              if (!readBoolean('replace', body.replace, false) && occupied(worldDir, continues, params.years)) {
+                return send(res, 409, { code: 'exists', error: 'a world of that length already exists' });
+              }
+            } else {
+              params = readParams(body);
+            }
+          }
         } catch (cause) {
-          return send(res, 400, { error: message(cause) });
+          const missing = isNodeError(cause) && cause.code === 'ENOENT';
+          return send(res, missing ? 404 : 400, { error: missing ? 'that world is no longer here' : message(cause) });
         }
 
-        const boundary = params.eastWestPeriodic ? '-ewp' : '';
-        const name =
-          `world-s${params.seed}-y${params.years}-c${params.civs}-z${params.size}${boundary}.json`;
-        const output = path.join(worldDir, name);
+        const replace = query?.get('replace') === 'true';
+        if (query && !replace) {
+          const name = worldNameFor(params, params.years);
+          if ([name, /** @type {string} */ (planetName(name))].some((file) => existsSync(path.join(worldDir, file)))) {
+            return send(res, 409, { code: 'exists', error: 'this world already exists' });
+          }
+        }
+
+        // Every run writes into a directory of its own, which the catalog does not look in. A
+        // world takes its real name only once it is whole, so nothing that goes wrong before
+        // then can be opened, or can cost the reader the world it would have replaced.
+        await mkdir(worldDir, { recursive: true });
+        /** @type {{ terrain?: string, prehistory?: string, output: string, cleanup: () => Promise<void> }} */
+        let staged;
+        /** @type {Awaited<ReturnType<typeof stageTerrain>> | undefined} */
+        let upload;
+        if (query) {
+          try {
+            staged = upload = await stageTerrain(req, worldDir, params.size, handoff);
+          } catch (cause) {
+            req.resume();
+            return send(res, cause instanceof RangeError ? 413 : 400, { error: message(cause) });
+          }
+        } else {
+          const dir = await mkdtemp(path.join(worldDir, '.run-'));
+          staged = {
+            output: path.join(dir, 'history' + extensionOf(continues?.name ?? '.json.gz')),
+            cleanup: () => rm(dir, { recursive: true, force: true }),
+          };
+        }
+        if (res.destroyed || closing) return staged.cleanup();
 
         const generatorArgs = [
-          '--seed',
-          String(params.seed),
-          '--years',
-          String(params.years),
-          '--civs',
-          String(params.civs),
-          '--size',
-          String(params.size),
-          ...(params.eastWestPeriodic ? ['--east-west-periodic'] : []),
+          ...(continues
+            ? ['--continue', path.join(worldDir, continues.name), '--years', String(params.years)]
+            : [
+                '--seed',
+                String(params.seed),
+                '--years',
+                String(params.years),
+                ...(staged.prehistory ? ['--prehistory', staged.prehistory] : ['--civs', String(params.civs)]),
+                '--size',
+                String(params.size),
+                ...(params.eastWestPeriodic ? ['--east-west-periodic'] : []),
+                ...(staged.terrain ? ['--terrain', staged.terrain] : []),
+              ]),
           '--out',
-          output,
+          staged.output,
           '--sample',
           '0',
+          '--controlled',
         ];
-        const command = NATIVE_CLI || 'dotnet';
-        const commandArgs = NATIVE_CLI
-          ? generatorArgs
-          : ['run', '--project', CLI_PROJECT, '--', ...generatorArgs];
+        const [command, commandArgs] = generatorCommand(generatorArgs);
+        await births;
 
         /** @type {Run} */
         const run = {
@@ -295,17 +469,32 @@ function generatorEndpoint() {
           status: 'running',
           log: [],
           startedAt: Date.now(),
+          continues,
+          phase: 'starting',
+          samples: [],
+          headlines: [],
+          pace: [],
         };
 
-        // No shell, and every argument is a validated number — the only strings the
-        // command line carries are ones written above.
-        const child = spawn(command, commandArgs, {
-          cwd: root,
-          stdio: ['ignore', 'pipe', 'pipe'],
-          // Its own process group, so cancelling reaches the simulation `dotnet run`
-          // starts as a child rather than only the launcher.
-          detached: process.platform !== 'win32',
-        });
+        // No shell. The server chooses every filename and path, including the
+        // manifest's own layer names. The client supplies numerical settings.
+        let child;
+        try {
+          child = spawn(command, commandArgs, {
+            cwd: root,
+            // Its input is how a run is asked to finish early; see `finishEarly`.
+            stdio: ['pipe', 'pipe', 'pipe'],
+            // Its own process group, so cancelling reaches the simulation `dotnet run`
+            // starts as a child rather than only the launcher.
+            detached: process.platform !== 'win32',
+          });
+        } catch (cause) {
+          await staged.cleanup();
+          throw cause;
+        }
+
+        // A run that has already ended closes its end first, and that is not this server's error.
+        child.stdin.on('error', () => {});
 
         run.child = child;
         runs.set(run.id, run);
@@ -320,25 +509,62 @@ function generatorEndpoint() {
         });
 
         child.on('close', async (code) => {
+          try {
+            await complete(code);
+          } finally {
+            await staged.cleanup().catch((cause) => console.error('Run cleanup failed', cause));
+          }
+        });
+
+        /** @param {number | null} code */
+        async function complete(code) {
           if (run.status !== 'running') return; // Already cancelled.
 
           if (code !== 0) {
-            return finish(run, 'failed', `the generator exited with code ${code}`);
+            // The CLI writes what went wrong as `error: …` on stderr — a drowned seed (#350), a
+            // world too small. That sentence is what the form should show, not the exit code.
+            const reason = generatorError(run.log) ?? `the generator exited with code ${code}`;
+            return finish(run, 'failed', reason);
           }
 
           try {
-            run.bytes = (await stat(output)).size;
+            run.bytes = (await stat(staged.output)).size;
           } catch {
-            return finish(run, 'failed', `the generator reported success but wrote no ${output}`);
+            return finish(run, 'failed', 'the generator reported success but wrote no world');
+          }
+          if (run.status !== 'running') return;
+
+          // A run that was asked to finish early is named for the years it has.
+          const years = run.savedYears ?? params.years;
+          let name;
+          try {
+            name = continues
+              ? await publishContinuation(worldDir, staged.output, continues, years, run.resumed === true)
+              : publishNew(worldDir, staged.output, params, years, upload, replace);
+          } catch (cause) {
+            return finish(run, 'failed', `could not save the world: ${message(cause)}`);
           }
 
           // Viewer-relative, the same form `?world=` takes, so it resolves against the
           // page however the viewer is based.
           run.world = `worlds/${name}`;
           finish(run, 'done');
-        });
+        }
 
+        res.on('close', () => {
+          if (!res.writableFinished && run.status === 'running') stop(run);
+        });
         send(res, 201, report(run));
+      }
+
+      /**
+       * Asks the simulation to end at the year it is on and save that, instead of throwing it away.
+       *
+       * @param {Run} run
+       */
+      function finishEarly(run) {
+        run.stopping = true;
+        run.child?.stdin?.write('stop\n');
       }
 
       /**
@@ -361,7 +587,7 @@ function generatorEndpoint() {
 
         // basename, so nothing addresses its way out of the directory.
         const name = path.basename(decodeURIComponent(pathname.slice(WORLDS.length)));
-        if (!name.endsWith('.json')) return next();
+        if (!isWorldFileName(name)) return next();
 
         const file = path.join(worldDir, name);
 
@@ -376,6 +602,14 @@ function generatorEndpoint() {
 
         res.statusCode = 200;
         res.setHeader('content-type', 'application/json; charset=utf-8');
+        // The bytes go out as they sit on disk and the browser inflates them, so the viewer's
+        // `response.json()` reads a gzipped world exactly as it reads a plain one.
+        if (name.endsWith('.gz')) {
+          res.setHeader('content-encoding', 'gzip');
+          // The declared length counts bytes the page never sees. This is how many it will.
+          const inflated = await inflatedSize(file, size).catch(() => null);
+          if (inflated) res.setHeader(INFLATED_LENGTH, String(inflated));
+        }
         res.setHeader('content-length', String(size));
         // Regenerating a seed rewrites the same name in place, and a cached copy of the
         // previous run is the one thing that would make this feature look broken.
@@ -419,6 +653,26 @@ function generatorEndpoint() {
 }
 
 /**
+ * @param {string[]} args
+ * @returns {[string, string[]]}
+ */
+function generatorCommand(args) {
+  return NATIVE_CLI ? [NATIVE_CLI, args] : ['dotnet', ['run', '--project', CLI_PROJECT, '--', ...args]];
+}
+
+/**
+ * @param {string} root
+ * @param {number} seed
+ * @returns {Promise<unknown>}
+ */
+async function readBirth(root, seed) {
+  const [command, args] = generatorCommand(['--seed', String(seed), '--birth']);
+  const { stdout } = await promisify(execFile)(command, args, { cwd: root, timeout: BIRTH_TIMEOUT_MS });
+  // Building the CLI may print ahead of it.
+  return JSON.parse(stdout.trim().split('\n').at(-1) ?? '');
+}
+
+/**
  * Lists every JSON export without parsing the chronicle. Identity (seed, years,
  * size, engine) is read from the file header; civilization count comes from the
  * generator filename when the name carries it.
@@ -434,11 +688,16 @@ async function listWorlds(worldDir) {
     throw cause;
   }
 
-  const worlds = await Promise.all(
-    entries
-      .filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
-      .map(async (entry) => inspectWorld(path.join(worldDir, entry.name), entry.name)),
-  );
+  const files = new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name));
+  const worlds = await Promise.all([...files].filter(isWorldFileName).map(async (name) => {
+    const world = await inspectWorld(path.join(worldDir, name), name);
+    const planet = planetName(name);
+    return {
+      ...world,
+      ...(planet && files.has(planet) ? { orogen: true } : {}),
+      ...(files.has(stateName(name)) ? { resumable: true } : {}),
+    };
+  }));
 
   return worlds.sort((a, b) => (b.modifiedAt ?? '').localeCompare(a.modifiedAt ?? ''));
 }
@@ -504,47 +763,292 @@ async function inspectWorld(file, name) {
  * @param {string} file
  */
 export async function readWorldHeader(file) {
+  const header = await readLeadingText(file, 32 * 1024);
+
+  // Cut before the raster so a number inside the base64 cannot be mistaken for
+  // width or years. The fields we want are all declared before it.
+  const rasterAt = header.search(/"raster"\s*:/);
+  const prefix = rasterAt === -1 ? header : header.slice(0, rasterAt);
+
+  const schemaVersion = readIntField(prefix, 'schemaVersion');
+  if (schemaVersion === null) throw new Error('schemaVersion is missing from the file header');
+
+  // Meta precedes world in the export contract. Parse the complete object, including
+  // nested recipe fields, instead of matching similarly named keys inside strings.
+  const worldAt = prefix.search(/,\s*"world"\s*:/);
+  const meta = worldAt < 0 ? null : JSON.parse(prefix.slice(0, worldAt) + '}').meta;
+  const rerun = rerunSettings(meta, {
+    width: readIntField(prefix, 'width'),
+    height: readIntField(prefix, 'height'),
+    eastWestPeriodic: readBoolField(prefix, 'eastWestPeriodic'),
+  });
+  return {
+    rerun,
+    schemaVersion,
+    seed: Number.isSafeInteger(meta?.seed) ? meta.seed : null,
+    initialCivilizations: Number.isSafeInteger(meta?.generation?.initialCivilizations)
+      ? meta.generation.initialCivilizations : null,
+    years: readIntField(prefix, 'yearsSimulated'),
+    size: readIntField(prefix, 'width'),
+    eastWestPeriodic: readBoolField(prefix, 'eastWestPeriodic'),
+    engineVersion: readStringField(prefix, 'engineVersion'),
+    designation: readStringField(prefix, 'designation'),
+    worldName: readWorldName(prefix),
+    kind: readWorldKind(prefix),
+  };
+}
+
+/**
+ * The first `limit` bytes of a world's JSON, inflating as far as needed when it is gzipped.
+ *
+ * Inflate is sequential, so a gzipped header costs only the compressed bytes in front of it —
+ * the stream is destroyed as soon as enough text is in hand, and the chronicle is never touched.
+ *
+ * @param {string} file
+ * @param {number} limit
+ */
+async function readLeadingText(file, limit) {
   const handle = await open(file, 'r');
-
+  /** @type {Buffer} */
+  let leading;
   try {
-    const buffer = Buffer.alloc(32 * 1024);
+    const buffer = Buffer.alloc(limit);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    const header = buffer.toString('utf8', 0, bytesRead);
-
-    // Cut before the raster so a number inside the base64 cannot be mistaken for
-    // width or years. The fields we want are all declared before it.
-    const rasterAt = header.search(/"raster"\s*:/);
-    const prefix = rasterAt === -1 ? header : header.slice(0, rasterAt);
-
-    const schemaVersion = readIntField(prefix, 'schemaVersion');
-    if (schemaVersion === null) throw new Error('schemaVersion is missing from the file header');
-
-    // Meta precedes world in the export contract. Parse the complete object, including
-    // nested recipe fields, instead of matching similarly named keys inside strings.
-    const worldAt = prefix.search(/,\s*"world"\s*:/);
-    const meta = worldAt < 0 ? null : JSON.parse(prefix.slice(0, worldAt) + '}').meta;
-    const rerun = rerunSettings(meta, {
-      width: readIntField(prefix, 'width'),
-      height: readIntField(prefix, 'height'),
-      eastWestPeriodic: readBoolField(prefix, 'eastWestPeriodic'),
-    });
-    return {
-      rerun,
-      schemaVersion,
-      seed: Number.isSafeInteger(meta?.seed) ? meta.seed : null,
-      initialCivilizations: Number.isSafeInteger(meta?.generation?.initialCivilizations)
-        ? meta.generation.initialCivilizations : null,
-      years: readIntField(prefix, 'yearsSimulated'),
-      size: readIntField(prefix, 'width'),
-      eastWestPeriodic: readBoolField(prefix, 'eastWestPeriodic'),
-      engineVersion: readStringField(prefix, 'engineVersion'),
-      designation: readStringField(prefix, 'designation'),
-      worldName: readWorldName(prefix),
-      kind: readWorldKind(prefix),
-    };
+    leading = buffer.subarray(0, bytesRead);
   } finally {
     await handle.close();
   }
+
+  if (!(leading[0] === 0x1f && leading[1] === 0x8b)) return leading.toString('utf8');
+
+  /** @type {Buffer[]} */
+  const chunks = [];
+  let length = 0;
+  const stream = createReadStream(file).pipe(createGunzip());
+  try {
+    for await (const chunk of stream) {
+      chunks.push(chunk);
+      length += chunk.length;
+      if (length >= limit) break;
+    }
+  } finally {
+    stream.destroy();
+  }
+  return Buffer.concat(chunks).subarray(0, limit).toString('utf8');
+}
+
+/**
+ * Drops what runs left behind when the server was killed under them. Old ones only: another
+ * server may be generating into this directory right now.
+ *
+ * @param {string} worldDir
+ */
+async function clearStaging(worldDir) {
+  for (const entry of await readdir(worldDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !/^\.run-[A-Za-z0-9]{6}$/.test(entry.name)) continue;
+    const dir = path.join(worldDir, entry.name);
+    if (Date.now() - (await stat(dir)).mtimeMs > 24 * 60 * 60 * 1000) await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** @param {string} name */
+function extensionOf(name) {
+  return WORLD_EXTENSIONS.find((extension) => name.endsWith(extension)) ?? path.extname(name);
+}
+
+/** @param {string} name */
+function stateName(name) {
+  return name.slice(0, name.length - extensionOf(name).length) + STATE_EXTENSION;
+}
+
+/**
+ * What a new world is called. `worldFileName` in the page says the same.
+ *
+ * @param {RunParams} params
+ * @param {number} years
+ */
+function worldNameFor(params, years) {
+  const boundary = params.eastWestPeriodic ? '-ewp' : '';
+  const inherited = params.prehistoryYear === undefined ? '' : `-p${params.prehistoryYear}`;
+  const planet = params.orogen ? '-orogen' : '';
+  return `world-s${params.seed}-y${years}-c${params.civs}-z${params.size}${boundary}${inherited}${planet}.json.gz`;
+}
+
+/**
+ * What a continued world is called: its own name with the new length in it, or simply its own
+ * name if that never mentioned a length.
+ *
+ * @param {string} name
+ * @param {number} years
+ * @param {boolean} apart Whether it must not be the name it already has.
+ */
+export function continuedName(name, years, apart) {
+  const renamed = name.replace(/-y\d+(?=[-.])/, `-y${years}`);
+  if (renamed !== name || !apart) return renamed;
+  const extension = extensionOf(name);
+  return `${name.slice(0, -extension.length)}-y${years}${extension}`;
+}
+
+/**
+ * Moves a finished world, and the state that lets it be continued, to its real name.
+ *
+ * @param {string} output
+ * @param {string} worldDir
+ * @param {string} name
+ */
+function publishWorld(output, worldDir, name) {
+  renameSync(output, path.join(worldDir, name));
+  publishState(output, worldDir, name);
+}
+
+/**
+ * A state that is missing or left over would only be refused by the engine, but it would also
+ * promise the reader something, so the old one goes either way.
+ *
+ * @param {string} output
+ * @param {string} worldDir
+ * @param {string} name
+ */
+function publishState(output, worldDir, name) {
+  const from = path.join(path.dirname(output), stateName(path.basename(output)));
+  const to = path.join(worldDir, stateName(name));
+  if (existsSync(from)) renameSync(from, to);
+  else rmSync(to, { force: true });
+}
+
+/**
+ * @param {string} worldDir
+ * @param {string} output
+ * @param {RunParams} params
+ * @param {number} years How long the history turned out.
+ * @param {Awaited<ReturnType<typeof stageTerrain>> | undefined} upload
+ * @param {boolean} replace
+ */
+function publishNew(worldDir, output, params, years, upload, replace) {
+  let name = worldNameFor(params, years);
+  // The reader was asked about the length they ordered, not the one they stopped at. A planet
+  // already saved at this one is not theirs to lose, so the world keeps the name it was given.
+  if (upload && years !== params.years && existsSync(path.join(worldDir, name))) {
+    name = worldNameFor(params, params.years);
+  }
+  const planet = upload && planetName(name);
+  if (upload && planet) {
+    publishTerrain(upload, path.join(worldDir, name), path.join(worldDir, planet), replace);
+    publishState(output, worldDir, name);
+  } else {
+    publishWorld(output, worldDir, name);
+  }
+  return name;
+}
+
+/**
+ * Puts a longer history where the shorter one was.
+ *
+ * The longer file holds everything the shorter one did, so keeping both would store the same
+ * centuries twice. The shorter goes only after the longer is in place, and only when the engine
+ * really carried it on: a history told again from the first year by a newer engine may not be
+ * the one the reader knows, and then both are kept.
+ *
+ * @param {string} worldDir
+ * @param {string} output
+ * @param {Continuation} source
+ * @param {number} years
+ * @param {boolean} resumed
+ */
+export async function publishContinuation(worldDir, output, source, years, resumed) {
+  const apart = source.keep || !resumed;
+  const file = (/** @type {string} */ part) => path.join(worldDir, part);
+  let name = continuedName(source.name, years, apart);
+  // Stopped early, at a length some other world already has. The name asked for is free, or was
+  // given up when the run began; see `occupied`.
+  if (years !== source.until && name !== source.name && existsSync(file(name))) {
+    name = continuedName(source.name, source.until, apart);
+  }
+
+  // The planet did not change. One that is wanted twice is one file under two names.
+  const oldPlanet = planetName(source.name);
+  const planet = planetName(name);
+  const carries = oldPlanet && planet && planet !== oldPlanet && existsSync(file(oldPlanet));
+  if (carries) {
+    await rm(file(planet), { force: true });
+    await link(file(oldPlanet), file(planet)).catch(() => copyFile(file(oldPlanet), file(planet)));
+  }
+
+  publishWorld(output, worldDir, name);
+
+  if (!apart && name !== source.name) {
+    await rm(file(source.name), { force: true });
+    await rm(file(stateName(source.name)), { force: true });
+    if (carries) await rm(file(oldPlanet), { force: true });
+  }
+  return name;
+}
+
+/**
+ * Whether continuing a world to this length would overwrite some other world.
+ *
+ * Both names it might end up with are checked, because whether the engine can carry it on or has
+ * to tell it again is not known until it tries.
+ *
+ * @param {string} worldDir
+ * @param {Continuation} source
+ * @param {number} years
+ */
+function occupied(worldDir, source, years) {
+  return [source.keep, true]
+    .map((apart) => continuedName(source.name, years, apart))
+    .some((name) => name !== source.name && existsSync(path.join(worldDir, name)));
+}
+
+/**
+ * @param {any} body
+ * @param {string} worldDir
+ * @returns {Promise<{ params: RunParams, continues: Continuation }>}
+ */
+async function readContinuation(body, worldDir) {
+  if (typeof body.continue !== 'string') throw new Error('continue must name a world file');
+  const name = worldName(encodeURIComponent(body.continue));
+  const years = readNumber('years', body.years);
+  const keep = readBoolean('keep', body.keep, false);
+  const header = await readWorldHeader(await worldFile(worldDir, name));
+  if (!header.years) throw new Error('this world does not say how long it is');
+  if (years <= header.years) {
+    throw new Error(`this history already runs ${header.years} years — ask for more than that`);
+  }
+  return {
+    // For the reader's benefit. The engine takes the settings from the world itself.
+    params: {
+      seed: header.seed ?? 0,
+      years,
+      civs: header.initialCivilizations ?? 0,
+      size: header.size ?? 0,
+      eastWestPeriodic: header.eastWestPeriodic ?? false,
+    },
+    continues: { name, years: header.years, until: years, keep },
+  };
+}
+
+/**
+ * How large a gzipped file is once inflated, from the length gzip writes at its end.
+ *
+ * That field wraps at 4 GiB, far past any world a browser could open.
+ *
+ * @param {string} file
+ * @param {number} size
+ */
+async function inflatedSize(file, size) {
+  const handle = await open(file, 'r');
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(4), 0, 4, size - 4);
+    return bytesRead === 4 ? buffer.readUInt32LE() : null;
+  } finally {
+    await handle.close();
+  }
+}
+
+/** @param {string} name */
+function isWorldFileName(name) {
+  return WORLD_EXTENSIONS.some((extension) => name.endsWith(extension));
 }
 
 /**
@@ -616,7 +1120,7 @@ function worldName(encoded) {
     throw new Error('world name is not valid URL text');
   }
 
-  if (name.length === 0 || name !== path.basename(name) || !name.endsWith('.json')) {
+  if (name.length === 0 || name !== path.basename(name) || !isWorldFileName(name)) {
     throw new Error('world name must be one JSON filename');
   }
 
@@ -632,19 +1136,51 @@ function permanentDeletion(value) {
 
 /**
  * @param {string} worldDir
+ * @param {string} name
+ * @param {import('node:http').IncomingMessage} req
+ * @param {import('node:http').ServerResponse} res
+ */
+async function servePlanet(worldDir, name, req, res) {
+  const sidecar = planetName(name);
+  if (!sidecar) return send(res, 404, { error: 'world has no Orogen planet' });
+  const file = path.join(worldDir, sidecar);
+  const [history, info] = await Promise.all([lstat(path.join(worldDir, name)), lstat(file)]);
+  if (!history.isFile() || !info.isFile()) return send(res, 404, { error: 'planet is unavailable' });
+  res.writeHead(200, {
+    'content-type': 'application/octet-stream',
+    'content-disposition': `attachment; filename="${sidecar}"`,
+    'content-length': info.size,
+    'cache-control': 'no-store',
+  });
+  if (req.method === 'HEAD') return res.end();
+  const stream = createReadStream(file);
+  res.on('close', () => stream.destroy());
+  stream.on('error', (err) => res.destroy(err)).pipe(res);
+}
+
+/**
+ * @param {string} worldDir
  * @param {string} trashDir
  * @param {string} name
  * @param {boolean} permanent
  */
 async function removeWorld(worldDir, trashDir, name, permanent) {
   const source = await worldFile(worldDir, name);
+  const sidecar = planetName(name);
+  const planet = sidecar ? path.join(worldDir, sidecar) : null;
+  const paired = planet && existsSync(planet) ? planet : null;
+  if (paired && !(await lstat(paired)).isFile()) throw new Error('invalid companion planet file');
+
+  const state = path.join(worldDir, stateName(name));
 
   if (permanent) {
     await unlink(source);
+    if (paired) await unlink(paired);
+    await rm(state, { force: true });
     return { name, permanent: true };
   }
 
-  return trashWorld(trashDir, name, source);
+  return trashWorld(trashDir, name, source, paired, existsSync(state) ? state : null);
 }
 
 /**
@@ -666,17 +1202,39 @@ async function worldFile(worldDir, name) {
  * @param {string} trashDir
  * @param {string} name
  * @param {string} source
+ * @param {string | null} planet
+ * @param {string | null} state
  */
-async function trashWorld(trashDir, name, source) {
+async function trashWorld(trashDir, name, source, planet, state) {
   await mkdir(trashDir, { recursive: true });
 
-  const extension = path.extname(name);
+  // `.json.gz` as one extension, so a trashed world keeps a name that still says what it is.
+  const extension = extensionOf(name);
   const stem = name.slice(0, -extension.length);
-  const trashedName = `${stem}-${Date.now()}-${randomUUID().slice(0, 8)}${extension}`;
+  const recoveryStem = `${stem}-${Date.now()}-${randomUUID().slice(0, 8)}`;
+  const trashedName = recoveryStem + extension;
+  const recoveryPath = path.join(trashDir, trashedName);
+  await moveFile(source, recoveryPath);
+  if (planet) {
+    try {
+      await moveFile(planet, path.join(trashDir, recoveryStem + '.orogen'));
+    } catch (cause) {
+      await moveFile(recoveryPath, source);
+      throw cause;
+    }
+  }
+  // Last, and allowed to fail: a world without its state still opens and still regenerates.
+  if (state) await moveFile(state, path.join(trashDir, recoveryStem + STATE_EXTENSION)).catch(() => {});
+  return { name, permanent: false, recoveryPath };
+}
 
+/**
+ * @param {string} source
+ * @param {string} target
+ */
+async function moveFile(source, target) {
   // Across directories, so `rename` can fail with EXDEV where the repository straddles two
   // filesystems. Copying and unlinking is the fallback that keeps the move atomic enough.
-  const target = path.join(trashDir, trashedName);
   try {
     await rename(source, target);
   } catch (cause) {
@@ -684,12 +1242,6 @@ async function trashWorld(trashDir, name, source) {
     await copyFile(source, target);
     await unlink(source);
   }
-
-  return {
-    name,
-    permanent: false,
-    recoveryPath: path.join(trashDir, trashedName),
-  };
 }
 
 /**
@@ -717,6 +1269,8 @@ function isNodeError(cause) {
 function report(run) {
   return {
     id: run.id,
+    continues: run.continues && { name: run.continues.name, years: run.continues.years },
+    resumed: run.resumed,
     params: run.params,
     status: run.status,
     log: run.log,
@@ -725,6 +1279,17 @@ function report(run) {
     error: run.error,
     year: run.year ?? 0,
     endYear: run.endYear ?? run.params.years,
+    // Where the simulating began: the years a continued world brought with it are not progress.
+    fromYear: run.fromYear ?? 0,
+    phase: run.phase,
+    census: run.census,
+    towns: run.towns,
+    hasLand: Boolean(run.land),
+    samples: run.samples,
+    headlines: run.headlines,
+    savingBytes: run.savingBytes,
+    stopping: run.stopping,
+    remainingMs: remaining(run),
     elapsedMs: (run.finishedAt ?? Date.now()) - run.startedAt,
   };
 }
@@ -733,18 +1298,19 @@ function report(run) {
  * @param {unknown} body
  * @returns {RunParams}
  */
-function readParams(body) {
+function readParams(body, inherited = false) {
   if (typeof body !== 'object' || body === null) throw new Error('expected a JSON object');
 
   const given = /** @type {Record<string, unknown>} */ (body);
 
-  const civs = readNumber('civs', given.civs);
+  const civs = inherited ? Number(given.civs) : readNumber('civs', given.civs);
+  if (!Number.isSafeInteger(civs) || civs < 1 || civs > 8192) throw new Error('invalid civilization count');
   const size = readWorldSize(given.size);
 
   // The engine rejects this too. Checking here as well means the form says so straight away
   // instead of spawning a CLI that exits with the same complaint half a second later.
   const regions = Math.floor(size / REGION_SIZE) ** 2;
-  if (regions < REGIONS_PER_CIV * civs) {
+  if (!inherited && regions < REGIONS_PER_CIV * civs) {
     throw new Error(
       `a ${size}-unit world holds ${regions} regions, too few to seat ${civs} ` +
         `civilizations — raise the world size to at least ${minimumSize(civs)} or ask for fewer`,
@@ -810,6 +1376,92 @@ function readNumber(name, value) {
 }
 
 /**
+ * The last `error: …` line the CLI wrote, without its prefix, if it wrote one.
+ *
+ * @param {string[]} log
+ * @returns {string | null}
+ */
+export function generatorError(log) {
+  for (let i = log.length - 1; i >= 0; i--) {
+    const match = /^error: (.+)$/.exec(log[i]);
+    if (match) return match[1];
+  }
+  return null;
+}
+
+/**
+ * Takes one of the CLI's `progress {…}` lines into the run. Answers whether it was one.
+ *
+ * What is kept is bounded however long the history: the latest census, a few headlines, and a
+ * population curve that halves its detail each time it fills up.
+ *
+ * @param {Run} run
+ * @param {string} line
+ * @param {number} [now]
+ */
+export function readProgress(run, line, now = Date.now()) {
+  if (!line.startsWith('progress {')) return false;
+
+  let said;
+  try {
+    said = JSON.parse(line.slice('progress '.length));
+  } catch {
+    return false;
+  }
+
+  // Fetched by itself, once: it is too large to repeat in every report, and never changes.
+  if (said.phase === 'land') {
+    const { resolution, minHeight, maxHeight, height, biome } = said;
+    run.land = { resolution, minHeight, maxHeight, height, biome };
+    return true;
+  }
+
+  run.phase = said.phase;
+  if (said.phase === 'saving') run.savingBytes = said.bytes;
+  if (said.phase === 'saved') {
+    run.savedYears = said.years;
+    run.resumed = said.resumed;
+  }
+  if (said.phase !== 'history') return true;
+
+  const { year, end, headline, realms, settlements, population = null, wars, events, towns = [] } = said;
+  // The first line comes before any year is simulated, and names the one already standing.
+  run.fromYear ??= year;
+  run.year = year;
+  run.endYear = end;
+  run.census = { realms, settlements, population, wars, events };
+  run.towns = towns;
+
+  if (population !== null && run.samples.at(-1)?.[0] !== year) {
+    run.samples.push([year, population]);
+    // Thinned from the old end's odd places, so the newest point is always the true one.
+    if (run.samples.length > SAMPLES) {
+      run.samples = run.samples.filter((_, i, all) => i === 0 || (all.length - 1 - i) % 2 === 0);
+    }
+  }
+
+  if (headline) run.headlines = [...run.headlines, headline].slice(-HEADLINES);
+
+  run.pace.push({ at: now, year });
+  while (run.pace.length > 2 && now - run.pace[1].at >= PACE_MS) run.pace.shift();
+  return true;
+}
+
+/**
+ * How long the simulating should still take, or undefined while that would be a guess.
+ *
+ * @param {Pick<Run, 'pace' | 'endYear' | 'phase'>} run
+ * @returns {number | undefined}
+ */
+export function remaining(run) {
+  if (run.phase !== 'history') return undefined;
+  const first = run.pace[0];
+  const last = run.pace.at(-1);
+  if (!first || !last || last.at - first.at < 1500 || last.year <= first.year) return undefined;
+  return Math.round((((run.endYear ?? last.year) - last.year) * (last.at - first.at)) / (last.year - first.year));
+}
+
+/**
  * Keeps the tail of the CLI's output. Partial lines are held until their newline
  * arrives, so a summary table never renders half-written.
  *
@@ -831,14 +1483,7 @@ function collect(stream, run) {
       const text = line.trimEnd();
       if (text.length === 0) continue;
 
-      const progress = /^progress (\d+)\/(\d+)$/.exec(text);
-      if (progress) {
-        run.year = Number(progress[1]);
-        run.endYear = Number(progress[2]);
-        continue;
-      }
-
-      run.log.push(text);
+      if (!readProgress(run, text)) run.log.push(text);
     }
 
     if (run.log.length > LOG_LINES) run.log.splice(0, run.log.length - LOG_LINES);
@@ -848,14 +1493,7 @@ function collect(stream, run) {
     const text = pending.trimEnd();
     if (text.length === 0) return;
 
-    const progress = /^progress (\d+)\/(\d+)$/.exec(text);
-    if (progress) {
-      run.year = Number(progress[1]);
-      run.endYear = Number(progress[2]);
-      return;
-    }
-
-    run.log.push(text);
+    if (!readProgress(run, text)) run.log.push(text);
   });
 }
 

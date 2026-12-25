@@ -100,6 +100,9 @@ public static class Narration
         void SetAlt(EventKind kind, int n, string template) =>
             map[kind.ToString() + "." + n.ToString(CultureInfo.InvariantCulture)] = template;
 
+        void SetAltSelf(EventKind kind, int n, string template) =>
+            map[kind.ToString() + "." + n.ToString(CultureInfo.InvariantCulture) + SelfKeySuffix] = template;
+
         void SetKeyed(EventKind kind, string key, string template) =>
             map[kind.ToString() + "." + key] = template;
 
@@ -117,7 +120,8 @@ public static class Narration
             "{subject} came to an end[ after {data:years}][, {data:cause}][ by {object}].");
         Set(EventKind.CapitalMoved, "{subject} moved its seat of government to {location}.");
 
-        Set(EventKind.SettlementFounded, "{subject} was founded[ by {object}].");
+        SetKeyed(EventKind.SettlementFounded, "inherited", "{subject} entered the record with {data:people} inhabitants under {object}.");
+        Set(EventKind.SettlementFounded, "{subject} was founded[ by {object}][, with {data:crafts} among the settlers].");
         // The head count was already on the event and only the sentence left it out. A village
         // of 180 and a city of 4,000 are the same line otherwise. Rounded, as a chronicler rounds.
         Set(EventKind.SettlementPromoted,
@@ -138,6 +142,20 @@ public static class Narration
             "{data:severity} struck {subject}[, which lost {data:lost} people].");
         SetAlt(EventKind.SettlementFamine, 2,
             "{subject} went hungry — {data:severity}[, losing {data:lost} people].");
+        // A learned craft arriving and leaving (#251). The carrier is the object, so the same line
+        // reads on the town's page and, through its .self form, on theirs.
+        Set(EventKind.PracticeArrived,
+            "The {data:craft}'s trade came to {subject}[ with {object}][ from {data:from}][ {data:since}]"
+            + "[, the first town of {extra:civ} to know it].");
+        Set(EventKind.PracticeLost,
+            "{subject} lost the {data:craft}'s trade to {data:cause}[, having held it since {data:since}]"
+            + "[, the last town of {extra:civ} to hold it].");
+        // The apothecary at the bedside and in the plague year (#274). The company is always
+        // named and a person only when the record holds one, so the person is the optional clause.
+        Set(EventKind.DeathbedAttended,
+            "The apothecaries of {location} attended {subject} at the last[, {object} among them].");
+        Set(EventKind.PlagueAttended,
+            "The apothecaries of {subject} tended the sick when {the}{data:name} came[, {object} among them].");
 
         Set(EventKind.FigureBorn,
             "{subject} was born[ to {extra:fig} and {object}][ in {location}].");
@@ -156,6 +174,14 @@ public static class Narration
         // An execution's data carries why, not what of — see Houses.Die.
         SetKeyed(EventKind.FigureDied, "executed",
             "{subject} was put to death[ as {data:office}][ {data:aged}][, {data:reason}].");
+        // The styled name is plain text rather than a slot: the link is already on {subject}, and a
+        // second link to the same person in one sentence is noise.
+        Set(EventKind.EpithetEarned,
+            "{subject} passed into memory as {data:styled}[, {data:reason}].");
+        SetAlt(EventKind.EpithetEarned, 1,
+            "Later ages called {subject} {data:epithet}[, {data:reason}].");
+        SetAlt(EventKind.EpithetEarned, 2,
+            "{subject} was remembered as {data:styled}[, {data:reason}].");
         Set(EventKind.RulerCrowned,
             "{subject} became {data:title} of {object}[ at {location}][, {data:claim}].");
         SetKeyed(EventKind.RulerCrowned, "elective",
@@ -196,8 +222,13 @@ public static class Narration
             "{subject} took to {data:occupation}[ at {location}].");
         SetAlt(EventKind.OccupationTaken, 1,
             "{subject} turned to {data:occupation}[ at {location}].");
-        SetAlt(EventKind.OccupationTaken, 2,
+        // "Bred to" and "put to" say a trade was chosen for a child, so they are their own voice,
+        // given only to a career entered young (see Occupations.EnterCareer). In the numbered
+        // family above, a hash handed them to a governor of thirty-nine.
+        SetKeyed(EventKind.OccupationTaken, "young",
             "{subject} was bred to {data:occupation}[ at {location}].");
+        SetKeyed(EventKind.OccupationTaken, "young.1",
+            "{subject} was put to {data:occupation}[ at {location}].");
         // Beside the line above it, not instead of it: OccupationTaken fires the same year and
         // says they took to a craft, so this one has to say which without saying "craft" again.
         // The label rather than Crafts.Phrase, because the phrases were written for a person's own
@@ -211,6 +242,14 @@ public static class Narration
         // admission are the same sentence with a different word in it, which is how the rolls read.
         Set(EventKind.CraftAdvanced,
             "{subject} was made a {data:grade}[ in {location}][, {data:claim}].");
+        // A mason's product is a place (#257): the line is the master's, dated the year the work
+        // went up, and names where he was called from when the work sent for him.
+        Set(EventKind.WorkRaised,
+            "{subject} was a master of the works at {location}[, called from {extra:set}].");
+        SetKeyed(EventKind.WorkRaised, "walls",
+            "{subject} was master of the works on the walls of {object}[, called from {extra:set}].");
+        SetKeyed(EventKind.WorkRaised, "house",
+            "{subject} was master of the works on {the}{object}[ at {location}][, called from {extra:set}].");
         Set(EventKind.RankGranted,
             "{subject} was raised to {data:rank}[ in the army of {object}][, {data:claim}].");
         SetAlt(EventKind.RankGranted, 1,
@@ -233,6 +272,14 @@ public static class Narration
             + "[ along {the}{extra:rte}].");
         SetKeyed(EventKind.JourneyMade, "campaign",
             "{subject} marched to {location} with the host.");
+        // A sailor's season (#260). He is hired onto a passage, not travelling on an errand.
+        SetKeyed(EventKind.JourneyMade, "voyage",
+            "{subject} shipped out for {location}[ along {the}{extra:rte}].");
+        SetKeyed(EventKind.JourneyMade, "voyage.1",
+            "{subject} sailed to {location} and back[ along {the}{extra:rte}].");
+        // A master called to a built work (#257): the work sent for him.
+        SetKeyed(EventKind.JourneyMade, "works",
+            "{subject} was called to the works at {location}[ on {the}{extra:hol}].");
 
         // The legs that open or close an undertaking say so themselves, and the undertaking
         // writes no line of its own for them — see Undertakings.JourneyVoice. One family per
@@ -416,27 +463,28 @@ public static class Narration
             + "So began {the}{location}.");
         Set(EventKind.WarJoined,
             "{subject} entered {the}{object} alongside {location}.");
+        // The season is the ground's own — see Seasons.Name — and absent in the tropics.
         Set(EventKind.BattleFought,
-            "{object} prevailed[ over {data:loser}] at {the}{subject}[ under {data:victor}]"
+            "[{cap}in {data:season}, ]{object} prevailed[ over {data:loser}] at {the}{subject}[ under {data:victor}]"
             + "[, {data:odds}][, at a cost of {data:losses} dead].");
         SetAlt(EventKind.BattleFought, 1,
-            "{object} carried {the}{subject}[ against {data:loser}][ under {data:victor}]"
+            "[{cap}in {data:season}, ]{object} carried {the}{subject}[ against {data:loser}][ under {data:victor}]"
             + "[, {data:odds}][, at a cost of {data:losses} dead].");
         // The loser is required here, not optional: Warfare writes it for every battle, and a
         // line with no one defeated in it is the omission this wording exists to fix.
         SetAlt(EventKind.BattleFought, 2,
-            "{object} defeated {data:loser} at {the}{subject}[ under {data:victor}]"
+            "[{cap}in {data:season}, ]{object} defeated {data:loser} at {the}{subject}[ under {data:victor}]"
             + "[, {data:odds}][, at a cost of {data:losses} dead].");
         Set(EventKind.SettlementSacked,
-            "{subject} was sacked by {object}[ under {data:captain}][, losing {data:lost} people].");
+            "[{cap}in {data:season}, ]{subject} was sacked by {object}[ under {data:captain}][, losing {data:lost} people].");
         Set(EventKind.WarEnded,
             "{the}{subject} ended[ after {data:years}][, {data:outcome}][ for {object}].");
         Set(EventKind.SiegeBegan,
-            "{object} invested {location}. So began {the}{subject}.");
+            "[{cap}in {data:season}, ]{object} invested {location}. So began {the}{subject}.");
         Set(EventKind.SiegeLifted,
             "{the}{subject} was lifted[, {data:cause}].");
         Set(EventKind.SettlementOccupied,
-            "{subject} fell to {object}[ under {data:captain}] and was held under arms.");
+            "[{cap}in {data:season}, ]{subject} fell to {object}[ under {data:captain}] and was held under arms.");
         Set(EventKind.SettlementRestored,
             "{subject} was recovered from {object}[ {data:manner}] and returned to {location}"
             + "[, after {data:years} under occupation].");
@@ -459,7 +507,7 @@ public static class Narration
             "{subject} was carried off[ to {location}][ by {object}].");
         Set(EventKind.ArtifactLost, "{subject} was lost[ at {location}][, {data:cause}].");
         Set(EventKind.ArtifactCopied,
-            "A copy of {subject} was made[ at {location}][ from the exemplar at {object}].");
+            "A copy of {subject} was made[ at {location}][ from the exemplar at {object}][, {data:manner}].");
         Set(EventKind.ArtifactClaimed,
             "{subject} was yielded to {object}[ at {location}] as a term of peace.");
         Set(EventKind.ArtifactGiven,
@@ -476,9 +524,9 @@ public static class Narration
             "The copy of {subject}[ kept at {location}] did not survive[, {data:cause}].");
 
         Set(EventKind.PlagueBegan,
-            "{the}{data:name} broke out in {subject}[, carrying off {data:lost} people].");
+            "[{cap}in {data:season}, ]{the}{data:name} broke out in {subject}[, carrying off {data:lost} people].");
         Set(EventKind.PlagueSpread,
-            "{the}{data:name} reached {subject}[ from {location}][, carrying off {data:lost} people].");
+            "[{cap}in {data:season}, ]{the}{data:name} reached {subject}[ from {location}][, carrying off {data:lost} people].");
         Set(EventKind.PlagueEnded,
             "{the}{data:name} burned itself out[ after {data:years}][, having killed {data:dead} in all].");
 
@@ -529,9 +577,17 @@ public static class Narration
             + "[{as:suspect}{cap}was named in the death of {subject}[, of {data:cause}].]"
             + "[{not:suspect}{self:extra}{subject} {data:familyVerb}[, of {data:cause}]"
             + "[, and the court named {data:suspect}].]");
+        SetAltSelf(EventKind.FigureDied, 1,
+            "[{self:subject}{cap}breathed {their:self} last[ as {data:office}][ {data:aged}]"
+            + "[, of {data:cause}][, and the court named {data:suspect}].]"
+            + "[{as:suspect}{cap}was named in the death of {subject}[, of {data:cause}].]"
+            + "[{not:suspect}{self:extra}{subject} {data:familyVerb}[, of {data:cause}]"
+            + "[, and the court named {data:suspect}].]");
         SetKeyedSelf(EventKind.FigureDied, "executed",
             "[{self:subject}{cap}was put to death[ as {data:office}][ {data:aged}][, {data:reason}].]"
             + "[{self:extra}{subject} was put to death[, {data:reason}].]");
+        SetSelf(EventKind.EpithetEarned,
+            "Passed into memory as {data:styled}[, {data:reason}].");
         SetSelf(EventKind.RulerCrowned,
             "Became {data:title} of {object}[ at {location}][, {data:claim}].");
         SetKeyedSelf(EventKind.RulerCrowned, "elective",
@@ -539,6 +595,8 @@ public static class Narration
         SetSelf(EventKind.RulerDeposed,
             "Was deposed as {data:title} of {object}[, {data:cause}].");
         SetSelf(EventKind.FigureMarried, "Married {other}[ at {location}].");
+        SetAltSelf(EventKind.FigureMarried, 1,
+            "Was wed to {other}[ at {location}].");
         SetKeyedSelf(EventKind.FigureMarried, "courtship",
             "Married {other}, having courted {them:other}[ at {location}].");
         SetSelf(EventKind.RulerTermEnded,
@@ -556,6 +614,10 @@ public static class Narration
             "Abdicated as {data:title} of {object}[, {data:cause}].");
         SetSelf(EventKind.OfficeGranted,
             "Was made {data:office}[ of {object}][ at {location}][, {data:claim}].");
+        SetAltSelf(EventKind.OfficeGranted, 1,
+            "Was named {data:office}[ of {object}][ at {location}][, {data:claim}].");
+        SetAltSelf(EventKind.OfficeGranted, 2,
+            "Took up the office of {data:office}[ of {object}][ at {location}][, {data:claim}].");
         SetKeyedSelf(EventKind.OfficeGranted, "seated",
             "Was made {data:office} of {object}[, {data:claim}].");
         SetKeyedSelf(EventKind.OfficeGranted, "seated.1",
@@ -564,20 +626,43 @@ public static class Narration
             "Was stripped of the office of {data:office}[ of {object}][, {data:cause}].");
         SetSelf(EventKind.OccupationTaken,
             "Took to {data:occupation}[ at {location}].");
+        SetAltSelf(EventKind.OccupationTaken, 1,
+            "Turned to {data:occupation}[ at {location}].");
+        SetKeyedSelf(EventKind.OccupationTaken, "young",
+            "Was bred to {data:occupation}[ at {location}].");
+        SetKeyedSelf(EventKind.OccupationTaken, "young.1",
+            "Was put to {data:occupation}[ at {location}].");
         SetSelf(EventKind.CraftTaken,
             "Was set to the trade of {data:craft}[ in {location}].");
+        SetAltSelf(EventKind.CraftTaken, 1,
+            "Entered the trade of {data:craft}[ in {location}].");
         SetSelf(EventKind.CraftAdvanced,
             "Was made a {data:grade}[ in {location}][, {data:claim}].");
+        SetSelf(EventKind.WorkRaised,
+            "Was a master of the works at {location}[, called from {extra:set}].");
+        SetKeyedSelf(EventKind.WorkRaised, "walls",
+            "Raised the walls of {object} as master of the works[, called from {extra:set}].");
+        SetKeyedSelf(EventKind.WorkRaised, "house",
+            "Raised {the}{object}[ at {location}] as master of the works[, called from {extra:set}].");
         SetSelf(EventKind.RankGranted,
             "Was raised to {data:rank}[ in the army of {object}][, {data:claim}].");
+        SetAltSelf(EventKind.RankGranted, 1,
+            "Rose to {data:rank}[ in the army of {object}][, {data:claim}].");
         SetSelf(EventKind.JourneyMade,
             "Travelled to {location}[, {data:purpose}]"
+            + "[ {the}{extra:hol}][ {the}{extra:rel}][ {extra:civ}]"
+            + "[ along {the}{extra:rte}].");
+        SetAltSelf(EventKind.JourneyMade, 1,
+            "Journeyed to {location}[, {data:purpose}]"
             + "[ {the}{extra:hol}][ {the}{extra:rel}][ {extra:civ}]"
             + "[ along {the}{extra:rte}].");
         // A levy is not a merchant's errand or a pilgrim's vow, and "travelled" undersells being
         // called up. Keyed on the same voice a coronation already uses to pick its own wording —
         // see Houses.cs for the elective case this mechanism was built for.
         SetKeyedSelf(EventKind.JourneyMade, "campaign", "Marched to {location} with the host.");
+        SetKeyedSelf(EventKind.JourneyMade, "voyage", "Shipped out for {location}[ along {the}{extra:rte}].");
+        SetKeyedSelf(EventKind.JourneyMade, "voyage.1", "Sailed to {location} and back[ along {the}{extra:rte}].");
+        SetKeyedSelf(EventKind.JourneyMade, "works", "Was called to the works at {location}[ on {the}{extra:hol}].");
         SetKeyedSelf(EventKind.JourneyMade, "pilgrimage",
             "Made the pilgrimage to {location}[ and prayed at {the}{extra:hol}].");
         SetKeyedSelf(EventKind.JourneyMade, "pilgrimage.1",
@@ -659,6 +744,10 @@ public static class Narration
             "[{self:subject}{cap}{their:self} care of {other} ended[, {data:cause}].]"
             + "[{self:object}{cap}{their:self} guardianship under {other} ended[, {data:cause}].]");
         SetSelf(EventKind.FigureMoved, "Moved to {location}[, {data:cause}].");
+        SetAltSelf(EventKind.FigureMoved, 1,
+            "Settled in {location}[, {data:cause}].");
+        SetAltSelf(EventKind.FigureMoved, 2,
+            "Removed to {location}[, {data:cause}].");
         // The same episode from either side. One record, two readings: the aggrieved party fell
         // out with someone, and the other party was fallen out with, and neither page is a
         // separate incident.
@@ -770,6 +859,14 @@ public static class Narration
             "[{self:extra}{the}{subject} began against {location}.]");
         SetSelf(EventKind.SiegeLifted,
             "[{self:extra}{the}{subject} was lifted[, {data:cause}].]");
+        SetSelf(EventKind.PracticeArrived,
+            "[{self:object}{cap}brought the {data:craft}'s trade to {subject}[ from {data:from}]"
+            + "[, the first town of {extra:civ} to know it].]");
+        SetSelf(EventKind.DeathbedAttended,
+            "[{self:subject}{cap}was attended at the last by the apothecaries of {location}[, {object} among them].]"
+            + "[{self:object}{cap}attended {subject} at the last, in {location}.]");
+        SetSelf(EventKind.PlagueAttended,
+            "[{self:object}{cap}tended the sick of {subject} when {the}{data:name} came.]");
         SetSelf(EventKind.SettlementSacked,
             "[{as:captain}{cap}sacked {subject}[, losing {data:lost} people].]"
             + "[{not:captain}{self:extra}{cap}was in {subject} when it was sacked by {object}"

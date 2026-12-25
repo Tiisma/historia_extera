@@ -254,6 +254,13 @@ public sealed class SpecializationTests
     /// paragraph above refuses, that a settlement already working ore ought to have herded
     /// instead, so the exclusion now reads the trade as well as the character.</para>
     ///
+    /// <para><b>And a third: ground the realm garrisoned.</b> A <see cref="SiteCharacter.Strategic"/>
+    /// site is chosen by the realm for a frontier or a pass before anybody lives there, exactly as
+    /// a mine camp is chosen for its ore, so it is not ground herding was free to win either. Seed 7
+    /// reached it when the shipwright (#259) moved its late history: Vladishrinik, a garrison village
+    /// founded in 946 on fertility 0.537 and rainfall 0.393, the only settlement of that world on dry
+    /// ground. Seed 7 still records no Pastoral settlement anywhere, as before.</para>
+    ///
     /// <para><b>Ground no trade has been asked about yet.</b> A hamlet below
     /// <see cref="SettlementTier.Village"/> is never offered a specialization, and a village whose
     /// field argues for nothing is asked again the following year, so
@@ -269,6 +276,18 @@ public sealed class SpecializationTests
     /// were founded and put one on marginally dry ground, arming a branch the panel had never
     /// run. Seed 7 records no Pastoral settlement at all, before that change or after, so what
     /// moved was whether this test looks — not whether the world supports herding.</para>
+    ///
+    /// <para><b>What a world chose, not what was still standing.</b> The question is which trade
+    /// the scorer gave dry and coastal ground, and a herding village abandoned in its sixth century
+    /// answered it as plainly as one still standing at the horizon. Whether a place survives is the
+    /// population system's business, and #253 moved it on purpose (garrison survival 60% to 42%
+    /// across the panel). The panel figures this criterion was written against count settlements
+    /// founded, with survival in a column of its own: "23 and 48 of 859" herding and fishing
+    /// settlements, in five worlds that hold under five hundred at a thousand years. Reading only the
+    /// survivors made seed 42 fail once #253 landed: it founded a herding village in 350 that
+    /// was abandoned in 567, and none of the dry settlements standing in 1000 herds. Across the panel,
+    /// herding settlements still standing at the horizon stayed at seven before and after that
+    /// change. So every settlement is read, standing or abandoned, by the trade it last held.</para>
     ///
     /// <para>Runs at <see cref="TestWorlds.Long"/> only — a thousand years, matching the horizon
     /// where the issue's founding-time bias was measured at its worst (74.5% Farming before this
@@ -289,10 +308,9 @@ public sealed class SpecializationTests
             bool fishingFound = false;
             bool pastoralFound = false;
 
+            // Every settlement the world founded, standing or not — see the remarks on survival.
             foreach (Settlement settlement in world.Settlements)
             {
-                if (!settlement.IsActive) continue;
-
                 Region region = world.Regions[settlement.RegionId];
                 bool onCoast = world.Terrain.Hydrology.IsCoast(settlement.X, settlement.Z)
                                 || region.IsCoastal;
@@ -301,6 +319,7 @@ public sealed class SpecializationTests
                 bool onDry = region.Fertility <= DryFertility
                              && region.Rainfall <= DryRainfall
                              && settlement.Site != SiteCharacter.Mine
+                             && settlement.Site != SiteCharacter.Strategic
                              && settlement.Specialization != SettlementSpecialization.Mining
                              && settlement.Specialization != SettlementSpecialization.None;
 

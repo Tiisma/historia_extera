@@ -10,6 +10,25 @@ hash-routed pages. The engine and viewer share no executable code.
 the `World` consumed by views. The store creates maps by typed id, event lookups, the
 historical `Timeline`, and other derived structures once per load.
 
+The body is never read with `response.json()`. `jsonSections.ts` reads the export as it
+arrives: it tracks only the top-level object, finds where each top-level value and each
+element of a top-level array ends, and passes those complete stretches to `JSON.parse`. The
+raw body and its decoded text are never held whole, so peak memory is the parsed export plus
+one network chunk. On a 260 MB world, peak RSS drops from about 1.3 GB to about 540 MB. The
+parsed export is still fully resident: steady heap stays about 1.3 times the file size,
+because every view can reach every figure and event. The reader skips the `indices` section
+of exports up to schema 56 without decoding it. It checks `schemaVersion`, the first key, as
+soon as it arrives, so a file outside the readable range is refused before the rest
+downloads. `node dev/measure-load.mjs <world.json>…` measures parse time, peak and steady
+memory through the real loader.
+
+The loader also counts bytes as they arrive and stops once a world exceeds what the heap can
+hold: half of `performance.memory.jsHeapSizeLimit` where the browser reports it, otherwise
+1 GiB. If `Content-Length` already exceeds that limit, the file is refused before it is read.
+A file that is not a JSON object, ends early, or breaks inside a record fails with a
+`WorldLoadError` naming the section and byte offset. The page then explains what went wrong
+instead of crashing the tab.
+
 The world URL comes from the `world` query parameter or falls back to the default export.
 Keep it before the hash:
 
@@ -24,8 +43,9 @@ Remote export URLs are ordinary browser fetches and need appropriate CORS header
 
 ## Compatibility
 
-`viewer/src/app/types.ts` mirrors the current C# export by hand. `SCHEMA_VERSION` is 58.
-`compat.ts` accepts schema 28 through 58 and normalizes additive missing containers for older
+`viewer/src/app/types.ts` mirrors the current C# export by hand, and its `SCHEMA_VERSION`
+must match `WorldExport.CurrentSchemaVersion`. `compat.ts` accepts schemas from
+`MIN_SCHEMA_VERSION` (28) up to the current version, and fills in missing containers for older
 files. It never fabricates missing scalar facts.
 
 `compat.test.ts` loads checksum-pinned historical exports from `viewer/test-fixtures/compat/`
@@ -65,6 +85,26 @@ The map consumes the exported raster and vector rivers, then overlays event-repl
 territory and dated entities. East/west-periodic metadata controls seam-aware lines and
 geometry. Logical trade routes and physical road polylines remain separate layers.
 
+`MapPage.tsx` holds the map's four eras. `?era=` in the hash picks one, and each mounts when first
+opened and stays mounted, except the birth, which `FormationStory` tells from its start every time.
+`birthOf` reads it from the export, so it needs no planet file, and an export without `formation` has no
+such era. `WorldMap.tsx` is the history. `SavedPlanet.tsx` opens the planet file in one
+Orogen iframe and gives its terrain to `Prehistory.tsx`. `companionName` decides whether a world has a
+planet at all. `Evolution.tsx` is the full-screen view for making a world, and hands the finished history
+to Reading.
+
+Every globe is steered by `public/orogen/historia-globe.js`, in the planet page and in
+`historia-map.html`, which draws the other eras. `SharedGlobe` in `globeSession.tsx` keeps one camera
+and one globe or flat map choice for the eras inside it. `MapStage.tsx` is the space they are drawn in.
+Overlays count in hundredths of the stage's shorter side, from its top left corner.
+
+The planet page always turns its globe, unless the system asks for reduced motion, and always shows it in
+the world's own sky. `systemSky.ts` takes the stars from `nightSky.ts` and the star's colour and width from
+`skyScene.ts`, and `PlanetFrame.tsx` hands them to the page's `sky()`. The other eras' globes have neither.
+
+The globe's ground comes from `world.relief`. Exports without it have only the square samples, so
+`useMapSurface.ts` reads the relief from the planet file instead.
+
 The cosmology view consumes `world.cosmology`. Galaxy diagrams, system strips, bodies, and
 the night-sky texture are presentation derived from exported parameters. `nightSky.ts`
 renders an all-sky galactic map. It does not use `CelestialOrientation`, map location, or the
@@ -81,9 +121,20 @@ notice.
 adds:
 
 - the `/new` page;
-- endpoints for starting, polling, and cancelling one CLI run at a time;
+- endpoints for starting, continuing, polling, finishing early, and cancelling one CLI run at a
+  time;
+- `GET /api/worlds/birth?seed=`, which asks the CLI's `--birth` what world a seed makes, how it
+  formed, its galaxy, and which star, orbits and moons it has;
 - saved-world listing, header reads, streamed previews, and file management;
 - no-store responses where an overwritten export would otherwise remain cached.
+
+A run writes into a private `.run-*` directory and its files take their real names only once the
+CLI has succeeded, so a failed or cancelled run leaves the library as it was. The server keeps a
+bounded summary of the CLI's progress lines: the latest census, a few headlines, and a population
+curve that halves its detail whenever it fills. `RunProgress.tsx` draws it for the generator, the
+library and the Orogen screen. `LiveWorld.tsx` puts the reported towns on the globe. The ground
+comes from `GET /api/worlds/runs/:id/land`, once per run, except on the Orogen screen, which
+already holds the planet.
 
 The generated page lives outside `viewer/src/pages`, so `astro build` excludes it and its
 server endpoints. A static build can browse reachable exports but cannot generate or manage

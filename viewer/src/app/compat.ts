@@ -60,6 +60,12 @@ export interface SchemaVerdict {
  * which of the two an old world has.
  */
 export const ADDED_IN: readonly { since: number; feature: string }[] = [
+  { since: 69, feature: 'dated changes in the crafts a settlement could rely on and their effect on trade support' },
+  { since: 68, feature: 'clothing and dyeing, illuminated manuscripts, masons’ journeys and building works, and plague and deathbed care' },
+  { since: 67, feature: 'sailors’ voyages, and deaths at sea' },
+  { since: 66, feature: 'planned departures delayed by an injury' },
+  { since: 65, feature: 'years when an injury ruled out starting a journey' },
+  { since: 64, feature: 'the bynames posterity gave rulers and captains' },
   { since: 63, feature: 'why a realm acquired or lost a reading' },
   { since: 62, feature: 'recorded generation settings and explicit rerun eligibility' },
   { since: 60, feature: 'the towns and routes a multi-hop journey actually passed through' },

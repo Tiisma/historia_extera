@@ -112,6 +112,14 @@ public enum DeathCause
     /// quarrel model is that this death has two people, a cause and a record of the climb to it.
     /// </remarks>
     Duel = 11,
+
+    /// <summary>Drowned, wrecked or never heard of again, on a passage by sea (#260).</summary>
+    /// <remarks>
+    /// Any journey whose mishap fell on water and killed, a merchant's as well as a sailor's.
+    /// Before this a death at sea was filed as <see cref="Accident"/> with the wreck in its
+    /// detail, which a reader asking how a port's people died could not count.
+    /// </remarks>
+    LostAtSea = 12,
 }
 
 /// <summary>
@@ -368,6 +376,12 @@ public sealed class Figure
     /// and use the category's ordinary label.
     /// </remarks>
     public string? DeathDetail { get; set; }
+
+    /// <summary>
+    /// The byname posterity gave them — "the Pious" — or null. Set at death, never before: a byname
+    /// is a verdict on a whole life. See <c>World.Epithets</c>.
+    /// </summary>
+    public string? Epithet { get; set; }
 
     public bool IsAlive => DeathYear is null;
 

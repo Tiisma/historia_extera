@@ -1,6 +1,7 @@
 using HistoryEngine.Core;
 using HistoryEngine.Entities;
 using HistoryEngine.Events;
+using HistoryEngine.Systems;
 
 namespace HistoryEngine.World;
 
@@ -29,7 +30,8 @@ public readonly record struct PendingHardship(
     int Year,
     EventKind Source,
     EntityId About,
-    IReadOnlyList<EntityId>? Extra);
+    IReadOnlyList<EntityId>? Extra,
+    DisasterKind? Disaster = null);
 
 /// <summary>
 /// The join between a town's bad year and the recorded people standing in it.
@@ -89,39 +91,60 @@ public static class Hardships
         int year,
         EventKind source,
         EntityId about = default,
-        IReadOnlyList<EntityId>? extra = null)
+        IReadOnlyList<EntityId>? extra = null,
+        DisasterKind? disaster = null)
     {
         severity = DetMath.Clamp01(severity);
         if (severity < Floor) return;
         if (!settlement.IsActive) return;
 
-        world.PendingHardships.Add(new PendingHardship(
-            settlement.Id, kind, severity, year, source, about, extra));
+        var episode = new PendingHardship(
+            settlement.Id, kind, severity, year, source, about, extra, disaster);
+
+        // Too late for its year's pass. A sack due in the year's last days is resolved off the
+        // docket at the next year's opening, stamped at its own day, and the pass it would have
+        // waited for has already run — so waiting for the next one wrote its wounds and deaths a
+        // whole year after the sack, dated to a year the chronicle had already closed. The marches
+        // the pass waits for are known by now, so it is resolved here, beside the event it came
+        // from, at the stamp that event carries.
+        if (world.HardshipsClosedThrough is int closed && year <= closed)
+        {
+            Endure(world, settlement, episode);
+            return;
+        }
+
+        world.PendingHardships.Add(episode);
     }
 
     /// <summary>
-    /// Resolves every episode recorded this year, once the year's journeys are known.
+    /// Resolves every episode recorded so far, once the year's journeys are known.
     /// </summary>
     /// <remarks>
-    /// Drained in the order the episodes were recorded, which is the order the systems that write
-    /// them run in. Each episode's dice hang off its own settlement, year and family rather than
-    /// off its position in this list, so a famine recorded before a sack cannot change what the
-    /// sack did.
+    /// <para>Drained in the order the episodes were recorded, which is the order the systems that
+    /// write them run in. Each episode's dice hang off its own settlement, year and family rather
+    /// than off its position in this list, so a famine recorded before a sack cannot change what
+    /// the sack did.</para>
+    ///
+    /// <para><b>Each episode keeps the year it was recorded in.</b> Something written after the
+    /// closing pass — a sack resolved off the docket in the last days of the year — no longer
+    /// waits for the next year's pass: <see cref="Record"/> resolves it on the spot, in the year it
+    /// happened, so its casualties are written beside it rather than a year later.</para>
     /// </remarks>
-    public static void ResolveYear(WorldState world, int year)
+    public static void ResolveYear(WorldState world)
     {
         foreach (PendingHardship pending in world.PendingHardships)
         {
             if (!world.Settlements.Contains(pending.SettlementId)) continue;
-            Endure(world, world.Settlements[pending.SettlementId], pending, year);
+            Endure(world, world.Settlements[pending.SettlementId], pending);
         }
 
         world.PendingHardships.Clear();
+        world.HardshipsClosedThrough = world.Now.Year;
     }
 
-    private static void Endure(
-        WorldState world, Settlement settlement, PendingHardship pending, int year)
+    private static void Endure(WorldState world, Settlement settlement, PendingHardship pending)
     {
+        int year = pending.Year;
         HardshipKind kind = pending.Kind;
         double severity = pending.Severity;
         EventKind source = pending.Source;
@@ -177,7 +200,8 @@ public static class Hardships
                         // wound should not be described the same way in both.
                         cause: kind == HardshipKind.Sack
                             ? InjuryCause.Violence
-                            : InjuryCause.Calamity);
+                            : InjuryCause.Calamity,
+                        disaster: pending.Disaster);
                     continue;
                 }
             }
@@ -235,9 +259,8 @@ public static class Hardships
         var present = new List<Figure>();
         Stamp yearEnd = new(year, world.Config.Calendar.DaysPerYear - 1);
 
-        foreach (Figure figure in world.Figures)
+        foreach (Figure figure in world.LivingFigures)
         {
-            if (!figure.IsAlive) continue;
             if (figure.AgeIn(year) < 0) continue;
             if (!world.IsPresentAt(figure, settlement.Id, yearEnd)) continue;
 

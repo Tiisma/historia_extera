@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { disasterLives, linkedDisaster } from './disasterLives';
 import { CAN_GENERATE } from './generate';
-import { hashParams, href, useRoute } from './router';
+import { canonicalWorldUrl, hashParams, href, linkedEra, linkedYear, useRoute, type Route } from './router';
 import { CosmologyPage } from './components/CosmologyPanel';
-import { SiteFooter, SiteNav, generateHref, readingHref } from './components/SiteChrome';
+import { SiteFooter, SiteNav, generateHref } from './components/SiteChrome';
 import { WorldNav } from './components/WorldNav';
-import { loadWorld, type World } from './store';
-import { LanguageProvider } from './i18n/LanguageProvider';
+import { loadWorld, WorldLoadError, type LoadProgress, type World } from './store';
+import { translateIn } from './i18n/translations';
+import { LanguageProvider, useLanguage } from './i18n/LanguageProvider';
 import {
   kindOf,
   type Artifact,
@@ -27,7 +29,6 @@ import {
   CivilizationPage,
   CulturePage,
   DynastyPage,
-  FigurePage,
   HolySitePage,
   RegionPage,
   ReligionPage,
@@ -52,8 +53,9 @@ import {
   Timeline,
   WarList,
 } from './views/Lists';
+import { FigurePage } from './views/FigurePage';
 import { ClaimPage, KnowledgePage } from './views/Knowledge';
-import { WorldMap } from './views/WorldMap';
+import { MapPage } from './views/MapPage';
 import { WorldsLibrary } from './views/WorldsLibrary';
 
 /** Where the CLI writes by default. */
@@ -79,29 +81,31 @@ function selectedWorldUrl(): string {
   return requestedWorldUrl() || DEFAULT_WORLD;
 }
 
-/** `?world=` value for the chronicle currently on screen, or the default export. */
-function currentWorldQuery(): string {
-  const requested = requestedWorldUrl();
-  if (requested) return requested;
-  return 'worlds/world.json';
-}
-
 function AppContent() {
   const [world, setWorld] = useState<World | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<LoadError | null>(null);
+  const [progress, setProgress] = useState<LoadProgress>();
   const route = useRoute();
+  const { t } = useLanguage();
   const browseLibrary = CAN_GENERATE && requestedWorldUrl() === null;
   const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (browseLibrary) return;
+    const canonical = canonicalWorldUrl(window.location.href);
+    if (canonical) window.history.replaceState(window.history.state, '', canonical);
 
     // Loaded once for the lifetime of the app. Routing is client-side precisely so
     // that navigating between entities never re-fetches or re-parses a file that
     // can run to tens of megabytes.
-    loadWorld(selectedWorldUrl())
+    loadWorld(selectedWorldUrl(), undefined, setProgress)
       .then(setWorld)
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)));
+      .catch((cause: unknown) =>
+        setError({
+          message: cause instanceof Error ? cause.message : String(cause),
+          reason: cause instanceof WorldLoadError ? cause.reason : 'unreadable',
+        }),
+      );
   }, [browseLibrary]);
 
   useEffect(() => {
@@ -117,14 +121,25 @@ function AppContent() {
     };
   }, [world]);
 
-  // Scroll the reading column, not the window — the world shell is a fixed viewport.
-  useEffect(() => {
-    mainRef.current?.scrollTo({ top: 0 });
-  }, [route.path]);
+  // Hash navigation replaces the document inside a single scrolling column.
+  useLayoutEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    const bookmark = route.path === '/timeline' && window.history.state?.timelineBookmark;
+    main.scrollTop = bookmark?.top ?? 0;
+    const source = bookmark && main.querySelectorAll('a')[bookmark.link];
+    if (source && source.hash === bookmark.hash) {
+      source.focus({ preventScroll: true });
+      // Reflow after resizing or switching language can move the link off screen.
+      source.scrollIntoView({ block: 'nearest' });
+    } else {
+      main.focus({ preventScroll: true });
+    }
+  }, [route.path, world]);
 
   if (browseLibrary) return <WorldsLibrary />;
-  if (error) return <LoadFailure message={error} />;
-  if (!world) return <Loading />;
+  if (error) return <LoadFailure {...error} />;
+  if (!world) return <Loading progress={progress} />;
 
   const isMap = route.path === '/map';
   // Every entity page now reads as facts beside a chronicle, which is the layout the war page
@@ -138,21 +153,44 @@ function AppContent() {
       : 'mx-auto w-full max-w-6xl';
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
-      <SiteNav active="reading" readingHref={readingHref(currentWorldQuery())} />
+    <div className="flex h-dvh flex-col overflow-hidden">
+      <SiteNav active="reading" />
+      <button
+        type="button"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-[var(--panel)] focus:p-3"
+        onClick={() => mainRef.current?.focus()}
+      >
+        {t('nav.skip')}
+      </button>
       <OlderSchemaBanner world={world} />
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
         <WorldNav world={world} activePath={route.path} />
         <main
           ref={mainRef}
+          tabIndex={-1}
+          aria-label={t('nav.reading')}
+          onClickCapture={(event) => {
+            if (route.path !== '/timeline') return;
+            const link = (event.target as Element).closest('a');
+            if (!link) return;
+            const main = event.currentTarget;
+            window.history.replaceState({
+              ...window.history.state,
+              timelineBookmark: {
+                top: main.scrollTop,
+                link: Array.from(main.querySelectorAll('a')).indexOf(link),
+                hash: link.hash,
+              },
+            }, '');
+          }}
           className={`min-h-0 min-w-0 flex-1 ${
-            isMap ? 'flex min-h-0 overflow-hidden' : 'overflow-y-auto px-4 py-6 md:px-8'
+            isMap ? 'flex min-h-0 overflow-hidden' : 'overflow-y-auto px-4 py-4 sm:py-6 md:px-8'
           }`}
         >
           {isMap ? (
-            renderRoute(world, route.path)
+            renderRoute(world, route)
           ) : (
-            <div className={innerWidth}>{renderRoute(world, route.path)}</div>
+            <div className={innerWidth}>{renderRoute(world, route)}</div>
           )}
         </main>
       </div>
@@ -161,53 +199,50 @@ function AppContent() {
   );
 }
 
-/**
- * Says, once and at the top, that this chronicle was written by an earlier engine.
- *
- * Without it an older world is indistinguishable from a quiet one: the panels a later schema
- * fills are simply empty, and a reader has no way to tell a century in which nobody travelled
- * from a file recorded before journeys were written down. Dismissible, because after the first
- * reading it is a fact about the file rather than about the history, and because the entity
- * pages say the same thing where it actually bites.
- */
+/** Keep the warning visible without pushing the chronicle off small screens. */
 function OlderSchemaBanner({ world }: { world: World }) {
   const [dismissed, setDismissed] = useState(false);
+  const { language, t } = useLanguage();
   const { schema } = world;
-
   if (schema.state !== 'older' || dismissed) return null;
 
   return (
-    <div className="shrink-0 border-b border-[var(--rule)] bg-[var(--surface-container-low)] px-4 py-2 text-sm md:px-6">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="he-label text-[var(--accent)]">Schema v{schema.version}</span>
-        <span className="min-w-0 flex-1 text-[var(--ink-soft)]">
-          Written by an earlier engine. It reads, but it predates{' '}
-          {schema.missing.slice(0, 3).join('; ')}
-          {schema.missing.length > 3 ? `, and ${schema.missing.length - 3} more` : ''} — those
-          panels stay empty. Run the seed again for a full chronicle.
-        </span>
-        <button
-          type="button"
-          onClick={() => setDismissed(true)}
-          className="shrink-0 text-[var(--ink-faint)] transition-colors hover:text-[var(--primary)]"
-        >
-          Dismiss
-        </button>
-      </div>
+    <div className="flex shrink-0 items-start gap-3 border-b border-[var(--rule)] bg-[var(--surface-container-low)] px-3 text-sm text-[var(--ink-soft)] md:px-6">
+      <details className="min-w-0 flex-1">
+        <summary className="cursor-pointer py-2 hover:text-[var(--primary)]">
+          {t('app.older', { version: schema.version ?? '' })}
+        </summary>
+        <div className="max-h-[30dvh] overflow-y-auto pb-3" tabIndex={0}>
+          <p>{t('app.missing')}</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5">
+            {schema.missing.map(feature => (
+              <li key={feature}>{translateIn(language, 'library.features', feature)}</li>
+            ))}
+          </ul>
+        </div>
+      </details>
+      <button type="button" onClick={() => setDismissed(true)} className="shrink-0 py-2 text-[var(--primary)]">
+        {t('app.dismiss')}
+      </button>
     </div>
   );
 }
 
-function renderRoute(world: World, path: string) {
+function renderRoute(world: World, { path, params }: Route) {
   const target = path.replace(/^\//, '');
 
   switch (target) {
     case '':
       return <Overview world={world} />;
     case 'map':
-      return <WorldMap world={world} />;
-    case 'timeline':
-      return <Timeline world={world} />;
+    case 'timeline': {
+      const episode = linkedDisaster(world, params.get('episode'));
+      const year = linkedYear(params.get('year'), world.export.meta) ?? episode?.event.year;
+      const key = `${year}/${episode?.event.id}`;
+      return target === 'map'
+        ? <MapPage key={key} era={linkedEra(params.get('era'))} source={selectedWorldUrl()} world={world} initialYear={year} episode={episode} />
+        : <Timeline key={key} world={world} initialYear={year} episode={episode} />;
+    }
     case 'cosmology':
       return <CosmologyPage world={world} />;
     case 'knowledge':
@@ -249,6 +284,19 @@ function renderRoute(world: World, path: string) {
     return <ClaimPage world={world} claimKey={target.slice('knowledge/'.length)} />;
   }
 
+  const episodeRoute = /^(?:(fig:\d+)\/)?disaster\/(\d+)$/.exec(target);
+  if (episodeRoute) {
+    const record = disasterLives(world).get(Number(episodeRoute[2]));
+    if (!record) return <NotFound id={target} />;
+    const figureId = episodeRoute[1];
+    if (!figureId) return <DisasterList world={world} record={record} />;
+    const figure = world.byId.get(figureId) as Figure | undefined;
+    if (figure && [record.namedDead, record.wounded, record.remembered].some(ids => ids.includes(figure.id))) {
+      return <FigurePage key={target} world={world} figure={figure} disaster={record} />;
+    }
+    return <NotFound id={target} />;
+  }
+
   // Anything else is an entity id, which is also its route — the readable id format
   // means no separate slug scheme is needed.
   const entity = world.byId.get(target);
@@ -284,23 +332,69 @@ function renderRoute(world: World, path: string) {
   }
 }
 
-function Loading() {
+function Loading({ progress }: { progress?: LoadProgress }) {
+  const { t, language } = useLanguage();
+  const megabytes = (bytes: number) =>
+    (bytes / 1e6).toLocaleString(language === 'fr' ? 'fr-FR' : 'en', { maximumFractionDigits: 0 });
+  // Reading is most of it. The last tenth is indexing, which cannot say how far along it is.
+  const fraction = !progress?.total
+    ? undefined
+    : progress.section === null ? 0.95 : Math.min(1, progress.bytes / progress.total) * 0.9;
+  const section = progress?.section && ['figures', 'events', 'series'].includes(progress.section)
+    ? progress.section
+    : 'world';
   return (
     <div className="flex min-h-screen flex-col">
-      <SiteNav active="reading" readingHref={readingHref(currentWorldQuery())} />
+      <SiteNav active="reading" />
       <div className="flex flex-1 items-center justify-center px-4">
-        <p className="text-sm text-[var(--ink-faint)]">Reading the chronicle…</p>
+        <div className="w-full max-w-sm">
+          <p role="status" className="text-sm text-[var(--ink)]">{t('app.loading')}</p>
+          <div
+            role="progressbar"
+            aria-label={t('app.loading')}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={fraction === undefined ? undefined : Math.round(fraction * 100)}
+            className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--surface-container-high)]"
+          >
+            <div
+              className={`h-full rounded-full bg-[var(--primary)] ${fraction === undefined ? 'opacity-35 motion-safe:animate-pulse' : 'transition-[width] duration-150'}`}
+              style={{ width: `${(fraction ?? 1) * 100}%` }}
+            />
+          </div>
+          <p className="mt-2 flex justify-between gap-4 text-xs text-[var(--ink-faint)] tabular-nums">
+            <span>{progress && t(progress.section === null ? 'app.loading.indexing' : `app.loading.${section}`)}</span>
+            <span>
+              {progress && (progress.total
+                ? t('app.loading.of', { read: megabytes(progress.bytes), total: megabytes(progress.total) })
+                : t('app.loading.read', { read: megabytes(progress.bytes) }))}
+            </span>
+          </p>
+        </div>
       </div>
     </div>
   );
 }
 
-function LoadFailure({ message }: { message: string }) {
+interface LoadError {
+  message: string;
+  /** `missing` gets the "generate one" help; the others are about the file that was found. */
+  reason: WorldLoadError['reason'] | 'unreadable';
+}
+
+const FAILURE_TITLES: Record<LoadError['reason'], string> = {
+  missing: 'No world to show',
+  'too-large': 'This world is too large to open here',
+  malformed: 'This file is not a world the viewer can read',
+  unreadable: 'This world could not be opened',
+};
+
+function LoadFailure({ message, reason }: LoadError) {
   return (
     <div className="flex min-h-screen flex-col">
-      <SiteNav active="reading" readingHref={readingHref(currentWorldQuery())} />
+      <SiteNav active="reading" />
       <div className="mx-auto w-full max-w-2xl flex-1 px-4 py-16">
-        <h1 className="he-headline-md">No world to show</h1>
+        <h1 className="he-headline-md">{FAILURE_TITLES[reason]}</h1>
         <pre className="he-data mt-4 overflow-x-auto rounded-lg border border-[var(--rule)] bg-[var(--panel)] p-4 whitespace-pre-wrap">
           {message}
         </pre>
@@ -317,12 +411,16 @@ function LoadFailure({ message }: { message: string }) {
           </p>
         )}
 
-        <p className="mt-4 text-sm text-[var(--ink-soft)]">
-          Or generate one from the repository root, then reload:
-        </p>
-        <pre className="mt-2 overflow-x-auto rounded border border-[var(--rule)] bg-[var(--panel)] p-3 text-sm">
-          dotnet run --project src/HistoryEngine.Cli -- --seed 42
-        </pre>
+        {reason === 'missing' && (
+          <>
+            <p className="mt-4 text-sm text-[var(--ink-soft)]">
+              Or generate one from the repository root, then reload:
+            </p>
+            <pre className="mt-2 overflow-x-auto rounded border border-[var(--rule)] bg-[var(--panel)] p-3 text-sm">
+              dotnet run --project src/HistoryEngine.Cli -- --seed 42
+            </pre>
+          </>
+        )}
       </div>
       <SiteFooter />
     </div>

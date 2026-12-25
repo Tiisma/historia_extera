@@ -1,0 +1,122 @@
+import type { SteeredGlobe } from '../components/globeSession.tsx';
+import type { Run, RunParams } from '../generate.ts';
+import type { StoneInheritance } from './stoneInheritance.ts';
+import type { SystemSky } from './systemSky.ts';
+import type { PlanetTerrain } from './terrain.ts';
+import type { WorldBirth } from '../types.ts';
+
+/** The bridge lives in our same-origin Orogen document. Keep the full planet in
+ * that realm until the user wants a saved history, not in React or local storage. */
+export interface PlanetBridge {
+  ready: Promise<PlanetTerrain>;
+  globe: SteeredGlobe;
+  /** Put the world's own sky behind the globe. */
+  sky(seen: SystemSky): void;
+  /** Whether it shows the flat map. */
+  flat: boolean;
+  /** `href` is where the file itself can be downloaded. */
+  load(file: Blob, href?: string): Promise<void>;
+  save(): Promise<Blob>;
+  /** When a new planet's first moment is on screen. */
+  drawn: Promise<void>;
+  /** When its plates have been played to the end, or stopped. */
+  played: Promise<void>;
+  /** Keep playback at its start while something else is on screen. The plates go on being simulated. */
+  hold(on: boolean): void;
+}
+
+export function bridgeFor(frame: HTMLIFrameElement): PlanetBridge {
+  const child = frame.contentWindow as
+    | (Window & {
+        historiaPlanet?: PlanetBridge;
+        historiaPlanetError?: string;
+      })
+    | null;
+  if (!child?.historiaPlanet) {
+    throw new Error(
+      child?.historiaPlanetError ||
+        frame.contentDocument?.querySelector('#cantRun p')?.textContent ||
+        'The planet could not start. Check that WebGL is available.',
+    );
+  }
+  return child.historiaPlanet;
+}
+
+export const planetURL = (name: string) => '/api/worlds/planet/' + encodeURIComponent(name);
+
+/** The settings a saved planet's history was run with, which its file name records. */
+export function archiveParams(name: string): RunParams | undefined {
+  const saved = /^world-s(\d+)-y(\d+)-c(\d+)-z(\d+)(-ewp)?(?:-p\d+)?-orogen\.json\.gz$/.exec(name);
+  if (!saved) return;
+  const [seed, years, civs, size] = saved.slice(1, 5).map(Number);
+  return { seed, years, civs, size, eastWestPeriodic: Boolean(saved[5]) };
+}
+
+export function evolutionURL(seed?: number) {
+  const path = '/orogen/evolution.html?historia=';
+  if (seed === undefined) return path + 'load';
+  // The length matches `WorldFormation.PlateHistoryMyr` in the engine, which dates the supercontinent.
+  return path + '1&seed=' + seed + '&cont=30&len=1200&end=none&sim=40000&terrain=160000';
+}
+
+/** The world this seed will make, or undefined when the generator cannot say. */
+export async function readBirth(seed: number, signal: AbortSignal): Promise<WorldBirth | undefined> {
+  const res = await fetch('/api/worlds/birth?seed=' + seed, { signal });
+  return res.ok ? res.json() : undefined;
+}
+
+export async function openPlanet(bridge: PlanetBridge, name: string, signal: AbortSignal) {
+  const res = await fetch(planetURL(name), { signal, cache: 'no-store' });
+  if (!res.ok) throw new Error('Planet · HTTP ' + res.status);
+  await bridge.load(await res.blob(), planetURL(name));
+  return bridge.ready;
+}
+
+// The binary envelope is fixed-size except for the trailing original .orogen file.
+// Typed arrays may come from an iframe, so avoid cross-realm instanceof checks.
+export function planetBody(terrain: PlanetTerrain, archive: Blob) {
+  const { width, height, heightM, temperatureC, rainfallMm, lake } = terrain;
+  if (width !== 1024 || height !== 512 || !archive.size) throw new Error('Incomplete planet');
+  const layers = [heightM, temperatureC, rainfallMm, lake];
+  const sizes = [2, 4, 4, 1];
+  const parts = layers.map((layer, i) => {
+    if (layer.byteLength !== width * height * sizes[i] || layer.length !== width * height)
+      throw new Error('Incomplete terrain layer');
+    const bytes = new Uint8Array(layer.buffer, layer.byteOffset, layer.byteLength);
+    if (new Uint8Array(new Uint16Array([1]).buffer)[0] === 1)
+      return bytes as Uint8Array<ArrayBuffer>;
+    const le = bytes.slice();
+    for (let j = 0; j < le.length; j += sizes[i]) le.subarray(j, j + sizes[i]).reverse();
+    return le;
+  });
+  return new Blob([...parts, archive], { type: 'application/octet-stream' });
+}
+
+export async function startPlanetRun(
+  params: RunParams,
+  body: Blob,
+  signal: AbortSignal,
+  confirmReplace: () => boolean,
+  snapshot?: StoneInheritance,
+): Promise<Run | null> {
+  const query = new URLSearchParams();
+  for (const key of ['seed', 'years', 'civs', 'size', 'eastWestPeriodic'] as const)
+    query.set(key, String(params[key]));
+  if (snapshot) {
+    const census = new Blob([JSON.stringify(snapshot)]);
+    query.set('civs', String(new Set(snapshot.communities.map(c => c.culture)).size));
+    query.set('prehistoryBytes', String(census.size));
+    query.set('prehistoryYear', String(snapshot.year));
+    body = new Blob([census, body], { type: 'application/octet-stream' });
+  }
+  const send = () => fetch('/api/worlds/runs/orogen?' + query, { method: 'POST', body, signal });
+  let res = await send();
+  if (res.status === 409 && (await res.clone().json()).code === 'exists') {
+    if (!confirmReplace()) return null;
+    query.set('replace', 'true');
+    res = await send();
+  }
+  const result = await res.json();
+  if (!res.ok) throw new Error(result.error || 'HTTP ' + res.status);
+  return result;
+}

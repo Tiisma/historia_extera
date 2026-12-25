@@ -496,6 +496,11 @@ public enum ClaimVerdict
     Refuted = 2,
 
     /// <summary>The year it named lies beyond the end of the record.</summary>
+    /// <remarks>
+    /// Said by the export and never by the simulation, which holds such a claim as
+    /// <see cref="Standing"/>: a longer run of the same world has to be the same history up to
+    /// the year the shorter one stopped.
+    /// </remarks>
     Untested = 3,
 
     /// <summary>It never named a year. Every mythic claim ends here.</summary>
@@ -625,8 +630,24 @@ public sealed record FigureInjury(
     bool Permanent,
     string Detail)
 {
+    public List<int>? TravelRestrictedYears { get; private set; }
+
+    public List<DelayedDeparture>? DelayedDepartures { get; private set; }
+
+    internal void RecordTravelRestriction(int year, FigureUndertaking? plan)
+    {
+        TravelRestrictedYears ??= new List<int>();
+        if (TravelRestrictedYears.Contains(year)) return;
+        TravelRestrictedYears.Add(year);
+        if (plan is null) return;
+        DelayedDepartures ??= new List<DelayedDeparture>();
+        DelayedDepartures.Add(new DelayedDeparture(year, plan.Id, plan.DestinationId, plan.ViaId.IsNone ? null : plan.ViaId));
+    }
+
     public bool IsRecovering(int year) => year < RecoveryYear;
 }
+
+public sealed record DelayedDeparture(int Year, int UndertakingId, EntityId DestinationId, EntityId? ViaId);
 
 /// <summary>A goal large enough to give several otherwise isolated events a shared arc.</summary>
 public enum UndertakingKind

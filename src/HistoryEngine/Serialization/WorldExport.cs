@@ -42,7 +42,8 @@ public sealed record WorldExport(
     IReadOnlyList<ExportClaimTransition> ClaimTransitions,
     IReadOnlyList<ExportClaimStanding> ClaimStandings,
     IReadOnlyList<ExportSeries> Series,
-    IReadOnlyDictionary<string, string> Narration)
+    IReadOnlyDictionary<string, string> Narration,
+    System.Text.Json.JsonElement? Prehistory = null)
 {
     /// <summary>
     /// Bumped when this shape changes. The viewer checks its declared range and refuses politely
@@ -198,7 +199,16 @@ public sealed record WorldExport(
     /// </remarks>
     // Version 62 records rerun eligibility and the original civilization count in Meta.Generation.
     // Version 63 adds the recorded cause of each claim acquisition or loss.
-    public const int CurrentSchemaVersion = 63;
+    // Version 64 adds a figure's Epithet, the byname given at death (see World.Epithets).
+    // Version 65 records years when a wound excluded its bearer from starting a journey.
+    // Version 66 identifies an undertaking whose departure was due during recovery.
+    // Version 67 adds JourneyKind.Voyage, a sailor's season at sea, and DeathCause.LostAtSea (#260).
+    // Version 68 carries the remaining crafts: ArtifactKind.Clothing (#261); Artifact.Dyed, a
+    // garment made in a dyeing town (#262); TomeCopy.Illuminated (#273); JourneyKind.Works, a
+    // master mason called to a built work (#257); and EventKind WorkRaised (#257),
+    // DeathbedAttended and PlagueAttended (#274).
+    // Version 69 records dated changes in required craft supply and their trade-capacity effect.
+    public const int CurrentSchemaVersion = 69;
 }
 
 public sealed record ExportMeta(
@@ -270,7 +280,36 @@ public sealed record ExportWorld(
     bool EastWestPeriodic,
     string Capabilities,
     ExportRaster Raster,
-    IReadOnlyList<ExportRiver> Rivers);
+    IReadOnlyList<ExportRiver> Rivers,
+    ExportRelief? Relief = null,
+    IReadOnlyList<FormationStage>? Formation = null);
+
+/// <summary>
+/// What a seed says about its world before anything is simulated, for telling while it is.
+/// </summary>
+public sealed record ExportBirth(
+    string Name,
+    WorldKind Kind,
+    string Designation,
+    string? ParentName,
+    IReadOnlyList<FormationStage> Formation,
+    ExportGalaxy Galaxy,
+    ExportBirthStar Star,
+    ExportOrbit Home,
+    IReadOnlyList<ExportOrbit> Neighbours,
+    IReadOnlyList<ExportBirthMoon> Moons);
+
+/// <summary>The star as it is through the world's history.</summary>
+public sealed record ExportBirthStar(StarSpectralClass Class, double RadiusSolar, double LuminositySolar);
+
+/// <summary>
+/// A body on its way round the star. For a moon, home is the giant it circles. The radius is given
+/// for the neighbours.
+/// </summary>
+public sealed record ExportOrbit(double SemiMajorAxisAu, double MassEarth, double? RadiusEarth = null);
+
+/// <summary>A moon of the world itself.</summary>
+public sealed record ExportBirthMoon(double OrbitalDistanceEarthRadii, double MassEarth);
 
 /// <summary>
 /// Star-system physics for a habitable planet or exomoon, rolled from the seed,
@@ -476,6 +515,18 @@ public sealed record ExportRaster(
     /// <summary>Bit 1 of a <see cref="Flags"/> byte.</summary>
     public const byte FlagCoast = 2;
 }
+
+/// <summary>
+/// A whole planet's elevation in metres, present only when the world was built on one.
+/// </summary>
+/// <remarks>
+/// Rows run north to south and columns eastwards from the antimeridian. <see cref="Elevation"/> is
+/// each cell's change from the one to its west, starting from zero on every row, as 16-bit
+/// two's complement: all the low bytes, then all the high bytes. Below zero is sea.
+/// <see cref="Lakes"/> has one bit a cell, lowest bit first. An export without this is complete:
+/// a reader falls back to <see cref="ExportRaster"/>.
+/// </remarks>
+public sealed record ExportRelief(int Width, int Height, string Elevation, string Lakes);
 
 public sealed record ExportRegion(
     EntityId Id,
@@ -696,7 +747,8 @@ public sealed record ExportSettlement(
     int? ConvertedYear,
     SiteCharacter Site,
     ExportFortunes Fortunes,
-    ExportSupport? Support);
+    ExportSupport? Support,
+    IReadOnlyList<CraftSupplyChange>? CraftSupplyChanges = null);
 
 /// <summary>
 /// What was feeding a settlement when the chronicle closed.
@@ -857,6 +909,9 @@ public sealed record ExportHolySiteDescription(
 /// looted into a second and lost when a third burned the place down carries all three facts, and
 /// a viewer can draw the whole journey without replaying anything.
 /// </remarks>
+/// <param name="Dyed">
+/// True for a garment whose cloth was dyed (#262), absent otherwise.
+/// </param>
 public sealed record ExportArtifact(
     EntityId Id,
     string Name,
@@ -870,7 +925,8 @@ public sealed record ExportArtifact(
     EntityId? HolderId,
     EntityId? OwnerId,
     int? LostYear,
-    IReadOnlyList<ExportProvenance> Provenance);
+    IReadOnlyList<ExportProvenance> Provenance,
+    bool? Dyed = null);
 
 /// <summary>The subject and passages fixed inside a written artifact when it was made.</summary>
 /// <param name="Carries">
@@ -894,12 +950,16 @@ public sealed record ExportCarriedClaim(EntityId ClaimantId, int ClaimId);
 /// When the town holding it stopped having it, or null while it survives. A lost copy is kept in
 /// the list rather than removed from it, so a reader at an earlier year still finds it there.
 /// </param>
+/// <param name="Illuminated">
+/// True for a gilded and painted copy (#273), and absent for a plain one, which is most of them.
+/// </param>
 public sealed record ExportTomeCopy(
     int Year,
     EntityId SettlementId,
     EntityId SourceSettlementId,
     int? LostYear = null,
-    string? LostCause = null);
+    string? LostCause = null,
+    bool? Illuminated = null);
 
 /// <summary>One passage and the entity links it makes available to a reader.</summary>
 public sealed record ExportTomeSection(
@@ -932,6 +992,7 @@ public sealed record ExportFigure(
     int? DeathYear,
     DeathCause DeathCause,
     string? DeathDetail,
+    string? Epithet,
     EntityId? BirthSettlementId,
     EntityId? ResidenceSettlementId,
     IReadOnlyList<ExportResidence> Residences,
@@ -1153,7 +1214,9 @@ public sealed record ExportInjury(
     InjurySeverity Severity,
     int RecoveryYear,
     bool Permanent,
-    string Detail);
+    string Detail,
+    IReadOnlyList<int>? TravelRestrictedYears = null,
+    IReadOnlyList<DelayedDeparture>? DelayedDepartures = null);
 
 public sealed record ExportUndertaking(
     int Id,

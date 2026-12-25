@@ -35,6 +35,18 @@ public enum EventKind
     SettlementSpecialized = 205,
     SettlementFamine = 206,
 
+    /// <summary>
+    /// A town came to hold a learned craft (#251): from its founding, or brought by the craftsman
+    /// in <c>object</c>, who had lived at <c>data:from</c>.
+    /// </summary>
+    PracticeArrived = 207,
+
+    /// <summary>
+    /// A town stopped holding a learned craft, and <c>data:cause</c> says why. The holding it ends
+    /// stays on the settlement, so this is never confused with a town that had nothing to lose.
+    /// </summary>
+    PracticeLost = 208,
+
     // ---- Figures (300) ----
     FigureBorn = 300,
     FigureDied = 301,
@@ -254,6 +266,41 @@ public enum EventKind
     /// to be named on the work, and most men who enter a trade never see one.</para>
     /// </remarks>
     CraftAdvanced = 351,
+
+    /// <summary>Posterity's byname for someone just buried: the Conqueror, the Pious, the Child.</summary>
+    /// <remarks>Written in the year of the death, after it, and only when the record earns one —
+    /// see <c>Epithets</c>.</remarks>
+    EpithetEarned = 352,
+
+    /// <summary>A master mason named on a built work raised this year: walls, or a great house (#257).</summary>
+    /// <remarks>
+    /// Subject is the master, object the work (the walled town, or the holy site), location the
+    /// town it stands in; a master called from elsewhere carries his home town in the extras.
+    /// One line per master, in the year the work went up — see <c>Masons</c>. Block 360–364 is
+    /// the timber and stone crafts' (#257, #258, #268).
+    /// </remarks>
+    WorkRaised = 360,
+
+    /// <summary>A town's apothecaries were at the bedside of a notable death in it (#274).</summary>
+    /// <remarks>
+    /// <para>Written after the death and never before it, and nothing reads it: the apothecary
+    /// changes who was present and what was written down, not who lived. Subject is the dead,
+    /// object the recorded apothecary of the town who attended, where the record has one, and
+    /// location the town.</para>
+    ///
+    /// <para>Routine, beside a death that is itself Notable: the line belongs on the pages of the
+    /// dead, the town and the apothecary, not on the spine a second time.</para>
+    /// </remarks>
+    DeathbedAttended = 380,
+
+    /// <summary>A plague reached a town that keeps apothecaries, and they were named (#274).</summary>
+    /// <remarks>
+    /// Written beside the plague's arrival (or its outbreak, in the town where it began), after
+    /// the toll is already taken. Subject is the town, object the recorded apothecary who tended
+    /// the sick there, where the record has one. Routine, for the reason
+    /// <see cref="DeathbedAttended"/> is.
+    /// </remarks>
+    PlagueAttended = 381,
 
     // ---- Territory (400) ----
     // Claims are written so ownership can be replayed year by year; they are marked Routine

@@ -1,4 +1,5 @@
 using HistoryEngine.Core;
+using HistoryEngine.World;
 
 namespace HistoryEngine.Entities;
 
@@ -59,6 +60,8 @@ public static class SettlementTiers
 /// </remarks>
 public sealed class Settlement
 {
+    internal StoneAgeCensus.Community? Inherited { get; set; }
+
     public Settlement(
         EntityId id,
         EntityId civilizationId,
@@ -143,6 +146,16 @@ public sealed class Settlement
 
     /// <summary>The year its character was established, if it has one.</summary>
     public int? SpecializedYear { get; set; }
+
+    private CraftSupplyHistory? _craftSupply;
+
+    public IReadOnlyList<CraftSupplyChange>? CraftSupplyChanges => _craftSupply?.Changes;
+
+    internal void ObserveCraftSupply(int year, CraftAvailability availability, double fromTrade)
+    {
+        if (_craftSupply is null && availability.Required.Length == 0) return;
+        (_craftSupply ??= new()).Observe(year, Specialization, availability, fromTrade);
+    }
 
     /// <summary>
     /// Consecutive years spent below half the population this settlement once held.
@@ -235,6 +248,26 @@ public sealed class Settlement
     /// founded for the harbour, and that is what explains where it is.
     /// </remarks>
     public SiteCharacter Site { get; init; } = SiteCharacter.Plain;
+
+    /// <summary>
+    /// Every learned craft this town has held, in the order it came to hold them (#251).
+    /// </summary>
+    /// <remarks>
+    /// Held by the town, never by the realm: a crown does not know how to work gold, a workshop
+    /// does. A town that changes hands keeps what its workshops know.
+    /// </remarks>
+    public List<PracticeHolding> Practices { get; } = new();
+
+    /// <summary>Whether the town holds this learned craft now.</summary>
+    public bool Holds(Craft craft)
+    {
+        foreach (PracticeHolding holding in Practices)
+        {
+            if (holding.Craft == craft && holding.IsHeld) return true;
+        }
+
+        return false;
+    }
 
     public override string ToString() => $"{Id} {Name} ({Tier}, pop {Population})";
 }

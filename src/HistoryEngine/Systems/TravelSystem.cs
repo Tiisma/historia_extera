@@ -65,6 +65,28 @@ public sealed class TravelSystem : ISystem
     /// </remarks>
     private const double WanderHazard = 0.022;
 
+    /// <summary>A sailor's season along a coastal passage (#260).</summary>
+    /// <remarks>
+    /// <para>Below the merchant's base on purpose, because a sailor makes a voyage most years he is
+    /// at sea and the base is only where the hazard starts: the distance toll and the hard-country
+    /// ground of the passage sit on top of it, and afloat a mishap kills at
+    /// <see cref="WaterFatality"/>. At the merchant's rate the panel lost 3.9% of its voyages and
+    /// two sailors in five to the sea.</para>
+    ///
+    /// <para>The stated rate (the decision log for #260): over a thousand years on the five-seed
+    /// panel, 10 voyages in 641 were lost, 1.6%, and about one sailor in five died at sea.</para>
+    /// </remarks>
+    private const double VoyageHazard = 0.012;
+
+    /// <summary>The share of years a sailor with a passage to work goes to sea.</summary>
+    /// <remarks>
+    /// Most years, not every year. A sailor ashore was between ships, laid up with a wound, or
+    /// kept home by the season; and one recorded journey a year is all this system writes for
+    /// anybody, so the voyages a sailor makes are the years he shipped out, not every passage of
+    /// the year.
+    /// </remarks>
+    private const double SailChance = 0.65;
+
     /// <summary>How much the lawlessness of the worse end adds on top.</summary>
     /// <remarks>
     /// Keyed to the worse of the two ends rather than the average, for the same reason the trade
@@ -201,15 +223,23 @@ public sealed class TravelSystem : ISystem
         int year = now.Year;
         IRng rng = world.Root.Fork(Name, year);
 
-        foreach (Figure figure in world.Figures)
+        foreach (Figure figure in world.LivingFigures)
         {
-            if (!figure.IsAlive) continue;
             if (figure.AgeIn(year) < Succession.MajorityAge) continue;
-            if (LifeStories.Fitness(figure, year) <= 0.0) continue;
             if (figure.IsAwayAt(now)) continue;
 
             EntityId home = world.ResidenceOf(figure);
             if (home.IsNone) continue;
+
+            if (LifeStories.Fitness(figure, year) <= 0.0)
+            {
+                var plan = Undertakings.DelayedJourney(world, figure, home, year);
+                foreach (FigureInjury injury in figure.Injuries)
+                {
+                    if (injury.Year <= year && injury.IsRecovering(year)) injury.RecordTravelRestriction(year, plan);
+                }
+                continue;
+            }
 
             IRng person = rng.Fork("figure", figure.Id.ToDiscriminator());
             Consider(world, figure, home, year, person);
@@ -241,6 +271,10 @@ public sealed class TravelSystem : ISystem
         if (!Undertakings.CanStart(figure, year)) return;
 
         if (TryTrade(world, figure, home, year, rng)) return;
+
+        // A sailor's year is the sea's before it is his own. Like the merchant's and the
+        // journeyman's, the gate costs no draw for anyone it does not apply to.
+        if (TrySail(world, figure, home, year, rng)) return;
 
         // Work before devotion, and before a visit. A journeyman's road is his career rather
         // than an errand — it is how he finds a shop — so it takes precedence over the reasons
@@ -319,7 +353,9 @@ public sealed class TravelSystem : ISystem
 
             Settlement other = world.Settlements[otherId];
             if (!other.IsActive) continue;
-            if (!Crafts.Supports(world, other, figure.Craft)) continue;
+            // The ground, not the knowing (#251): a goldsmith may walk to a town that has never
+            // worked gold, and that is how it comes to.
+            if (!Crafts.GroundAllows(world, other, figure.Craft)) continue;
 
             towns.Add(other);
         }
@@ -341,6 +377,53 @@ public sealed class TravelSystem : ISystem
             chosen.Id,
             EntityId.None,
             "in search of work");
+        return true;
+    }
+
+    /// <summary>
+    /// A sailor ships out along a coastal passage from his home port, and back.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Only along a passage somebody's hulls sail</b> (<see cref="TradeRoutes.Sailed"/>),
+    /// which is the same passage that let the port keep sailors at all. A port whose sea routes
+    /// all closed, or whose realm and partners lost their yards, has nowhere to send him.</para>
+    ///
+    /// <para><b>The way is the passage itself.</b> A voyage is not routed through the cheapest
+    /// path over the network the way a pilgrim's walk is: the ship sails the route it was loaded
+    /// for. So it carries a one-leg itinerary on that route, which is also what puts any mishap
+    /// on the water.</para>
+    ///
+    /// <para>Every grade sails: a ship's boy is at sea as surely as the master who commands
+    /// him.</para>
+    /// </remarks>
+    private static bool TrySail(
+        WorldState world, Figure figure, EntityId home, int year, IRng rng)
+    {
+        if (figure.Craft != Craft.Sailor) return false;
+
+        var passages = new List<TradeRoute>();
+        foreach (TradeRoute route in TradeRoutes.From(world, home))
+        {
+            if (!TradeRoutes.Sailed(route)) continue;
+
+            EntityId otherId = route.Other(home);
+            if (otherId.IsNone || otherId == home || !world.Settlements.Contains(otherId)) continue;
+            if (!world.Settlements[otherId].IsActive) continue;
+
+            passages.Add(route);
+        }
+
+        if (passages.Count == 0) return false;
+        if (!rng.Chance(SailChance)) return false;
+
+        TradeRoute chosen = rng.Pick(passages);
+        EntityId to = chosen.Other(home);
+
+        int roundTrip = DurationDays(world, home, to, chosen, year);
+        var passage = new Itinerary(
+            new[] { chosen.Id }, new[] { home, to }, Math.Max(1, roundTrip / 2));
+
+        Record(world, figure, JourneyKind.Voyage, year, home, to, chosen.Id, "before the mast", passage);
         return true;
     }
 
@@ -478,9 +561,10 @@ public sealed class TravelSystem : ISystem
         EntityId from,
         EntityId to,
         EntityId via,
-        string purpose)
+        string purpose,
+        Itinerary? way = null)
     {
-        Itinerary? itinerary = Itineraries.Find(world, from, to, year);
+        Itinerary? itinerary = way ?? Itineraries.Find(world, from, to, year);
         int durationDays = DurationDays(world, from, to, itinerary, year);
         Stamp departed = world.Now;
         Stamp expectedReturn = world.Config.Calendar.Plus(departed, durationDays);
@@ -496,7 +580,7 @@ public sealed class TravelSystem : ISystem
         // load-bearing: a wander carries no via, and routing one into PrepareJourney would not
         // fall back to embassy any more — it would crash the tick.
         bool opened = false;
-        FigureUndertaking? undertaking = kind == JourneyKind.Wandering
+        FigureUndertaking? undertaking = kind is JourneyKind.Wandering or JourneyKind.Voyage
             ? null
             : Undertakings.PrepareJourney(world, figure, journey, year, out opened);
 
@@ -514,6 +598,7 @@ public sealed class TravelSystem : ISystem
         if (!via.IsNone) extra.Add(via);
 
         var data = Chronicle.Data(("purpose", purpose), ("kind", kind.ToString()));
+        if (kind == JourneyKind.Voyage) data[Narration.VoiceDataKey] = "voyage";
         if (voice is not null)
         {
             data[Narration.VoiceDataKey] = voice;
@@ -668,6 +753,10 @@ public sealed class TravelSystem : ISystem
         // five end at his father's hearth, which keeps the caveat above true: a life with a home
         // in it remains the ordinary case.
         JourneyKind.Wandering => 0.10 + (0.10 * figure.Disposition.Independence),
+
+        // A sailor paid off in a foreign port sometimes signed on there and never came home. Rarer
+        // than a merchant settling where his business is: the ship was going back, and so was he.
+        JourneyKind.Voyage => 0.006 + (0.010 * figure.Disposition.Independence),
         _ => 0.0,
     };
 
@@ -757,7 +846,7 @@ public sealed class TravelSystem : ISystem
                 world,
                 figure,
                 year,
-                DeathCause.Accident,
+                afloat ? DeathCause.LostAtSea : DeathCause.Accident,
                 detail: mishap.Death,
                 extra: new[] { journey.ToSettlementId });
 
@@ -788,6 +877,7 @@ public sealed class TravelSystem : ISystem
             JourneyKind.Visit => VisitHazard,
             JourneyKind.Mission => MissionHazard,
             JourneyKind.Wandering => WanderHazard,
+            JourneyKind.Voyage => VoyageHazard,
             _ => PilgrimageHazard,
         };
 

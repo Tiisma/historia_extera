@@ -3,21 +3,17 @@
 Historia Extera generates a complete history and saves it as a JSON world file. The viewer
 opens that file; it does not continue the simulation while you read.
 
-This repository is not the Astra Terra astronomy mod. The current application does not run
-inside Vintage Story or add handbook entries, telescope controls, constellations, player
-observations, or craftable astronomy journals.
-
 ## Packaged macOS app
 
-Open **Historia Extera** and choose **Generate new world**. A packaged app includes the
-history engine and Node runtime. It stores generated worlds here:
+Open **Historia Extera** and choose **Generate new world**. The packaged app includes the
+history engine and a Node runtime, and saves worlds here:
 
 ```text
 ~/Library/Application Support/Historia Extera/Worlds
 ```
 
-Choose a world in the library to read it. Deleting a world from the current library is
-permanent after confirmation.
+Choose a world in the library to read it. Deleting a world asks for confirmation and
+cannot be undone.
 
 Local packages built with `make macos-release` are ad-hoc signed and not notarized. macOS may
 require Control-clicking the app and choosing **Open** the first time. A public distribution
@@ -37,20 +33,22 @@ make install
 make viewer
 ```
 
-Open the URL Astro prints, normally `http://localhost:4321`, and choose **Generate new
+Open the URL Astro prints, usually `http://localhost:4321`, and choose **Generate new
 world**. The development server saves worlds in `viewer/public/worlds/`.
 
-`make viewer` must stay running while the browser generates worlds. A production static
-build can read existing exports but has no local process that can run the C# generator.
+Keep `make viewer` running while you generate worlds in the browser. A static production
+build can read existing exports, but it has no server to run the generator.
 
 ## Generation settings
 
 The form starts a fresh world with a random 32-bit seed, 300 years, 5 civilizations, a
-4096-unit map, and east/west wrapping enabled. These are form defaults, not the raw CLI
-defaults.
+4096-unit map, and east/west wrapping enabled. The app defaults to
+[evolving planets and the Stone Age](viewer.md#evolving-a-world). Choose **Quick terrain**
+to go straight to recorded history using the CLI's procedural terrain.
 
 | Setting | Meaning |
 |---|---|
+| Terrain generator | Evolving planet saves a companion planet with exportable layers. Quick terrain saves only the history. |
 | Seed | Master random identity. Decimal and hexadecimal input are accepted. |
 | Years | Number of civic years simulated from year 1. |
 | Civilizations | Number of founding peoples requested. A wet or mountainous seed may seat fewer. |
@@ -62,32 +60,47 @@ The form accepts 1–5,000 years, 1–64 civilizations, and world sizes from 512
 regions. [Configuration](../reference/configuration.md) explains the command-line and
 library settings that are not exposed in the form.
 
-Only one generation job runs at a time. **Abort synthesis** requests cancellation. Check the
-library if the job was already finishing when it was cancelled.
+Only one generation job runs at a time. While it runs, the progress screen shows the year it
+has reached, an estimate of the time left, the population so far, and the news of the world as
+it happens. The globe beside it shows the towns standing in that year, in their realms' colors,
+with a ring around each capital. Drag to turn it, or choose **Map** to see everything at once.
+There are two ways to end it early:
+
+- **Stop at year N and keep it** finishes the current year and saves a world of that length. It
+  is an ordinary world, and can be continued later.
+- **Discard** throws the run away. Nothing of it is saved, and no existing world changes.
+
+If you leave the page while a history is running, open the library to return to its progress.
 
 ## Run, regenerate, and continue
 
-The library offers three related actions:
+The library offers these related actions:
 
 - **Run** repeats the recorded settings with the engine currently installed. Confirm whether
   the result replaces the same filename or is saved beside it.
 - **Regenerate** opens the form with the recorded settings so you can change them.
-- **Continue** proposes a longer run with the same settings. The engine starts again at year
-  1 and writes another file; it does not resume mutable state from the shorter export.
+- **Continue** carries the history on to a later year. The engine restores the world as it was
+  left and simulates only the new years. The longer world then takes the shorter one's place,
+  because it contains all of it. Tick **Also keep** if you want both.
 
-Schema 62 exports record the initial civilization count independently of the filename and
-identify settings the form cannot reproduce. Renaming a supported export keeps its settings.
-Older exports, external terrain, and custom library configuration disable Run and Regenerate;
-the library explains how to rerun the original CLI command or library invocation instead.
-A custom raster resolution also requires the original invocation.
+Continuing needs the state file saved beside the world, such as
+`world-s42-y300-c8-z4096.state.gz`. It belongs to the exact engine that wrote it. If it is
+missing, or the engine has changed since, the seed is run again from year 1 and the shorter
+world is kept. Worlds made with external terrain, evolving planets included, can only be continued
+from their state file. You can delete a state file to save space; its world still opens.
 
-The viewer rejects seeds above 9,007,199,254,740,991 explicitly, including imported exports
-and generator inputs. The CLI still accepts the full unsigned 64-bit range and writes the
-exact seed into JSON. Use that original value with the CLI; do not round it in JavaScript.
+Exports from schema 62 onward record their own settings, including the starting
+civilization count, so renaming the file loses nothing. Run and Regenerate are disabled for
+older exports and for worlds made with external terrain, a custom configuration, or a custom
+raster resolution. For those, the library shows how to rerun the original command.
 
-With the same engine, terrain, seed, simulation configuration, and system order, the first
-years of a longer run reproduce the shorter history. A seed by itself is not enough if the
-other settings or engine have changed.
+The viewer rejects seeds above 9,007,199,254,740,991 (JavaScript's largest safe integer),
+both in the form and in imported exports. The CLI accepts the full unsigned 64-bit range and
+writes the exact seed to JSON; rerun such worlds with the CLI.
+
+With the same engine, terrain, seed, configuration, and system order, a longer run begins
+by reproducing the shorter history exactly. The seed alone is not enough if anything else
+has changed.
 
 ## First reading
 

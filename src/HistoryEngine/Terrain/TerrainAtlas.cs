@@ -98,6 +98,13 @@ public sealed class TerrainAtlas
 
     public TerrainBounds Bounds => _sampler.Bounds;
 
+    /// <summary>
+    /// The backend itself, for presentation that needs to know what the terrain came from.
+    /// </summary>
+    /// <remarks>Not a way to sample it: that goes through this class, which counts and caches.</remarks>
+    internal ITerrainSampler Source =>
+        _sampler is CountingTerrainSampler counted ? counted.Inner : _sampler;
+
     public TerrainCapabilities Capabilities => _sampler.Capabilities;
 
     public int Stride { get; }
@@ -344,6 +351,19 @@ public sealed class TerrainAtlas
         return sample;
     }
 
+    /// <summary>One true sample that leaves no trace: neither remembered nor counted.</summary>
+    /// <remarks>
+    /// For showing a world to somebody while it is simulated. What has been sampled is part of the
+    /// export and of the saved state, so looking through <see cref="SampleExact"/> would make a
+    /// watched run a different file from an unwatched one. The simulation must never use this.
+    /// </remarks>
+    internal TerrainSample Glance(int x, int z)
+    {
+        Point2 p = Normalize(x, z);
+        ITerrainSampler uncounted = _sampler is CountingTerrainSampler counter ? counter.Inner : _sampler;
+        return uncounted.Sample(p.X, p.Z);
+    }
+
     /// <summary>
     /// Batch-samples a rectangle at <paramref name="stride"/> and memoises the results, so
     /// subsequent <see cref="SampleExact"/> calls inside it are free.
@@ -412,6 +432,36 @@ public sealed class TerrainAtlas
                 yield return new KeyValuePair<Point2, TerrainSample>(p, _exact[PackKey(p.X, p.Z)]);
             }
         }
+    }
+
+    /// <summary>Every place sampled exactly so far, as packed coordinates in ascending order.</summary>
+    /// <remarks>
+    /// What a saved run has to remember of the ground: which places it has looked at, not what it
+    /// saw there. A sampler gives the same answer for the same place, so the answers are read
+    /// again by <see cref="Restore"/> rather than stored.
+    /// </remarks>
+    internal long[] SampledPlaces()
+    {
+        var places = new long[_exact.Count];
+        _exact.Keys.CopyTo(places, 0);
+        Array.Sort(places);
+        return places;
+    }
+
+    /// <summary>Refills the cache with places an earlier session of the same run had sampled.</summary>
+    internal void Restore(long[] places)
+    {
+        EnsurePrimed();
+
+        var points = new Point2[places.Length];
+        for (int i = 0; i < places.Length; i++)
+        {
+            points[i] = new Point2(unchecked((int)(places[i] >> 32)), unchecked((int)places[i]));
+        }
+
+        var samples = new TerrainSample[points.Length];
+        _sampler.SampleBatch(points, samples);
+        for (int i = 0; i < places.Length; i++) _exact[places[i]] = samples[i];
     }
 
     private static float Bilinear(float v00, float v10, float v01, float v11, double tx, double tz)

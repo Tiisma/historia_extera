@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
  *
  * Routes:
  *   #/                  overview
- *   #/map               map
+ *   #/map               map, with ?era=planet or ?era=prehistory for a World Orogen world
  *   #/timeline          timeline
  *   #/cosmology         host galaxy, star and system physics
  *   #/knowledge         what people claimed about the world, and what became of it
@@ -23,25 +23,21 @@ import { useEffect, useState } from 'react';
 export interface Route {
   path: string;
   segments: string[];
+  params: URLSearchParams;
 }
 
 export function useRoute(): Route {
-  const [path, setPath] = useState(() => currentPath());
+  const [hash, setHash] = useState(hashRaw);
 
   useEffect(() => {
-    const onChange = () => setPath(currentPath());
+    const onChange = () => setHash(hashRaw());
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
 
-  return { path, segments: path.split('/').filter(Boolean) };
-}
-
-function currentPath(): string {
-  const raw = hashRaw();
-  const query = raw.indexOf('?');
-  const path = query === -1 ? raw : raw.slice(0, query);
-  return path.length === 0 ? '/' : path;
+  const query = hash.indexOf('?');
+  const path = (query === -1 ? hash : hash.slice(0, query)) || '/';
+  return { path, segments: path.split('/').filter(Boolean), params: hashParams(hash) };
 }
 
 /**
@@ -52,10 +48,32 @@ function currentPath(): string {
  * to *that* puts the query in the hash instead — a natural enough mistake that
  * reading it there costs less than the confusion of ignoring it.
  */
-export function hashParams(): URLSearchParams {
-  const raw = hashRaw();
+export function hashParams(raw = hashRaw()): URLSearchParams {
   const query = raw.indexOf('?');
   return new URLSearchParams(query === -1 ? '' : raw.slice(query + 1));
+}
+
+/** Move a world from a copied hash link to the query so ordinary links keep it. */
+export function canonicalWorldUrl(raw: string): URL | undefined {
+  const url = new URL(raw);
+  const hash = url.hash.slice(1);
+  const params = hashParams(hash);
+  const world = params.get('world')?.trim();
+  if (!world) return undefined;
+  if (!url.searchParams.get('world')?.trim()) url.searchParams.set('world', world);
+  params.delete('world');
+  const path = hash.slice(0, hash.indexOf('?')) || '/';
+  url.hash = params.size ? `${path}?${params}` : path;
+  return url;
+}
+
+export function linkedYear(
+  raw: string | null,
+  { startYear, endYear }: { startYear: number; endYear: number },
+): number | undefined {
+  if (raw === null || !/^-?\d+$/.test(raw)) return undefined;
+  const year = Number(raw);
+  return Number.isSafeInteger(year) && year >= startYear && year <= endYear ? year : undefined;
 }
 
 function hashRaw(): string {
@@ -64,6 +82,29 @@ function hashRaw(): string {
 
 export function href(path: string): string {
   return `#${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+export function yearHref(view: 'map' | 'timeline', year: number, episodeId?: number): string {
+  const params = new URLSearchParams({ year: String(year) });
+  if (episodeId !== undefined) params.set('episode', String(episodeId));
+  const world = hashParams().get('world');
+  if (world) params.set('world', world);
+  return href(`/${view}?${params}`);
+}
+
+export const ERAS = ['birth', 'planet', 'prehistory', 'history'] as const;
+export type Era = (typeof ERAS)[number];
+
+export function linkedEra(raw: string | null): Era {
+  return ERAS.find(era => era === raw) ?? 'history';
+}
+
+/** The map in another era, keeping the year and episode it was opened on. */
+export function eraHref(era: Era, params = hashParams()): string {
+  const next = new URLSearchParams(params);
+  if (era === 'history') next.delete('era');
+  else next.set('era', era);
+  return href(next.size ? `/map?${next}` : '/map');
 }
 
 export function navigate(path: string): void {

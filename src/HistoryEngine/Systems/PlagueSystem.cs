@@ -469,6 +469,7 @@ public sealed class PlagueSystem : ISystem, IEpisodic
 
         var data = Chronicle.Data(("name", outbreak.Name));
         if (lost >= NotableLoss) data["lost"] = lost.ToString(CultureInfo.InvariantCulture);
+        Seasons.Note(data, world, settlement.Id, year);
 
         world.Chronicle.Record(
             year,
@@ -488,6 +489,9 @@ public sealed class PlagueSystem : ISystem, IEpisodic
             Exposure(settlement, lost, outbreak),
             year,
             EventKind.PlagueSpread);
+
+        // The town's apothecaries, named after the toll is taken and changing none of it (#274).
+        Apothecaries.AtPlague(world, settlement, outbreak.Name, year);
     }
 
     private static void Recover(WorldState world, Outbreak outbreak, double share, IRng rng)
@@ -534,9 +538,8 @@ public sealed class PlagueSystem : ISystem, IEpisodic
         double mortality = CourtMortality * outbreak.Lethality * 4.0 * share;
 
         // Id order, which is birth order, so who dies does not depend on where the plague is.
-        foreach (Figure figure in world.Figures)
+        foreach (Figure figure in world.LivingFigures)
         {
-            if (!figure.IsAlive) continue;
             if (!afflicted.Contains(figure.CivilizationId)) continue;
             if (figure.AgeIn(year) < 0) continue;
 
@@ -625,6 +628,7 @@ public sealed class PlagueSystem : ISystem, IEpisodic
 
         var data = Chronicle.Data(("name", outbreak.Name));
         if (lost >= NotableLoss) data["lost"] = lost.ToString(CultureInfo.InvariantCulture);
+        Seasons.Note(data, world, origin.Id, year);
 
         world.Chronicle.Record(
             year,
@@ -641,6 +645,8 @@ public sealed class PlagueSystem : ISystem, IEpisodic
             Exposure(origin, lost, outbreak),
             year,
             EventKind.PlagueBegan);
+
+        Apothecaries.AtPlague(world, origin, outbreak.Name, year);
     }
 
     /// <summary>

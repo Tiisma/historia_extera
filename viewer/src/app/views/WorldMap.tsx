@@ -1,10 +1,20 @@
+import { DisasterEpisode } from '../components/DisasterEpisode';
+import type { DisasterLives } from '../disasterLives';
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import '../evolution/planet-globe.css';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { translateIn } from '../i18n/translations.ts';
 import { NarratedEvent } from '../components/EventList';
 import { EntityLink } from '../components/common';
-import { IconChevronLeft, IconChevronRight, IconMinus, IconPlus, IconRefresh } from '../components/icons';
+import { useGlobeSession } from '../components/globeSession';
+import { GlobeViewport } from '../components/GlobeViewport';
+import { evolutionText } from '../evolution/labels';
+import { MapStage, ShapeSwitch } from '../components/MapStage';
+import { useMapSurface } from '../components/useMapSurface';
+import { MapLayer, MapViewport, type OverlayScale } from '../components/MapViewport';
+import type { MapNames } from '../mapLabels';
+import { IconChevronLeft, IconChevronRight } from '../components/icons';
 import {
   housesOnMap,
   landmarkMarks,
@@ -15,14 +25,16 @@ import {
   type HouseMark,
   type HouseOnMap,
 } from '../mapLayers';
-import { navigate } from '../router';
-import type { World } from '../store';
+import { regionalBattles } from '../planetMap';
+import { navigate, yearHref } from '../router';
+import { markerDistanceSquared, settlementRadius, type Point } from '../mapView';
+import type { TerrainLayer } from '../terrainCanvas';
+import { settlementOf, type World } from '../store';
 import { buildGrid, buildRealms } from '../territory';
 import type { Standing } from '../timeline';
 import {
-  FLAG_COAST,
   SITE_LABELS,
-  type Biome,
+  type Battle,
   type Civilization,
   type EntityId,
   type HolySite,
@@ -30,63 +42,16 @@ import {
   type Settlement,
 } from '../types';
 
-/**
- * The 2D world map, in any year of the run.
- *
- * Deliberately knows nothing about where terrain came from. It consumes the byte planes in
- * the export — height, biome, river/coast flags — and Phase 2's real generated terrain or
- * Phase 3's Vintage Story terrain will render here unchanged, because the export shape does
- * not change.
- *
- * Terrain goes to a canvas via ImageData at raster resolution and is then scaled; everything
- * political is a vector overlay on top. That split matters because the raster is a few hundred
- * pixels square while there may be thousands of settlements — and it means the colour ramp
- * lives here, in the viewer, where it can respond to theme rather than being baked into the
- * file. Zoom and pan are a view transform over that same canvas-plus-overlay, not a second
- * rendering of the world.
- *
- * <b>The terrain is the only part that is fixed in time.</b> Borders, towns and battles are
- * replayed from the chronicle for the selected year, so the map answers "what did this world
- * look like in 187?" rather than only "how did it end up?" — which is the question a history
- * of conquest invites and the flat final map cannot answer.
- */
-
-type Layer = 'biome' | 'height' | 'habitability';
-
-/**
- * What the settlement dots are coloured by.
- *
- * Realm and faith are the two political maps of the same world, and they disagree in the
- * interesting places: a frontier province that changed hands but not gods, a realm whose second
- * city follows the enemy's faith. Sharing the dots between them — rather than building a second
- * map — is what makes the disagreement visible in one glance.
- */
-type Colouring = 'realm' | 'faith';
+/** The same historical positions, paths and year controls drive both projections. */
+type Colouring = 'realm' | 'faith' | 'culture';
 
 /** Years advanced per tick while playing. */
 const PLAY_INTERVAL_MS = 110;
 
-const ZOOM_MIN = 1;
-const ZOOM_MAX = 8;
-const ZOOM_STEP = 1.35;
-
-const BIOME_COLOURS: Record<Biome, [number, number, number]> = {
-  Ocean: [42, 74, 105],
-  Lake: [74, 120, 158],
-  Glacier: [236, 240, 244],
-  Tundra: [168, 172, 158],
-  Taiga: [70, 100, 82],
-  TemperateForest: [70, 118, 74],
-  Grassland: [140, 164, 90],
-  Steppe: [176, 168, 112],
-  Desert: [206, 186, 134],
-  Savanna: [186, 170, 96],
-  TropicalForest: [46, 106, 62],
-  Wetland: [96, 122, 104],
-  Alpine: [148, 146, 148],
-};
+type TownIcon = { settlement: Settlement; mx: number; my: number };
 
 type Hover =
+  | { kind: 'battle'; battle: Battle }
   | { kind: 'settlement'; standing: Standing }
   | { kind: 'ruin'; settlement: Settlement }
   | { kind: 'holy-site'; site: HolySite }
@@ -126,61 +91,30 @@ function link(from: Stroke, periodic: boolean): Stroke[] {
   ].filter((stroke) => stroke.x1 !== stroke.x2 || stroke.y1 !== stroke.y2);
 }
 
-function clampZoom(value: number) {
-  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value));
-}
+/** What a year shows before the reader asks for the rest of it. */
+const YEAR_EVENTS = 3;
 
-function clampPan(pan: { x: number; y: number }, zoom: number, size: number) {
-  const min = size * (1 - zoom);
-  return {
-    x: Math.min(0, Math.max(min, pan.x)),
-    y: Math.min(0, Math.max(min, pan.y)),
-  };
-}
-
-function zoomToward(
-  nextZoom: number,
-  origin: { x: number; y: number },
-  currentZoom: number,
-  currentPan: { x: number; y: number },
-  size: number,
-) {
-  const zoom = clampZoom(nextZoom);
-  const worldX = (origin.x - currentPan.x) / currentZoom;
-  const worldY = (origin.y - currentPan.y) / currentZoom;
-  return {
-    zoom,
-    pan: clampPan(
-      { x: origin.x - worldX * zoom, y: origin.y - worldY * zoom },
-      zoom,
-      size,
-    ),
-  };
-}
-
-export function WorldMap({ world }: { world: World }) {
+export function WorldMap({
+  world, source, initialYear, episode, active,
+}: {
+  world: World; source: string; initialYear?: number; episode?: DisasterLives;
+  /** False while the page shows the planet or its prehistory instead. */
+  active: boolean;
+}) {
   const { language } = useLanguage();
   const tr = (key: string, values?: Readonly<Record<string, string | number | undefined>>) =>
     translateIn(language, 'worldMap', key, values);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  const viewportRef = useRef<HTMLDivElement | null>(null);
-  const frameRef = useRef<HTMLDivElement | null>(null);
-  const zoomRef = useRef(1);
-  const panRef = useRef({ x: 0, y: 0 });
-  const dragRef = useRef<{
-    x: number;
-    y: number;
-    panX: number;
-    panY: number;
-    moved: boolean;
-  } | null>(null);
-  const pannedRef = useRef(false);
-
   const { raster, export: data, timeline } = world;
   const { startYear, endYear } = data.meta;
+  const periodic = data.world.eastWestPeriodic;
 
-  const [layer, setLayer] = useState<Layer>('biome');
+  const [layer, setLayer] = useState<TerrainLayer | 'planet'>('planet');
+  const { base, state } = useMapSurface(raster, source, layer);
+  const { round: globe, setRound: setGlobe } = useGlobeSession();
+  const [failed, setFailed] = useState(false);
+  const Viewport = globe ? GlobeViewport : MapViewport;
+  const [target, setTarget] = useState<Point & { battle: Battle }>();
+  const [showBattles, setShowBattles] = useState(true);
   const [colouring, setColouring] = useState<Colouring>('realm');
   const [showRivers, setShowRivers] = useState(true);
   const [showTradeRoutes, setShowTradeRoutes] = useState(true);
@@ -193,31 +127,16 @@ export function WorldMap({ world }: { world: World }) {
   const [showHouses, setShowHouses] = useState(true);
   const [showWalls, setShowWalls] = useState(true);
   const [showLandmarks, setShowLandmarks] = useState(true);
-  const [year, setYear] = useState(endYear);
+  const [year, setYear] = useState(initialYear ?? endYear);
   const [playing, setPlaying] = useState(false);
   const [focus, setFocus] = useState<EntityId | null>(null);
   const [hovered, setHovered] = useState<Hover | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [side, setSide] = useState(0);
-
-  zoomRef.current = zoom;
-  panRef.current = pan;
-
-  useEffect(() => {
-    const frame = frameRef.current;
-    if (!frame) return;
-
-    const measure = () => {
-      const box = frame.getBoundingClientRect();
-      setSide(Math.floor(Math.max(0, Math.min(box.width, box.height))));
-    };
-
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(frame);
-    return () => observer.disconnect();
-  }, []);
+  const flatFallback = useCallback(() => {
+    setFailed(true);
+    setGlobe(false);
+    setHovered(null);
+  }, [setGlobe]);
+  useEffect(() => setHovered(null), [year, globe]);
 
   const grid = useMemo(() => buildGrid(data.world, data.regions), [data.world, data.regions]);
   const order = useMemo(() => data.civilizations.map((civ) => civ.id), [data.civilizations]);
@@ -232,9 +151,24 @@ export function WorldMap({ world }: { world: World }) {
     return colours;
   }, [data.religions]);
 
+  // The export tracks ownership over time and a culture per realm, not the
+  // ethnicity of individual residents. A conquest changes the governing culture.
+  const cultures = useMemo(() => new Map(data.cultures.map((culture, i) =>
+    [culture.id, { ...culture, colour: `hsl(${(205 + i * 137.508) % 360} 76% 61%)` }])),
+    [data.cultures]);
+  const cultureOf = useMemo(() => new Map(data.civilizations.map(civ =>
+    [civ.id, cultures.get(civ.cultureId)])), [cultures, data.civilizations]);
+  const colourOf = (id: EntityId) => colouring === 'culture'
+    ? cultureOf.get(id)?.colour ?? 'rgb(150 150 150)' : world.colourOf(id);
+
   const owners = useMemo(() => timeline.ownersAt(year), [timeline, year]);
   const realms = useMemo(() => buildRealms(grid, owners, order), [grid, owners, order]);
   const standing = useMemo(() => timeline.settlementsAt(year), [timeline, year]);
+  // Paint smaller settlements last so a nearby city cannot cover them.
+  const dots = useMemo(
+    () => [...standing].sort((a, b) => settlementRadius[b.tier] - settlementRadius[a.tier]),
+    [standing],
+  );
   const independentHolySites = useMemo(
     () => data.holySites.filter((site) => !site.settlementId && site.foundedYear <= year),
     [data.holySites, year],
@@ -341,33 +275,45 @@ export function WorldMap({ world }: { world: World }) {
     [data.tradeRoutes, year],
   );
 
+  const battlePoint = (battle: Battle) => {
+    const region = world.byId.get(battle.regionId) as Region | undefined;
+    return region && {
+      battle,
+      x: region.minX + region.width / 2,
+      z: region.minZ + region.height / 2,
+    };
+  };
   const battles = useMemo(
-    () =>
-      timeline.battlesIn(year).map((battle) => {
-        // A battle is fought across a region rather than at a point, so it is marked at the
-        // middle of one.
-        const region = world.byId.get(battle.regionId) as Region | undefined;
-
-        return {
-          id: battle.id,
-          x: region ? region.minX + region.width / 2 : data.world.minX,
-          z: region ? region.minZ + region.height / 2 : data.world.minZ,
-        };
-      }),
-    [timeline, year, world, data.world],
+    () => showBattles
+      ? regionalBattles(timeline.battlesIn(year), target?.battle.id).map(battlePoint).filter(point => !!point)
+      : [],
+    [timeline, year, world, showBattles, target],
   );
+  const battleList = useMemo(() => [...data.battles].sort((a, b) => a.year - b.year || a.day - b.day), [data.battles]);
+
+  const population = useMemo(() => standing.reduce((sum, { settlement }) => {
+    const series = world.seriesFor(settlement.id).find(entry => entry.metric === 'population');
+    return sum + (series?.values[year - series.fromYear] ?? 0);
+  }, 0), [world, standing, year]);
 
   const yearEvents = useMemo(() => {
     const found = world.indices.eventsByYear[String(year)] ?? [];
     return found
       .map((index) => data.events[index])
-      .filter((event) => event.significance !== 'Routine');
+      .filter((event) => event.significance !== 'Routine')
+      // The few shown first are the ones that mattered most. The sort keeps their order otherwise.
+      .sort((a, b) => Number(b.significance === 'Notable') - Number(a.significance === 'Notable'));
   }, [data, world, year]);
+  const line = (event: (typeof yearEvents)[number]) => (
+    <li key={event.id} className="text-xs leading-relaxed">
+      <NarratedEvent world={world} event={event} />
+    </li>
+  );
 
   // Playback stops itself at the end of the run rather than looping: a chronicle has an end,
   // and a map that silently restarts reads as one that never moved.
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || !active) return;
 
     const timer = setInterval(() => {
       setYear((current) => {
@@ -381,97 +327,39 @@ export function WorldMap({ world }: { world: World }) {
     }, PLAY_INTERVAL_MS);
 
     return () => clearInterval(timer);
-  }, [playing, endYear]);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const context = canvas.getContext('2d');
-    if (!context) return;
-
-    const { resolution } = raster;
-    const image = context.createImageData(resolution, resolution);
-
-    const span = Math.max(1e-6, raster.maxHeight - raster.minHeight);
-    // Where sea level sits in the quantised 0–255 range.
-    const seaByte = ((0 - raster.minHeight) / span) * 255;
-
-    for (let i = 0; i < resolution * resolution; i++) {
-      const heightByte = raster.height[i];
-      const biome = raster.biomeAt(i);
-      const submerged = heightByte < seaByte;
-
-      let r: number;
-      let g: number;
-      let b: number;
-
-      if (layer === 'height') {
-        if (submerged) {
-          const depth = seaByte <= 0 ? 0 : heightByte / seaByte;
-          r = 18 + depth * 30;
-          g = 40 + depth * 50;
-          b = 78 + depth * 60;
-        } else {
-          const above = (heightByte - seaByte) / Math.max(1, 255 - seaByte);
-          r = 96 + above * 150;
-          g = 120 + above * 110;
-          b = 84 + above * 100;
-        }
-      } else if (layer === 'habitability') {
-        if (submerged) {
-          [r, g, b] = [34, 52, 72];
-        } else {
-          // Painted from biome habitability as a stand-in, since per-pixel scores
-          // are a region-level quantity rather than a raster plane.
-          const habitable = !['Ocean', 'Lake', 'Glacier', 'Alpine'].includes(biome);
-          const warm = ['Grassland', 'TemperateForest', 'Savanna', 'TropicalForest'].includes(
-            biome,
-          );
-          if (!habitable) [r, g, b] = [110, 110, 116];
-          else if (warm) [r, g, b] = [96, 152, 84];
-          else [r, g, b] = [158, 150, 104];
-        }
-      } else {
-        [r, g, b] = BIOME_COLOURS[biome] ?? [120, 120, 120];
-        // Shade by elevation so relief reads through flat biome colour.
-        if (!submerged) {
-          const relief = 0.82 + ((heightByte - seaByte) / Math.max(1, 255 - seaByte)) * 0.42;
-          r = Math.min(255, r * relief);
-          g = Math.min(255, g * relief);
-          b = Math.min(255, b * relief);
-        }
-      }
-
-      if ((raster.flags[i] & FLAG_COAST) !== 0) {
-        r = Math.min(255, r * 0.82);
-        g = Math.min(255, g * 0.86);
-        b = Math.min(255, b * 0.94);
-      }
-
-      const offset = i * 4;
-      image.data[offset] = r;
-      image.data[offset + 1] = g;
-      image.data[offset + 2] = b;
-      image.data[offset + 3] = 255;
-    }
-
-    // Draw the raster at its own resolution, then scale up with smoothing off so
-    // the data stays legible rather than being blurred into mush.
-    const scratch = document.createElement('canvas');
-    scratch.width = resolution;
-    scratch.height = resolution;
-    scratch.getContext('2d')?.putImageData(image, 0, 0);
-
-    context.imageSmoothingEnabled = false;
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(scratch, 0, 0, canvas.width, canvas.height);
-  }, [raster, layer]);
+  }, [playing, active, endYear]);
 
   const toWorld = (value: number, axis: 'x' | 'z') =>
     axis === 'x'
       ? ((value - data.world.minX) / data.world.width) * 100
       : ((value - data.world.minZ) / data.world.height) * 100;
+
+  const townPoint = (town: { x: number; z: number }) => ({
+    x: toWorld(town.x, 'x'),
+    y: toWorld(town.z, 'z'),
+  });
+
+  // Repeat icons in screen space, so the flag or harbour beside a settlement
+  // stays the same size and distance from it all the way to the horizon.
+  const place = (point: Point, scale: OverlayScale, mark?: TownIcon) => {
+    const p = scale.projection ? scale.projection.project(point) : point;
+    if (!p || !mark) return p;
+    return {
+      x: p.x + (mark.mx - point.x) * scale.symbols,
+      y: p.y + (mark.my - point.y) * scale.symbols,
+    };
+  };
+
+  const townTransform = (town: { x: number; z: number }, scale: OverlayScale, angle = 0) => {
+    const point = townPoint(town);
+    const p = place(point, scale);
+    return p ? `translate(${p.x} ${p.y}) scale(${scale.symbols}) rotate(${angle}) translate(${-point.x} ${-point.y})` : 'scale(0)';
+  };
+
+  const iconTransform = (mark: TownIcon, scale: OverlayScale) => {
+    const p = place(townPoint(mark.settlement), scale, mark);
+    return p ? `translate(${p.x} ${p.y}) scale(${scale.symbols})` : 'scale(0)';
+  };
 
   /**
    * What lies under the cursor, resolved from the pointer position rather than from per-shape
@@ -485,21 +373,21 @@ export function WorldMap({ world }: { world: World }) {
    * towns in it, so every ruin on the map sits within a dot's radius and none of them could be
    * hovered or clicked at all. Ties go to the living, by the order these are considered.
    */
-  const probe = (event: { clientX: number; clientY: number }) => {
-    const box = svgRef.current?.getBoundingClientRect();
-    if (!box) return;
-
-    const x = ((event.clientX - box.left) / box.width) * 100;
-    const y = ((event.clientY - box.top) / box.height) * 100;
-
+  const probe = (point: Point, scale: OverlayScale): Hover | null => {
     const within: { hover: Hover; distance: number }[] = [];
 
+    const considerMap = (hover: Hover, x: number, y: number, radius: number) => {
+      const distance = markerDistanceSquared({ x, y }, point, periodic && !scale.projection);
+      if (distance <= (radius * scale.hit) ** 2) within.push({ hover, distance });
+    };
     const consider = (hover: Hover, worldX: number, worldZ: number, radius: number) => {
-      const dx = toWorld(worldX, 'x') - x;
-      const dy = toWorld(worldZ, 'z') - y;
-      const distance = dx * dx + dy * dy;
+      const p = place(townPoint({ x: worldX, z: worldZ }), scale);
+      if (p) considerMap(hover, p.x, p.y, radius);
+    };
 
-      if (distance <= radius * radius) within.push({ hover, distance });
+    const considerIcon = (hover: Hover, mark: TownIcon, radius: number) => {
+      const position = place(townPoint(mark.settlement), scale, mark);
+      if (position) considerMap(hover, position.x, position.y, radius);
     };
 
     if (showSettlements) {
@@ -520,32 +408,27 @@ export function WorldMap({ world }: { world: World }) {
       }
     }
 
-    const considerMap = (hover: Hover, mx: number, my: number, radius: number) => {
-      const dx = mx - x;
-      const dy = my - y;
-      const distance = dx * dx + dy * dy;
-      if (distance <= radius * radius) within.push({ hover, distance });
-    };
-
     if (showHarbours) {
       for (const mark of harbours) {
-        considerMap({ kind: 'harbour', settlement: mark.settlement }, mark.mx, mark.my, 1.35);
+        considerIcon({ kind: 'harbour', settlement: mark.settlement }, mark, 1.35);
       }
     }
 
     if (showLandmarks) {
       for (const mark of landmarks) {
-        considerMap({ kind: 'landmark', settlement: mark.settlement }, mark.mx, mark.my, 1.2);
+        considerIcon({ kind: 'landmark', settlement: mark.settlement }, mark, 1.2);
       }
     }
 
     if (showHouses) {
       for (const house of houses) {
         for (const mark of house.marks) {
-          considerMap({ kind: 'house', mark }, mark.mx, mark.my, 1.45);
+          considerIcon({ kind: 'house', mark }, mark, 1.45);
         }
       }
     }
+
+    for (const { battle, x, z } of battles) consider({ kind: 'battle', battle }, x, z, 1.9);
 
     if (within.length > 0) {
       let nearest = within[0];
@@ -553,16 +436,21 @@ export function WorldMap({ world }: { world: World }) {
         if (candidate.distance < nearest.distance) nearest = candidate;
       }
 
-      setHovered(nearest.hover);
-      return;
+      return nearest.hover;
     }
 
-    const region = grid.atPoint(x, y);
-    setHovered(region ? { kind: 'region', region, owner: owners.get(region.id) } : null);
+    const ground = scale.projection ? scale.projection.ground(point.x, point.y) : point;
+    const region = ground && grid.atPoint(ground.x, ground.y);
+    return region ? { kind: 'region', region, owner: owners.get(region.id) } : null;
   };
 
-  const click = () => {
+  const click = (hovered: Hover | null) => {
     if (!hovered) return;
+
+    if (hovered.kind === 'battle') {
+      navigate(`/${hovered.battle.id}`);
+      return;
+    }
 
     if (hovered.kind === 'settlement') {
       navigate(`/${hovered.standing.settlement.id}`);
@@ -594,495 +482,447 @@ export function WorldMap({ world }: { world: World }) {
     setFocus(hovered.owner && hovered.owner !== focus ? hovered.owner : null);
   };
 
-  const applyZoom = (nextZoom: number, origin?: { x: number; y: number }) => {
-    const viewport = viewportRef.current;
-    const size = viewport?.clientWidth ?? 0;
-    const point = origin ?? { x: size / 2, y: size / 2 };
-    const next = zoomToward(nextZoom, point, zoomRef.current, panRef.current, size);
-    setZoom(next.zoom);
-    setPan(next.pan);
-  };
-
-  const resetView = () => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-  };
-
-  useEffect(() => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-
-    const onWheel = (event: WheelEvent) => {
-      if ((event.target as HTMLElement | null)?.closest('.he-map-chrome')) return;
-      event.preventDefault();
-      const box = viewport.getBoundingClientRect();
-      const factor = event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
-      applyZoom(zoomRef.current * factor, {
-        x: event.clientX - box.left,
-        y: event.clientY - box.top,
-      });
-    };
-
-    viewport.addEventListener('wheel', onWheel, { passive: false });
-    return () => viewport.removeEventListener('wheel', onWheel);
-  }, []);
-
-  const onPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
-    if (event.button !== 0) return;
-    viewportRef.current?.focus({ preventScroll: true });
-    if (zoomRef.current <= 1) return;
-    dragRef.current = {
-      x: event.clientX,
-      y: event.clientY,
-      panX: panRef.current.x,
-      panY: panRef.current.y,
-      moved: false,
-    };
-    pannedRef.current = false;
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-
-  const onPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
-    probe(event);
-    const drag = dragRef.current;
-    if (!drag) return;
-
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
-    if (!drag.moved && dx * dx + dy * dy < 16) return;
-
-    drag.moved = true;
-    pannedRef.current = true;
-    const size = viewportRef.current?.clientWidth ?? 0;
-    setPan(clampPan({ x: drag.panX + dx, y: drag.panY + dy }, zoomRef.current, size));
-  };
-
-  const onPointerUp = () => {
-    dragRef.current = null;
-  };
-
-  const onMapClick = () => {
-    if (pannedRef.current) {
-      pannedRef.current = false;
-      return;
-    }
-    click();
-  };
-
   const dimmed = (civilizationId: EntityId) => focus !== null && focus !== civilizationId;
   const focused = focus ? data.civilizations.find((civ) => civ.id === focus) : undefined;
+  const episodePlace = episode?.event.year === year ? settlementOf(world, episode.event.subject) : undefined;
+  const centre = episodePlace ?? battles[0] ?? standing.find(entry => entry.isCapital)?.settlement
+    ?? standing[0]?.settlement ?? data.settlements[0];
+  const episodeRoute = yearHref('map', year, episode?.event.id);
+
+  const names = useMemo<MapNames | undefined>(() => {
+    if (!showSettlements) return;
+    const obstacles: MapNames['obstacles'] = [];
+    const reserveIcon = (mark: TownIcon) =>
+      obstacles.push({ ...townPoint(mark.settlement), offset: mark, radius: 1.2 });
+    if (showHarbours) harbours.forEach(reserveIcon);
+    if (showLandmarks) landmarks.forEach(reserveIcon);
+    if (showHouses) houses.forEach((house) => house.marks.forEach(reserveIcon));
+    if (showRuins) ruins.forEach((ruin) => obstacles.push({ ...townPoint(ruin), radius: 0.7 }));
+    if (showHolySites) independentHolySites.forEach((site) => obstacles.push({ ...townPoint(site), radius: 0.8 }));
+    for (const battle of battles) obstacles.push({ ...townPoint(battle), radius: 2.1 });
+    if (episodePlace) obstacles.push({ ...townPoint(episodePlace), radius: 2.7 });
+
+    return {
+      towns: standing.map((entry) => ({
+        ...townPoint(entry.settlement),
+        id: entry.settlement.id,
+        name: entry.settlement.name,
+        tier: entry.tier,
+        capital: entry.isCapital,
+        faded: dimmed(entry.civilizationId),
+      })),
+      obstacles,
+    };
+  }, [
+    data.world, standing, focus, showSettlements, showHarbours, harbours, showLandmarks, landmarks,
+    showHouses, houses, showRuins, ruins, showHolySites, independentHolySites, battles, episodePlace,
+  ]);
 
   return (
     <div className="flex h-full min-h-0 w-full flex-1 flex-col lg:flex-row">
       <h1 className="sr-only">{tr('map')}</h1>
-      <div
-        ref={frameRef}
-        className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-[var(--canvas)]"
-      >
-      <div
-        ref={viewportRef}
-        tabIndex={0}
-        style={side > 0 ? { width: side, height: side } : undefined}
-        className="he-map-viewport relative overflow-hidden border border-[var(--rule)] bg-[var(--canvas)] outline-none"
-        onKeyDown={(event) => {
-          if (event.key === '+' || event.key === '=') {
-            event.preventDefault();
-            applyZoom(zoomRef.current * ZOOM_STEP);
-          } else if (event.key === '-' || event.key === '_') {
-            event.preventDefault();
-            applyZoom(zoomRef.current / ZOOM_STEP);
-          } else if (event.key === '0' || event.key === 'Escape') {
-            event.preventDefault();
-            resetView();
-          }
-        }}
-      >
-          <div
-            className="absolute inset-0 origin-top-left will-change-transform"
-            style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
+      <MapStage round={globe}>
+          <Viewport
+            base={base}
+            target={showBattles && target?.battle.year === year ? target : undefined}
+            initialFocus={centre ? townPoint(centre) : { x: 50, y: 50 }}
+            active={active}
+            onFailure={flatFallback}
+            periodic={periodic}
+            names={names}
+            onHover={(point, scale) => setHovered(point && probe(point, scale))}
+            onSelect={(point, scale) => click(probe(point, scale))}
+            yearControls={
+              <YearScrubber
+                year={year}
+                startYear={startYear}
+                endYear={endYear}
+                playing={playing}
+                onYear={(next) => {
+                  setPlaying(false);
+                  setYear(next);
+                }}
+                onPlay={() => {
+                  if (year >= endYear) setYear(startYear);
+                  setPlaying(!playing);
+                }}
+              />
+            }
+            ground={lines => (
+              <>
+                  {showTerritory &&
+                    realms.map((realm) => (
+                      <path
+                        key={`fill-${realm.civilizationId}`}
+                        d={realm.fill}
+                        fill={colourOf(realm.civilizationId)}
+                        fillOpacity={dimmed(realm.civilizationId) ? 0.1 : 0.3}
+                      />
+                    ))}
+
+                  {showRivers &&
+                    data.world.rivers.map((reach, index) => (
+                      <line
+                        key={index}
+                        x1={toWorld(reach.x1, 'x')}
+                        y1={toWorld(reach.z1, 'z')}
+                        x2={toWorld(reach.x2, 'x')}
+                        y2={toWorld(reach.z2, 'z')}
+                        stroke="rgb(96 148 196)"
+                        strokeWidth={(0.22 + Math.sqrt(reach.strength) * 1.1) * lines}
+                        strokeLinecap="round"
+                        strokeOpacity={0.9}
+                      />
+                    ))}
+
+                  {/* Borders over the rivers: a frontier that follows a river is the interesting
+                      case, and underneath the water it is the one you cannot see. */}
+                  {showTerritory &&
+                    realms.map((realm) => (
+                      <path
+                        key={`border-${realm.civilizationId}`}
+                        d={realm.border}
+                        fill="none"
+                        stroke={colourOf(realm.civilizationId)}
+                        strokeWidth={(focus === realm.civilizationId ? 0.62 : 0.34) * lines}
+                        strokeOpacity={dimmed(realm.civilizationId) ? 0.35 : 1}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    ))}
+
+                  {/* The made ways, under the links that paid for them. Drawn before the trade lines so
+                      a logical link sits over its own road rather than the other way round, and drawn
+                      solid because that is the whole distinction from the dashed links: these are
+                      geometry the engine calculated rather than demand it inferred. A road on a route
+                      that has since closed is still there — the ground does not forget a road — and is
+                      drawn faint. */}
+                  {showRoads &&
+                    roads.map(({ route, road, paved, abandoned }) => {
+                      const traffic = trafficAt.get(route.id);
+                      const carried = traffic === undefined ? 0.34 : 0.24 + traffic * 0.55;
+                      const width = carried * (paved ? 1.5 : 1);
+                      const strokes: Stroke[] = [];
+
+                      for (let i = 2; i < road.points.length; i += 2) {
+                        strokes.push(
+                          ...link(
+                            {
+                              x1: toWorld(road.points[i - 2], 'x'),
+                              y1: toWorld(road.points[i - 1], 'z'),
+                              x2: toWorld(road.points[i], 'x'),
+                              y2: toWorld(road.points[i + 1], 'z'),
+                            },
+                            periodic,
+                          ),
+                        );
+                      }
+
+                      return strokes.map((stroke, index) => (
+                        <line
+                          key={`road-${route.id}-${index}`}
+                          x1={stroke.x1}
+                          y1={stroke.y1}
+                          x2={stroke.x2}
+                          y2={stroke.y2}
+                          stroke={paved ? 'rgb(226 206 170)' : 'rgb(158 128 88)'}
+                          strokeWidth={width * lines}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeOpacity={abandoned ? 0.3 : 0.9}
+                          className="pointer-events-none"
+                        >
+                          <title>
+                            {tr('roadTitle', {
+                              road: tr(paved ? 'pavedRoad' : 'road'),
+                              name: world.nameOf(route.id),
+                              built: road.builtYear,
+                              paved: paved && road.pavedYear !== undefined
+                                ? tr('pavedIn', { year: road.pavedYear })
+                                : '',
+                              length: Math.round(road.length),
+                              abandoned: abandoned ? tr('routeClosed') : '',
+                            })}
+                          </title>
+                        </line>
+                      ));
+                    })}
+
+                  {/* Logical economic links, deliberately straight: they show demand between two towns,
+                      not the ground between them. Where the traffic earned a road, the road is drawn
+                      underneath and is the line that follows the country. Width is this year's traffic —
+                      from the yearly series, so scrubbing back never shows a corridor thriving before
+                      it did. A link across a periodic world's seam is drawn the short way, in two
+                      strokes, because that is the way the goods went. */}
+                  {showTradeRoutes &&
+                    tradeRoutes.map(({ route, a, b }) => {
+                      const traffic = trafficAt.get(route.id);
+
+                      return link(
+                        {
+                          x1: toWorld(a!.x, 'x'),
+                          y1: toWorld(a!.z, 'z'),
+                          x2: toWorld(b!.x, 'x'),
+                          y2: toWorld(b!.z, 'z'),
+                        },
+                        periodic,
+                      ).map((stroke, index) => (
+                        <line
+                          key={`${route.id}-${index}`}
+                          x1={stroke.x1}
+                          y1={stroke.y1}
+                          x2={stroke.x2}
+                          y2={stroke.y2}
+                          stroke={
+                            route.mode === 'River'
+                              ? 'rgb(82 126 168)'
+                              : route.mode === 'Coastal'
+                                ? 'rgb(72 142 150)'
+                                : 'rgb(188 132 68)'
+                          }
+                          strokeWidth={(traffic === undefined ? 0.38 : 0.18 + traffic * 0.62) * lines}
+                          strokeDasharray={route.mode === 'Overland' ? `${1.2 * lines} ${0.7 * lines}` : undefined}
+                          strokeLinecap="round"
+                          strokeOpacity={0.72}
+                          className="pointer-events-none"
+                        >
+                          <title>
+                            {tr('tradeRouteTitle', {
+                              name: world.nameOf(route.id),
+                              mode: translateIn(language, 'lore', route.mode),
+                              traffic: traffic !== undefined
+                                ? tr('trafficIn', { traffic: traffic.toFixed(2), year })
+                                : '',
+                              road: route.road === undefined
+                                ? tr('noRoad')
+                                : tr('roadBuiltIn', { year: route.road.builtYear }),
+                            })}
+                          </title>
+                        </line>
+                      ));
+                    })}
+
+                  {/* A ruling house that does not sit where it rose: the line is the distance
+                      between blood and the throne, and is the interesting case. Same wrap as
+                      trade, because a house whose homeland is across the seam is a neighbour. */}
+                  {showHouses &&
+                    houses.map((entry) => {
+                      if (!entry.link) return null;
+                      const faded = dimmed(entry.civId);
+
+                      return link(
+                        {
+                          x1: toWorld(entry.link.from.x, 'x'),
+                          y1: toWorld(entry.link.from.z, 'z'),
+                          x2: toWorld(entry.link.to.x, 'x'),
+                          y2: toWorld(entry.link.to.z, 'z'),
+                        },
+                        periodic,
+                      ).map((stroke, index) => (
+                        <line
+                          key={`${entry.house.id}-home-${index}`}
+                          x1={stroke.x1}
+                          y1={stroke.y1}
+                          x2={stroke.x2}
+                          y2={stroke.y2}
+                          stroke={world.colourOf(entry.civId)}
+                          strokeWidth={0.22 * lines}
+                          strokeDasharray={`${0.7 * lines} ${0.55 * lines}`}
+                          strokeLinecap="round"
+                          strokeOpacity={faded ? 0.18 : 0.45}
+                          className="pointer-events-none"
+                        />
+                      ));
+                    })}
+              </>
+            )}
           >
-          <canvas
-            ref={canvasRef}
-            width={1024}
-            height={1024}
-            className="absolute inset-0 h-full w-full"
-          />
+            {scale => (
+                <MapLayer periodic={periodic && !globe}>
+                  {/* Ruins, under the living dots. A mark rather than a circle, so an empty place can
+                      never be read as an inhabited one at a glance, and in plain ink rather than a
+                      realm colour, because a ruin belongs to nobody. */}
+                  {showRuins &&
+                    ruins.map((settlement) => {
+                      const x = toWorld(settlement.x, 'x');
+                      const y = toWorld(settlement.z, 'z');
+                      const arm = 0.52;
 
-          <svg
-            ref={svgRef}
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-            className={`absolute inset-0 h-full w-full ${
-              zoom > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'
-            }`}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
-            onMouseLeave={() => {
-              if (!dragRef.current) setHovered(null);
-            }}
-            onClick={onMapClick}
-          >
-            {showTerritory &&
-              realms.map((realm) => (
-                <path
-                  key={`fill-${realm.civilizationId}`}
-                  d={realm.fill}
-                  fill={world.colourOf(realm.civilizationId)}
-                  fillOpacity={dimmed(realm.civilizationId) ? 0.1 : 0.3}
-                />
-              ))}
+                      return (
+                        <g
+                          key={settlement.id}
+                          transform={townTransform(settlement, scale)}
+                          className="pointer-events-none"
+                          stroke="rgb(152 146 138)"
+                          strokeWidth={0.24}
+                          strokeLinecap="round"
+                          strokeOpacity={0.9}
+                        >
+                          <title>
+                            {tr('ruinTitle', { name: settlement.name, year: settlement.abandonedYear })}
+                          </title>
+                          <line x1={x - arm} y1={y - arm} x2={x + arm} y2={y + arm} />
+                          <line x1={x - arm} y1={y + arm} x2={x + arm} y2={y - arm} />
+                        </g>
+                      );
+                    })}
 
-            {showRivers &&
-              data.world.rivers.map((reach, index) => (
-                <line
-                  key={index}
-                  x1={toWorld(reach.x1, 'x')}
-                  y1={toWorld(reach.z1, 'z')}
-                  x2={toWorld(reach.x2, 'x')}
-                  y2={toWorld(reach.z2, 'z')}
-                  stroke="rgb(96 148 196)"
-                  strokeWidth={0.22 + Math.sqrt(reach.strength) * 1.1}
-                  strokeLinecap="round"
-                  strokeOpacity={0.9}
-                />
-              ))}
+                  {showSettlements &&
+                    dots.map((entry) => (
+                      <circle
+                        key={entry.settlement.id}
+                        transform={townTransform(entry.settlement, scale)}
+                        cx={toWorld(entry.settlement.x, 'x')}
+                        cy={toWorld(entry.settlement.z, 'z')}
+                        r={settlementRadius[entry.tier]}
+                        fill={
+                          colouring === 'faith'
+                            ? entry.religionId
+                              ? faithColours.get(entry.religionId) ?? 'rgb(150 150 150)'
+                              : 'rgb(120 120 124)'
+                            : colourOf(entry.civilizationId)
+                        }
+                        fillOpacity={dimmed(entry.civilizationId) ? 0.35 : 1}
+                        stroke="rgba(12,12,12,0.75)"
+                        strokeWidth={entry.isCapital ? 0.3 : 0.14}
+                        strokeOpacity={dimmed(entry.civilizationId) ? 0.35 : 1}
+                      />
+                    ))}
 
-            {/* Borders over the rivers: a frontier that follows a river is the interesting
-                case, and underneath the water it is the one you cannot see. */}
-            {showTerritory &&
-              realms.map((realm) => (
-                <path
-                  key={`border-${realm.civilizationId}`}
-                  d={realm.border}
-                  fill="none"
-                  stroke={world.colourOf(realm.civilizationId)}
-                  strokeWidth={focus === realm.civilizationId ? 0.62 : 0.34}
-                  strokeOpacity={dimmed(realm.civilizationId) ? 0.35 : 1}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              ))}
+                  {showWalls &&
+                    walls.map((entry) => {
+                      const x = toWorld(entry.settlement.x, 'x');
+                      const y = toWorld(entry.settlement.z, 'z');
+                      const r = settlementRadius[entry.tier] + 0.38;
+                      return (
+                        <rect
+                          key={`wall-${entry.settlement.id}`}
+                          transform={townTransform(entry.settlement, scale)}
+                          x={x - r}
+                          y={y - r}
+                          width={r * 2}
+                          height={r * 2}
+                          fill="none"
+                          stroke="rgb(72 68 62)"
+                          strokeWidth={0.2}
+                          strokeOpacity={dimmed(entry.civilizationId) ? 0.3 : 0.9}
+                          className="pointer-events-none"
+                        />
+                      );
+                    })}
 
-            {/* The made ways, under the links that paid for them. Drawn before the trade lines so
-                a logical link sits over its own road rather than the other way round, and drawn
-                solid because that is the whole distinction from the dashed links: these are
-                geometry the engine calculated rather than demand it inferred. A road on a route
-                that has since closed is still there — the ground does not forget a road — and is
-                drawn faint. */}
-            {showRoads &&
-              roads.map(({ route, road, paved, abandoned }) => {
-                const traffic = trafficAt.get(route.id);
-                const carried = traffic === undefined ? 0.34 : 0.24 + traffic * 0.55;
-                const width = carried * (paved ? 1.5 : 1);
-                const strokes: Stroke[] = [];
+                  {showHarbours &&
+                    harbours.map((mark) => {
+                      const Icon = mark.water === 'sea' ? AnchorMark : WaveMark;
+                      return (
+                        <Icon
+                          key={mark.settlement.id}
+                          transform={iconTransform(mark, scale)}
+                          faded={dimmed(ownerOf(mark.settlement.id, mark.settlement.civilizationId))}
+                        />
+                      );
+                    })}
 
-                for (let i = 2; i < road.points.length; i += 2) {
-                  strokes.push(
-                    ...link(
-                      {
-                        x1: toWorld(road.points[i - 2], 'x'),
-                        y1: toWorld(road.points[i - 1], 'z'),
-                        x2: toWorld(road.points[i], 'x'),
-                        y2: toWorld(road.points[i + 1], 'z'),
-                      },
-                      data.world.eastWestPeriodic,
-                    ),
-                  );
-                }
+                  {showLandmarks &&
+                    landmarks.map((mark) => {
+                      const Icon = mark.site === 'Mine' ? MineMark : PassMark;
+                      return (
+                        <Icon
+                          key={mark.settlement.id}
+                          transform={iconTransform(mark, scale)}
+                          faded={dimmed(ownerOf(mark.settlement.id, mark.settlement.civilizationId))}
+                        />
+                      );
+                    })}
 
-                return strokes.map((stroke, index) => (
-                  <line
-                    key={`road-${route.id}-${index}`}
-                    x1={stroke.x1}
-                    y1={stroke.y1}
-                    x2={stroke.x2}
-                    y2={stroke.y2}
-                    stroke={paved ? 'rgb(226 206 170)' : 'rgb(158 128 88)'}
-                    strokeWidth={width}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeOpacity={abandoned ? 0.3 : 0.9}
-                    className="pointer-events-none"
-                  >
-                    <title>
-                      {tr('roadTitle', {
-                        road: tr(paved ? 'pavedRoad' : 'road'),
-                        name: world.nameOf(route.id),
-                        built: road.builtYear,
-                        paved: paved && road.pavedYear !== undefined
-                          ? tr('pavedIn', { year: road.pavedYear })
-                          : '',
-                        length: Math.round(road.length),
-                        abandoned: abandoned ? tr('routeClosed') : '',
-                      })}
-                    </title>
-                  </line>
-                ));
-              })}
+                  {showHouses &&
+                    houses.map((entry) => (
+                      <g key={`house-${entry.house.id}-${entry.civId}`}>
+                        {entry.marks.map((mark) => (
+                          <g key={`${mark.role}-${mark.settlement.id}`} transform={townTransform(mark.settlement, scale)}>
+                            <HouseGlyph
+                              mark={mark}
+                              colour={world.colourOf(entry.civId)}
+                              faded={dimmed(entry.civId)}
+                            />
+                          </g>
+                        ))}
+                      </g>
+                    ))}
 
-            {/* Logical economic links, deliberately straight: they show demand between two towns,
-                not the ground between them. Where the traffic earned a road, the road is drawn
-                underneath and is the line that follows the country. Width is this year's traffic —
-                from the yearly series, so scrubbing back never shows a corridor thriving before
-                it did. A link across a periodic world's seam is drawn the short way, in two
-                strokes, because that is the way the goods went. */}
-            {showTradeRoutes &&
-              tradeRoutes.map(({ route, a, b }) => {
-                const traffic = trafficAt.get(route.id);
+                  {showHolySites &&
+                    independentHolySites.map((site) => {
+                      const x = toWorld(site.x, 'x');
+                      const y = toWorld(site.z, 'z');
+                      return (
+                        <rect
+                          key={site.id}
+                          x={x - 0.48}
+                          y={y - 0.48}
+                          width={0.96}
+                          height={0.96}
+                          rx={0.1}
+                          fill={faithColours.get(site.religionId) ?? 'rgb(238 204 112)'}
+                          stroke="rgba(12,12,12,0.85)"
+                          strokeWidth={0.18}
+                          transform={townTransform(site, scale, 45)}
+                          className="pointer-events-none"
+                        />
+                      );
+                    })}
 
-                return link(
-                  {
-                    x1: toWorld(a!.x, 'x'),
-                    y1: toWorld(a!.z, 'z'),
-                    x2: toWorld(b!.x, 'x'),
-                    y2: toWorld(b!.z, 'z'),
-                  },
-                  data.world.eastWestPeriodic,
-                ).map((stroke, index) => (
-                  <line
-                    key={`${route.id}-${index}`}
-                    x1={stroke.x1}
-                    y1={stroke.y1}
-                    x2={stroke.x2}
-                    y2={stroke.y2}
-                    stroke={
-                      route.mode === 'River'
-                        ? 'rgb(82 126 168)'
-                        : route.mode === 'Coastal'
-                          ? 'rgb(72 142 150)'
-                          : 'rgb(188 132 68)'
-                    }
-                    strokeWidth={traffic === undefined ? 0.38 : 0.18 + traffic * 0.62}
-                    strokeDasharray={route.mode === 'Overland' ? '1.2 0.7' : undefined}
-                    strokeLinecap="round"
-                    strokeOpacity={0.72}
-                    className="pointer-events-none"
-                  >
-                    <title>
-                      {tr('tradeRouteTitle', {
-                        name: world.nameOf(route.id),
-                        mode: translateIn(language, 'lore', route.mode),
-                        traffic: traffic !== undefined
-                          ? tr('trafficIn', { traffic: traffic.toFixed(2), year })
-                          : '',
-                        road: route.road === undefined
-                          ? tr('noRoad')
-                          : tr('roadBuiltIn', { year: route.road.builtYear }),
-                      })}
-                    </title>
-                  </line>
-                ));
-              })}
-
-            {/* A ruling house that does not sit where it rose: the line is the distance
-                between blood and the throne, and is the interesting case. Same wrap as
-                trade, because a house whose homeland is across the seam is a neighbour. */}
-            {showHouses &&
-              houses.map((entry) => {
-                if (!entry.link) return null;
-                const faded = dimmed(entry.civId);
-
-                return link(
-                  {
-                    x1: toWorld(entry.link.from.x, 'x'),
-                    y1: toWorld(entry.link.from.z, 'z'),
-                    x2: toWorld(entry.link.to.x, 'x'),
-                    y2: toWorld(entry.link.to.z, 'z'),
-                  },
-                  data.world.eastWestPeriodic,
-                ).map((stroke, index) => (
-                  <line
-                    key={`${entry.house.id}-home-${index}`}
-                    x1={stroke.x1}
-                    y1={stroke.y1}
-                    x2={stroke.x2}
-                    y2={stroke.y2}
-                    stroke={world.colourOf(entry.civId)}
-                    strokeWidth={0.22}
-                    strokeDasharray="0.7 0.55"
-                    strokeLinecap="round"
-                    strokeOpacity={faded ? 0.18 : 0.45}
-                    className="pointer-events-none"
-                  />
-                ));
-              })}
-
-            {/* Ruins, under the living dots. A mark rather than a circle, so an empty place can
-                never be read as an inhabited one at a glance, and in plain ink rather than a
-                realm colour, because a ruin belongs to nobody. */}
-            {showRuins &&
-              ruins.map((settlement) => {
-                const x = toWorld(settlement.x, 'x');
-                const y = toWorld(settlement.z, 'z');
-                const arm = 0.52;
-
-                return (
-                  <g
-                    key={settlement.id}
-                    className="pointer-events-none"
-                    stroke="rgb(152 146 138)"
-                    strokeWidth={0.24}
-                    strokeLinecap="round"
-                    strokeOpacity={0.9}
-                  >
-                    <title>
-                      {tr('ruinTitle', { name: settlement.name, year: settlement.abandonedYear })}
-                    </title>
-                    <line x1={x - arm} y1={y - arm} x2={x + arm} y2={y + arm} />
-                    <line x1={x - arm} y1={y + arm} x2={x + arm} y2={y - arm} />
-                  </g>
-                );
-              })}
-
-            {showSettlements &&
-              standing.map((entry) => (
-                <circle
-                  key={entry.settlement.id}
-                  cx={toWorld(entry.settlement.x, 'x')}
-                  cy={toWorld(entry.settlement.z, 'z')}
-                  r={radiusOf(entry)}
-                  fill={
-                    colouring === 'faith'
-                      ? entry.religionId
-                        ? faithColours.get(entry.religionId) ?? 'rgb(150 150 150)'
-                        : 'rgb(120 120 124)'
-                      : world.colourOf(entry.civilizationId)
-                  }
-                  fillOpacity={dimmed(entry.civilizationId) ? 0.35 : 1}
-                  stroke="rgba(12,12,12,0.75)"
-                  strokeWidth={entry.isCapital ? 0.3 : 0.14}
-                  strokeOpacity={dimmed(entry.civilizationId) ? 0.35 : 1}
-                />
-              ))}
-
-            {showWalls &&
-              walls.map((entry) => {
-                const x = toWorld(entry.settlement.x, 'x');
-                const y = toWorld(entry.settlement.z, 'z');
-                const r = radiusOf(entry) + 0.38;
-                return (
-                  <rect
-                    key={`wall-${entry.settlement.id}`}
-                    x={x - r}
-                    y={y - r}
-                    width={r * 2}
-                    height={r * 2}
-                    fill="none"
-                    stroke="rgb(72 68 62)"
-                    strokeWidth={0.2}
-                    strokeOpacity={dimmed(entry.civilizationId) ? 0.3 : 0.9}
-                    className="pointer-events-none"
-                  />
-                );
-              })}
-
-            {showHarbours &&
-              harbours.map((mark) =>
-                mark.water === 'sea' ? (
-                  <AnchorMark
-                    key={`harbour-${mark.settlement.id}`}
-                    x={mark.mx}
-                    y={mark.my}
-                    faded={dimmed(ownerOf(mark.settlement.id, mark.settlement.civilizationId))}
-                  />
-                ) : (
-                  <WaveMark
-                    key={`river-${mark.settlement.id}`}
-                    x={mark.mx}
-                    y={mark.my}
-                    faded={dimmed(ownerOf(mark.settlement.id, mark.settlement.civilizationId))}
-                  />
-                ),
-              )}
-
-            {showLandmarks &&
-              landmarks.map((mark) =>
-                mark.site === 'Mine' ? (
-                  <MineMark
-                    key={`mine-${mark.settlement.id}`}
-                    x={mark.mx}
-                    y={mark.my}
-                    faded={dimmed(ownerOf(mark.settlement.id, mark.settlement.civilizationId))}
-                  />
-                ) : (
-                  <PassMark
-                    key={`pass-${mark.settlement.id}`}
-                    x={mark.mx}
-                    y={mark.my}
-                    faded={dimmed(ownerOf(mark.settlement.id, mark.settlement.civilizationId))}
-                  />
-                ),
-              )}
-
-            {showHouses &&
-              houses.map((entry) => (
-                <g key={`house-${entry.house.id}-${entry.civId}`}>
-                  {entry.marks.map((mark) => (
-                    <HouseGlyph
-                      key={`${mark.role}-${mark.settlement.id}`}
-                      mark={mark}
-                      colour={world.colourOf(entry.civId)}
-                      faded={dimmed(entry.civId)}
-                    />
+                  {/* Battles fought this year. Only ever a handful, and they are the reason to
+                      scrub to a particular year at all. */}
+                  {battles.map((mark) => (
+                    <g key={mark.battle.id} role="img" aria-label={mark.battle.name}
+                      className="pointer-events-none" transform={townTransform(mark, scale)}>
+                      <circle
+                        cx={toWorld(mark.x, 'x')}
+                        cy={toWorld(mark.z, 'z')}
+                        r={1.9}
+                        fill="none"
+                        stroke="rgb(255 72 55)"
+                        strokeWidth={0.42}
+                        strokeOpacity={0.9}
+                      />
+                      <circle
+                        cx={toWorld(mark.x, 'x')}
+                        cy={toWorld(mark.z, 'z')}
+                        r={0.5}
+                        fill="rgb(214 96 84)"
+                      />
+                    </g>
                   ))}
-                </g>
-              ))}
-
-            {showHolySites &&
-              independentHolySites.map((site) => {
-                const x = toWorld(site.x, 'x');
-                const y = toWorld(site.z, 'z');
-                return (
-                  <rect
-                    key={site.id}
-                    x={x - 0.48}
-                    y={y - 0.48}
-                    width={0.96}
-                    height={0.96}
-                    rx={0.1}
-                    fill={faithColours.get(site.religionId) ?? 'rgb(238 204 112)'}
-                    stroke="rgba(12,12,12,0.85)"
-                    strokeWidth={0.18}
-                    transform={`rotate(45 ${x} ${y})`}
-                    className="pointer-events-none"
-                  />
-                );
-              })}
-
-            {/* Battles fought this year. Only ever a handful, and they are the reason to
-                scrub to a particular year at all. */}
-            {battles.map((battle) => (
-              <g key={battle.id} className="pointer-events-none">
-                <circle
-                  cx={toWorld(battle.x, 'x')}
-                  cy={toWorld(battle.z, 'z')}
-                  r={1.9}
-                  fill="none"
-                  stroke="rgb(214 96 84)"
-                  strokeWidth={0.35}
-                  strokeOpacity={0.9}
-                />
-                <circle
-                  cx={toWorld(battle.x, 'x')}
-                  cy={toWorld(battle.z, 'z')}
-                  r={0.5}
-                  fill="rgb(214 96 84)"
-                />
-              </g>
-            ))}
-          </svg>
-          </div>
+                  {episodePlace && (
+                    <g
+                      transform={townTransform(episodePlace, scale)}
+                      className="pointer-events-none"
+                      role="img"
+                      aria-label={translateIn(language, 'episode', 'mapMarker', { place: episodePlace.name, year })}
+                    >
+                      <g transform={`translate(${toWorld(episodePlace.x, 'x')} ${toWorld(episodePlace.z, 'z')})`}>
+                        <circle r={2.2} fill="none" stroke="var(--canvas)" strokeWidth={1} />
+                        <circle r={2.2} fill="none" stroke="var(--accent)" strokeWidth={0.55} />
+                        <circle r={0.65} fill="var(--accent)" stroke="var(--canvas)" strokeWidth={0.25} />
+                      </g>
+                    </g>
+                  )}
+                </MapLayer>
+            )}
+          </Viewport>
 
           {hovered && (
             <div className="pointer-events-none absolute top-2 left-2 z-10 max-w-[min(85%,20rem)] rounded border border-[var(--rule)] bg-[var(--input)] px-2.5 py-1.5 text-xs">
-              {hovered.kind === 'settlement' ? (
+              {hovered.kind === 'battle' ? (
+                <div className="text-sm font-medium">{hovered.battle.name} · {year}</div>
+              ) : hovered.kind === 'settlement' ? (
                 <>
                   <div className="text-sm font-medium">{hovered.standing.settlement.name}</div>
                   <div className="text-[var(--ink-faint)]">
                     {hovered.standing.isCapital ? `${tr('seatOf')} ` : ''}
                     {translateIn(language, 'lore', hovered.standing.tier)} · {world.nameOf(hovered.standing.civilizationId)}
+                    {cultureOf.get(hovered.standing.civilizationId) &&
+                      ` · ${cultureOf.get(hovered.standing.civilizationId)?.name}`}
                     {hovered.standing.religionId &&
                       ` · ${world.nameOf(hovered.standing.religionId)}`}
                   </div>
@@ -1133,79 +973,29 @@ export function WorldMap({ world }: { world: World }) {
                   <div className="text-[var(--ink-faint)]">
                     {translateIn(language, 'lore', hovered.region.biome)} ·{' '}
                     {hovered.owner ? world.nameOf(hovered.owner) : tr('unclaimed')}
+                    {hovered.owner && cultureOf.get(hovered.owner) && ` · ${cultureOf.get(hovered.owner)?.name}`}
                   </div>
                 </>
               )}
             </div>
           )}
+      </MapStage>
 
-          <div
-            className="he-map-chrome absolute right-2 bottom-2 z-10 flex flex-col overflow-hidden"
-            onWheel={(event) => event.stopPropagation()}
-          >
-            <button
-              type="button"
-              title={tr('zoomIn')}
-              aria-label={tr('zoomIn')}
-              disabled={zoom >= ZOOM_MAX}
-              onClick={() => applyZoom(zoomRef.current * ZOOM_STEP)}
-              className="he-map-zoom-btn"
-            >
-              <IconPlus />
-            </button>
-            <button
-              type="button"
-              title={tr('resetView')}
-              aria-label={tr('resetView')}
-              disabled={zoom === 1}
-              onClick={resetView}
-              className="he-map-zoom-btn"
-            >
-              <IconRefresh />
-            </button>
-            <button
-              type="button"
-              title={tr('zoomOut')}
-              aria-label={tr('zoomOut')}
-              disabled={zoom <= ZOOM_MIN}
-              onClick={() => applyZoom(zoomRef.current / ZOOM_STEP)}
-              className="he-map-zoom-btn"
-            >
-              <IconMinus />
-            </button>
-          </div>
-
-          <div
-            className="he-map-chrome absolute bottom-2 left-2 z-10 w-[min(22rem,calc(100%-4.5rem))] px-2 py-1.5"
-            onWheel={(event) => event.stopPropagation()}
-          >
-            <YearScrubber
-              year={year}
-              startYear={startYear}
-              endYear={endYear}
-              playing={playing}
-              onYear={(next) => {
-                setPlaying(false);
-                setYear(next);
-              }}
-              onPlay={() => {
-                if (year >= endYear) setYear(startYear);
-                setPlaying(!playing);
-              }}
-            />
-          </div>
-        </div>
-      </div>
-
-      <aside className="he-map-inspector flex max-h-[42vh] w-full shrink-0 flex-col overflow-y-auto border-t border-[var(--rule)] bg-[var(--surface-container-low)] lg:max-h-none lg:w-80 lg:border-t-0 lg:border-l">
+      <aside className="he-map-inspector flex max-h-[30vh] w-full shrink-0 flex-col overflow-y-auto border-t border-[var(--rule)] bg-[var(--surface-container-low)] sm:max-h-[42vh] lg:max-h-none lg:w-80 lg:border-t-0 lg:border-l">
+        {episode && (
+          <section className="border-b border-[var(--rule)] px-4 py-3">
+            <h2 className="he-label mb-2">{translateIn(language, 'episode', 'turningPoint')}</h2>
+            <DisasterEpisode world={world} event={episode.event} view="map" currentYear={year} backToMap={episodeRoute} />
+          </section>
+        )}
         <div className="border-b border-[var(--rule)] px-4 py-3">
           <div className="he-label">{tr('layers')}</div>
           <p className="mt-1 text-sm text-[var(--ink-soft)]">
             {data.world.width.toLocaleString()} × {data.world.height.toLocaleString()} {tr('units')}
-            {data.world.eastWestPeriodic ? ` · ${tr('eastWestJoined')}` : ''}
+            {periodic ? ` · ${tr('eastWestJoined')}` : ''}
           </p>
           <p className="he-data mt-0.5 text-[11px] text-[var(--ink-faint)]">
-            {tr('raster', { resolution: raster.resolution })} · {realms.length}{' '}
+            {realms.length}{' '}
             {tr(realms.length === 1 ? 'realm.one' : 'realm.other')} · {standing.length} {tr('settlements')}
             {ruins.length > 0 ? ` · ${ruins.length} ${tr('ruins')}` : ''}
           </p>
@@ -1213,28 +1003,92 @@ export function WorldMap({ world }: { world: World }) {
 
         <div className="space-y-4 px-4 py-4 text-sm">
           <section>
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <div className="he-label">{tr('theYear', { year })}</div>
+              {episode?.event.year !== year && (
+                <a
+                  href={yearHref('timeline', year, episode?.event.id)}
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    window.history.replaceState(window.history.state, '', episodeRoute);
+                  }}
+                  className="text-xs text-[var(--primary)] underline underline-offset-2 hover:text-[var(--accent)]"
+                >
+                  {tr('openYearTimeline')}
+                </a>
+              )}
+            </div>
+            <p className="mb-2 text-xs text-[var(--ink-soft)]">
+              {evolutionText(language)('census', {
+                towns: standing.length,
+                people: population.toLocaleString(language),
+              })}
+            </p>
+            {yearEvents.length === 0 ? (
+              <p className="text-xs text-[var(--ink-faint)]">{tr('nothingRecorded')}</p>
+            ) : (
+              <>
+                <ol className="space-y-1">{yearEvents.slice(0, YEAR_EVENTS).map(line)}</ol>
+                {yearEvents.length > YEAR_EVENTS && (
+                  <details className="mt-1 text-xs">
+                    <summary className="cursor-pointer text-[var(--primary)]">
+                      {tr('moreEvents', { count: yearEvents.length - YEAR_EVENTS })}
+                    </summary>
+                    <ol className="mt-1 space-y-1">{yearEvents.slice(YEAR_EVENTS).map(line)}</ol>
+                  </details>
+                )}
+              </>
+            )}
+          </section>
+
+          <section>
+            <div className="mb-3">
+              <ShapeSwitch round={globe} onChange={round => { setFailed(false); setGlobe(round); }} />
+            </div>
+            {failed && <p role="status" className="mb-2 text-xs">{tr('globeUnavailable')}</p>}
             <div className="he-label mb-2">{tr('terrain')}</div>
             <select
+              aria-label={tr('terrain')}
               value={layer}
-              onChange={(event) => setLayer(event.target.value as Layer)}
+              onChange={(event) => setLayer(event.target.value as TerrainLayer | 'planet')}
               className="w-full rounded border border-[var(--rule)] bg-[var(--surface-container-high)] px-2 py-1.5 text-sm"
             >
+              <option value="planet">{tr('planet')}</option>
               <option value="biome">{tr('biome')}</option>
               <option value="height">{tr('elevation')}</option>
               <option value="habitability">{tr('habitability')}</option>
             </select>
+            {layer === 'planet' && state !== 'ready' && (
+              <p role="status" className="mt-2 text-xs text-[var(--ink-soft)]">
+                {tr(state === 'loading' ? 'planetLoading' : 'planetUnavailable')}
+              </p>
+            )}
           </section>
 
           <section>
-            <div className="he-label mb-2">{tr('settlementColour')}</div>
-            <select
-              value={colouring}
-              onChange={(event) => setColouring(event.target.value as Colouring)}
-              className="w-full rounded border border-[var(--rule)] bg-[var(--surface-container-high)] px-2 py-1.5 text-sm"
-            >
-              <option value="realm">{tr('byRealm')}</option>
-              <option value="faith">{tr('byFaith')}</option>
-            </select>
+            <div className="he-label mb-2">{tr('mapColours')}</div>
+            <div className="he-planet-switch" role="group" aria-label={tr('mapColours')}>
+              {(['realm', 'culture', 'faith'] as const).map(mode => (
+                <button type="button" className="flex-1" key={mode} aria-pressed={colouring === mode}
+                  onClick={() => setColouring(mode)}>
+                  {tr(`colour.${mode}`)}
+                </button>
+              ))}
+            </div>
+            {colouring === 'culture' && (
+              <div className="mt-2 space-y-1 text-xs">
+                <p className="text-[var(--ink-soft)]">{tr('cultureNote')}</p>
+                {[...cultures.values()].filter(culture =>
+                  standing.some(entry => cultureOf.get(entry.civilizationId) === culture)
+                  || realms.some(realm => cultureOf.get(realm.civilizationId) === culture)
+                ).map(culture => (
+                  <a key={culture.id} href={`#/${culture.id}`} className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: culture.colour }} />
+                    {culture.name}
+                  </a>
+                ))}
+              </div>
+            )}
           </section>
 
           <section>
@@ -1250,8 +1104,29 @@ export function WorldMap({ world }: { world: World }) {
               <Toggle label={tr('landmarks')} on={showLandmarks} onChange={setShowLandmarks} />
               <Toggle label={tr('houses')} on={showHouses} onChange={setShowHouses} />
               <Toggle label={tr('tradeRoutes')} on={showTradeRoutes} onChange={setShowTradeRoutes} />
+              <Toggle label={tr('battles')} on={showBattles} onChange={setShowBattles} />
               <Toggle label={tr('roads')} on={showRoads} onChange={setShowRoads} />
             </div>
+            {showBattles && (battleList.length > 0 ? (
+              <select
+                className="mt-3 w-full rounded border border-[var(--rule)] bg-[var(--surface-container-high)] px-2 py-1.5 text-sm"
+                aria-label={tr('goToBattle')}
+                value={target?.battle.year === year ? target.battle.id : ''}
+                onChange={event => {
+                  const battle = battleList.find(item => item.id === event.target.value);
+                  const point = battle && battlePoint(battle);
+                  if (!point) return;
+                  setPlaying(false);
+                  setYear(point.battle.year);
+                  setTarget({ ...townPoint(point), battle: point.battle });
+                }}
+              >
+                <option value="" disabled>{tr('goToBattle')}</option>
+                {battleList.map(battle => (
+                  <option value={battle.id} key={battle.id}>{battle.year} · {battle.name}</option>
+                ))}
+              </select>
+            ) : <p className="mt-2 text-xs text-[var(--ink-faint)]">{tr('noBattles')}</p>)}
             {showHarbours && (
               <p className="mt-2 text-xs text-[var(--ink-faint)]">
                 {tr('harbourNote')}
@@ -1259,7 +1134,7 @@ export function WorldMap({ world }: { world: World }) {
             )}
             {showHouses && (
               <p className="mt-2 text-xs text-[var(--ink-faint)]">
-                {tr('houseNote')}
+                {tr('houseNote')}{houses.some((house) => house.hasResidenceFallback) && <> {tr('houseResidenceFallback')}</>}
               </p>
             )}
             {showTradeRoutes && (
@@ -1317,26 +1192,6 @@ export function WorldMap({ world }: { world: World }) {
               <RealmCard world={world} civ={focused} year={year} />
             </section>
           )}
-
-          <section>
-            <div className="he-label mb-2">{tr('theYear', { year })}</div>
-            {yearEvents.length === 0 ? (
-              <p className="text-xs text-[var(--ink-faint)]">{tr('nothingRecorded')}</p>
-            ) : (
-              <ol className="space-y-1">
-                {yearEvents.slice(0, 24).map((event) => (
-                  <li key={event.id} className="text-xs leading-relaxed">
-                    <NarratedEvent world={world} event={event} />
-                  </li>
-                ))}
-                {yearEvents.length > 24 && (
-                  <li className="text-xs text-[var(--ink-faint)]">
-                    {tr('moreEvents', { count: yearEvents.length - 24 })}
-                  </li>
-                )}
-              </ol>
-            )}
-          </section>
         </div>
       </aside>
     </div>
@@ -1548,7 +1403,9 @@ function MarkerKey({
   );
 }
 
-function AnchorMark({ x, y, faded }: { x: number; y: number; faded: boolean }) {
+type IconProps = { transform: string; faded: boolean };
+
+function AnchorMark({ transform, faded }: IconProps) {
   const { language } = useLanguage();
   const opacity = faded ? 0.35 : 0.95;
   const parts = (
@@ -1562,7 +1419,7 @@ function AnchorMark({ x, y, faded }: { x: number; y: number; faded: boolean }) {
 
   return (
     <g
-      transform={`translate(${x} ${y})`}
+      transform={transform}
       className="pointer-events-none"
       fill="none"
       strokeLinecap="round"
@@ -1580,7 +1437,7 @@ function AnchorMark({ x, y, faded }: { x: number; y: number; faded: boolean }) {
   );
 }
 
-function WaveMark({ x, y, faded }: { x: number; y: number; faded: boolean }) {
+function WaveMark({ transform, faded }: IconProps) {
   const { language } = useLanguage();
   const opacity = faded ? 0.3 : 0.9;
   const parts = (
@@ -1592,7 +1449,7 @@ function WaveMark({ x, y, faded }: { x: number; y: number; faded: boolean }) {
 
   return (
     <g
-      transform={`translate(${x} ${y})`}
+      transform={transform}
       className="pointer-events-none"
       fill="none"
       strokeLinecap="round"
@@ -1609,7 +1466,7 @@ function WaveMark({ x, y, faded }: { x: number; y: number; faded: boolean }) {
   );
 }
 
-function MineMark({ x, y, faded }: { x: number; y: number; faded: boolean }) {
+function MineMark({ transform, faded }: IconProps) {
   const { language } = useLanguage();
   const opacity = faded ? 0.3 : 0.92;
   const parts = (
@@ -1621,7 +1478,7 @@ function MineMark({ x, y, faded }: { x: number; y: number; faded: boolean }) {
 
   return (
     <g
-      transform={`translate(${x} ${y})`}
+      transform={transform}
       className="pointer-events-none"
       strokeLinecap="round"
       opacity={opacity}
@@ -1637,14 +1494,14 @@ function MineMark({ x, y, faded }: { x: number; y: number; faded: boolean }) {
   );
 }
 
-function PassMark({ x, y, faded }: { x: number; y: number; faded: boolean }) {
+function PassMark({ transform, faded }: IconProps) {
   const { language } = useLanguage();
   const opacity = faded ? 0.3 : 0.9;
   const parts = <path d="M-0.7 0.45 L-0.28 -0.35 L0 -0.02 L0.28 -0.4 L0.7 0.45" />;
 
   return (
     <g
-      transform={`translate(${x} ${y})`}
+      transform={transform}
       className="pointer-events-none"
       fill="none"
       strokeLinejoin="round"
@@ -1818,7 +1675,7 @@ function YearScrubber({
   const tr = (key: string) => translateIn(language, 'worldMap', key);
 
   return (
-    <div className="space-y-1.5">
+    <div className="he-map-scrubber space-y-1.5">
       <div className="flex items-center gap-0.5">
         <button
           type="button"
@@ -2061,19 +1918,6 @@ function RealmCard({ world, civ, year }: { world: World; civ: Civilization; year
       )}
     </div>
   );
-}
-
-function radiusOf(entry: Standing): number {
-  switch (entry.tier) {
-    case 'City':
-      return 1.05;
-    case 'Town':
-      return 0.75;
-    case 'Village':
-      return 0.52;
-    default:
-      return 0.36;
-  }
 }
 
 function Toggle({

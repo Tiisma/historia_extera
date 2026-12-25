@@ -56,8 +56,31 @@ public sealed class MortalityTests
     /// comfortably inside the 3–20% band below, and Battle, Accident, Execution, Childbirth,
     /// Plague and Disaster all still appear alongside Assassination and Poisoning — nothing here
     /// was picked for the murder causes alone.</para>
+    ///
+    /// <para><b>Resampled again for #253</b>, the same way and for the same reason. Craft
+    /// requirements moved every history, and none of 33, 38, 47 or 52 rolled a Poisoning any more.
+    /// A 60-seed sweep found the rate unmoved: 14 Poisoning deaths in 13 seeds before the change
+    /// and 14 in 12 after, 12 and 12 Assassinations, exceptional deaths 12.7% and 12.6%. Seeds 6,
+    /// 11 and 27 each carry a Poisoning on their own, so the cause still has three independent
+    /// witnesses; 12 and 33 are kept from the previous panel for continuity.</para>
+    ///
+    /// <para><b>Resampled again for #265 and #266</b>, the same way and for the same reason. Fuel
+    /// carted from the woods and the glasshouse moved every history, and none of 6, 11 or 27
+    /// rolled a Poisoning any more. A 60-seed sweep found the rate unmoved: 21 Poisoning deaths in
+    /// 15 seeds before the change and 19 in 16 after, 17 and 19 Assassinations, exceptional deaths
+    /// 12.4% of about 90,700 both times. Seeds 5, 13 and 14 each carry a Poisoning on their own;
+    /// 12 and 33 are kept for continuity.</para>
+    ///
+    /// <para><b>Resampled again when disasters began reading temperature in degrees</b>, the same
+    /// way and for the same reason. The remaining crafts (#257–#274) had already thinned the
+    /// panel to one witness — 5 and 13 stopped rolling a Poisoning and only 14 still did — and
+    /// moving killing winters and fire seasons onto the biome lines took that one too. A 60-seed
+    /// sweep found the rate unmoved: 16 Poisoning deaths in 14 seeds before the change and 18 in
+    /// 14 after, 27 and 29 Assassinations, exceptional deaths 12.4% and 12.7% of about 90,100.
+    /// Seeds 6, 15 and 16 each carry a Poisoning on their own; 12 and 33 are kept for
+    /// continuity.</para>
     /// </remarks>
-    private static readonly ulong[] Seeds = { 12, 33, 38, 47, 52 };
+    private static readonly ulong[] Seeds = { 6, 12, 15, 16, 33 };
 
     /// <summary>
     /// Variety is a model outcome, not an excuse to turn a court chronicle into a casualty list.

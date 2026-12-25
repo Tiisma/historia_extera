@@ -274,6 +274,26 @@ public sealed class Simulator
     }
 
     /// <summary>
+    /// Simulates to the configured end, or until told to stop, showing the world after each year.
+    /// </summary>
+    /// <remarks>
+    /// Stopping is only possible between years, and shortens the run rather than breaking it: what
+    /// is left is the history a run of that length would have produced, and can be continued like
+    /// any other.
+    /// </remarks>
+    /// <param name="keepGoing">
+    /// Reads the world and answers whether to simulate another year. It must change nothing.
+    /// </param>
+    public void Run(WorldState world, Func<WorldState, bool> keepGoing)
+    {
+        for (int year = world.Year; year <= world.EndYear; year++)
+        {
+            Tick(world, year);
+            if (!keepGoing(world)) world.EndIn(year);
+        }
+    }
+
+    /// <summary>
     /// Advances by <paramref name="years"/>.
     /// </summary>
     /// <remarks>
@@ -299,14 +319,18 @@ public sealed class Simulator
     /// world in the order it always saw it, at the step it always ran in, and cannot tell that
     /// three more steps happen after it.</para>
     ///
+    /// <para>A closing system is the mirror image: once a year, in the last season, so what it
+    /// reads is the year as the seasonal systems left it.</para>
+    ///
     /// <para>An episodic system is never run by the clock at all. It is woken by the docket, and a
     /// system with nothing scheduled costs nothing — the property that makes the day affordable
     /// without ever being iterated.</para>
     /// </remarks>
-    private static bool RunsIn(Cadence cadence, int season) => cadence switch
+    private static bool RunsIn(Cadence cadence, int season, int seasons) => cadence switch
     {
         Cadence.Annual => season == 0,
         Cadence.Seasonal => true,
+        Cadence.Closing => season == seasons - 1,
         _ => false,
     };
 
@@ -353,6 +377,9 @@ public sealed class Simulator
     {
         Calendar calendar = world.Config.Calendar;
 
+        // Between years nobody is part-way through a walk of the living, so the list can shrink.
+        world.LivingFigures.ForgetTheLongDead(year);
+
         for (int season = 0; season < calendar.SeasonsPerYear; season++)
         {
             // The step's day is the season's first, because a system ticking a season acts across
@@ -374,7 +401,7 @@ public sealed class Simulator
 
             for (int i = 0; i < _systems.Count; i++)
             {
-                if (!RunsIn(_systems[i].Cadence, season)) continue;
+                if (!RunsIn(_systems[i].Cadence, season, calendar.SeasonsPerYear)) continue;
 
                 world.Chronicle.EnterSystem(i);
                 _systems[i].Tick(world, now);
@@ -406,7 +433,7 @@ public sealed class Simulator
     /// the top of the year and unchanged since, so reading them here is still reading the values
     /// the year was actually governed by.</para>
     /// </remarks>
-    private static void Observe(WorldState world, int year)
+    internal static void Observe(WorldState world, int year)
     {
         foreach (Civilization civilization in world.ActiveCivilizations())
         {

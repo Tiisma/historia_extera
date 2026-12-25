@@ -58,6 +58,7 @@ public static class WorldBuilder
             names ?? new MarkovNameGenerator(config.Seed));
 
         RegionGrid.Build(atlas, config.RegionSize, world.Regions);
+        if (config.Prehistory is null) RequireLand(world);
 
         CosmicChronology time = world.Flavour.Cosmology.Chronology;
 
@@ -79,7 +80,14 @@ public static class WorldBuilder
                 ("starNextStage", time.NextStageLabel),
                 ("stellarFuture", time.StellarFuture)));
 
-        FoundInitialCivilizations(world);
+        if (config.Prehistory is { } census)
+        {
+            census.Populate(world);
+            // Year zero is an opening observation, outside the requested annual ticks.
+            Systems.Simulator.Observe(world, 0);
+            world.Now = Stamp.Opening(1);
+        }
+        else FoundInitialCivilizations(world);
         return world;
     }
 
@@ -90,11 +98,49 @@ public static class WorldBuilder
 
         List<Region> homelands = ChooseHomelands(world, config.InitialCivilizations);
 
+        // Fewer than asked is a world that is wet or cold, and the CLI says so. None at all is a
+        // world that would simulate every year of an empty planet and report it as a history.
+        if (homelands.Count == 0)
+        {
+            int land = world.Regions.Count(r => r.IsLand);
+            throw new UninhabitableWorldException(
+                $"{Describe(config)} raised {land} land region{(land == 1 ? "" : "s")} of " +
+                $"{world.Regions.Count}, and none is habitable enough to found a civilization on. " +
+                Advice(config));
+        }
+
         for (int i = 0; i < homelands.Count; i++)
         {
             FoundCivilization(world, homelands[i], config.StartYear);
         }
     }
+
+    /// <summary>A world with no region above water is not a planet anyone can have a history on (#350).</summary>
+    /// <remarks>
+    /// The noise backend lowers its own sea before it gets here, so this is reached by a raster set
+    /// drawn all ocean, or by a world too small for any region to be mostly land.
+    /// </remarks>
+    private static void RequireLand(WorldState world)
+    {
+        foreach (Region region in world.Regions)
+        {
+            if (region.IsLand) return;
+        }
+
+        throw new UninhabitableWorldException(
+            $"{Describe(world.Config)} has no land: all {world.Regions.Count} of its regions are " +
+            $"under water. {Advice(world.Config)}");
+    }
+
+    private static string Describe(WorldConfig config) =>
+        config.TerrainSource.Length == 0
+            ? $"Seed {config.Seed.ToString(CultureInfo.InvariantCulture)}"
+            : $"The terrain {config.TerrainSource}";
+
+    private static string Advice(WorldConfig config) =>
+        config.TerrainSource.Length == 0
+            ? "Try another seed or a larger world."
+            : "Check the raster set's heights against its sea level.";
 
     /// <summary>
     /// Picks well-separated, habitable regions as founding homelands. Costs no terrain samples.
@@ -204,6 +250,9 @@ public static class WorldBuilder
         capital.IsCapital = true;
         civilization.CapitalId = capital.Id;
 
+        // Some of the first seats already know how to work gold (#256), and are where it spreads from.
+        Practices.Root(world, capital, year);
+
         homeland.Owner = civId;
         civilization.TerritoryRegionIds.Add(homeland.Id);
 
@@ -261,6 +310,12 @@ public static class WorldBuilder
         civilization.SettlementIds.Add(id);
 
         var data = new DetMap<string, string>();
+        bool inherited = world.Config.Prehistory is not null && year == world.StartYear;
+        if (inherited)
+        {
+            data[Narration.VoiceDataKey] = "inherited";
+            data["people"] = population.ToString(CultureInfo.InvariantCulture);
+        }
         if (from is not null)
         {
             data["settlers"] = population.ToString(CultureInfo.InvariantCulture);
@@ -272,6 +327,12 @@ public static class WorldBuilder
         // party that went for ore and settled on ordinary ground has nothing to claim about why.
         string? purpose = SiteCharacters.Purpose(site.Character);
         if (purpose is not null) data["purpose"] = purpose;
+
+        // And who went to do it. A founding party carries the crafts its purpose cannot do without
+        // (#253) — a mine camp brings its smiths and colliers — so the chronicle says what the
+        // place's first century started with, and a reader can see it before the trade is chosen.
+        string? crafts = CarriedCrafts(site.Character);
+        if (!inherited && crafts is not null) data["crafts"] = crafts;
 
         world.Chronicle.Record(
             year,
@@ -304,4 +365,17 @@ public static class WorldBuilder
         return settlement;
     }
 
+    /// <summary>"smiths and colliers": the companies a party sent for this purpose carries.</summary>
+    private static string? CarriedCrafts(SiteCharacter character)
+    {
+        Craft[] crafts = Specializations.RequiredCrafts(SiteCharacters.Intended(character));
+        if (crafts.Length == 0) return null;
+
+        var names = new List<string>(crafts.Length);
+        foreach (Craft craft in crafts) names.Add(Crafts.Company(craft).ToLowerInvariant());
+
+        return names.Count == 1
+            ? names[0]
+            : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1];
+    }
 }

@@ -79,6 +79,10 @@ public static class Treasures
             PatronId = patronId,
             ReligionId = religionId,
             TomeContents = written,
+
+            // Asked of the town in the year it was made, as the loom is (#262): a town whose road
+            // to the dyestuff closed last year makes undyed cloth this year, whatever it knows.
+            Dyed = kind == ArtifactKind.Clothing && Crafts.Supports(world, settlement, Craft.Dyer),
         };
 
         world.Artifacts.Add(artifact);
@@ -90,13 +94,18 @@ public static class Treasures
             ? world.Figures[creatorId].Name
             : null;
 
+        EntityId madeFor = patronId.IsNone ? owner : patronId;
+
         world.Chronicle.Record(
             year,
             EventKind.ArtifactCreated,
             id,
-            obj: patronId.IsNone ? owner : patronId,
+            obj: madeFor,
             location: settlement.Id,
-            extra: owner.IsNone || owner == patronId ? null : new[] { owner },
+            // The keeper only when they are not already the object. With no patron the owner is the
+            // object, and naming them twice made a figure's page say both "Had it made" and "Came
+            // into it" in one breath, run together as one line.
+            extra: owner.IsNone || owner == madeFor ? null : new[] { owner },
             data: maker is null
                 ? Chronicle.Data(("kind", ArtifactKinds.Label(kind)))
                 : Chronicle.Data(("kind", ArtifactKinds.Label(kind)), ("maker", maker)));

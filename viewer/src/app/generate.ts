@@ -8,15 +8,16 @@
  * module. A built viewer remains a static file that opens off disk.
  */
 
-import type { WorldExport } from './types.ts';
+import type { HistoryEvent, WorldExport } from './types.ts';
 import { rerunSettings } from './rerun.mjs';
+import { isWorldFileName } from './worldBody.ts';
 
 export const CAN_GENERATE: boolean = import.meta.env?.DEV ?? false;
 
 const RUNS = '/api/worlds/runs';
 
 /** How often a run in flight is asked how it is doing. */
-export const POLL_MS = 600;
+export const POLL_MS = 500;
 
 /** What the form can set. Everything else stays at the CLI's defaults. */
 export interface RunParams {
@@ -28,6 +29,14 @@ export interface RunParams {
 }
 
 export type RunStatus = 'running' | 'done' | 'failed' | 'cancelled';
+
+/** Something notable that happened while the reader was watching. */
+export interface RunHeadline {
+  /** The engine's own sentence, in English. */
+  text: string;
+  event: HistoryEvent;
+  names: Record<string, string>;
+}
 
 export interface Run {
   id: string;
@@ -44,6 +53,32 @@ export interface Run {
   year?: number;
   /** End year the progress line named, usually `params.years` when StartYear is 1. */
   endYear?: number;
+  /** The year this run began simulating from; above 0 when it carries on a saved history. */
+  fromYear?: number;
+  phase?: 'starting' | 'terrain' | 'restoring' | 'history' | 'saving' | 'saved';
+  /** The world as it stands in `year`. */
+  census?: {
+    realms: number;
+    settlements: number;
+    population: number | null;
+    wars: number;
+    events: number;
+  };
+  /** Every standing town: place as fractions from the northwest, people, realm, and 1 for a seat. */
+  towns?: [x: number, y: number, population: number, realm: number, capital: number][];
+  /** Whether `readLand` has the ground to put them on. */
+  hasLand?: boolean;
+  /** Year and population, evenly thinned however long the history. */
+  samples?: [year: number, population: number][];
+  /** The last few, oldest first. */
+  headlines?: RunHeadline[];
+  /** JSON written so far, while saving. */
+  savingBytes?: number;
+  /** Asked to end early, and finishing the year it is on. */
+  stopping?: boolean;
+  remainingMs?: number;
+  /** The world being carried on, as it was. */
+  continues?: { name: string; years: number };
 }
 
 export const DEFAULT_PARAMS: RunParams = {
@@ -105,15 +140,72 @@ export async function startRun(params: RunParams): Promise<Run> {
   return request(RUNS, { method: 'POST', body: JSON.stringify(params) });
 }
 
+/**
+ * Carries a saved world on to a longer history.
+ *
+ * The longer world takes the shorter one's place unless `keep` is set. Answers null if that would
+ * have overwritten some other world and `confirmReplace` declined.
+ */
+export async function continueRun(
+  name: string,
+  { years, keep }: { years: number; keep: boolean },
+  confirmReplace: () => boolean,
+): Promise<Run | null> {
+  const send = (replace: boolean) =>
+    request(RUNS, { method: 'POST', body: JSON.stringify({ continue: name, years, keep, replace }) });
+  try {
+    return await send(false);
+  } catch (cause) {
+    if (!(cause instanceof GeneratorError) || cause.code !== 'exists') throw cause;
+    return confirmReplace() ? send(true) : null;
+  }
+}
+
+/** Asks a run to stop at the year it has reached and save that. */
+export async function finishRun(id: string): Promise<Run> {
+  return request(`${RUNS}/${encodeURIComponent(id)}/finish`, { method: 'POST' });
+}
+
+/** What the endpoint refused, and its short name for the reason when it has one. */
+export class GeneratorError extends Error {
+  readonly code?: string;
+
+  constructor(message: string, code?: string) {
+    super(message);
+    this.name = 'GeneratorError';
+    this.code = code;
+  }
+}
+
+/** The ground of a run, as the export will write it. */
+export interface RunLand {
+  resolution: number;
+  minHeight: number;
+  maxHeight: number;
+  height: string;
+  biome: string;
+}
+
+export async function readLand(id: string): Promise<RunLand> {
+  return request(`${RUNS}/${encodeURIComponent(id)}/land`);
+}
+
 export async function readRun(id: string): Promise<Run> {
   return request(`${RUNS}/${encodeURIComponent(id)}`);
+}
+
+/** The run in flight, if there is one, whoever started it. */
+export async function runningRun(): Promise<Run | null> {
+  const response = await fetch(RUNS);
+  if (!response.ok) return null;
+  return ((await response.json()) as { running: Run | null }).running;
 }
 
 export async function cancelRun(id: string): Promise<Run> {
   return request(`${RUNS}/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-async function request(url: string, init?: RequestInit): Promise<Run> {
+async function request<T = Run>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
     headers: { 'content-type': 'application/json' },
@@ -129,10 +221,11 @@ async function request(url: string, init?: RequestInit): Promise<Run> {
         ? String((body as { error: unknown }).error)
         : `the generator answered ${response.status}`;
 
-    throw new Error(reason);
+    const code = body && typeof body === 'object' && 'code' in body ? String(body.code) : undefined;
+    throw new GeneratorError(reason, code);
   }
 
-  return body as Run;
+  return body as T;
 }
 
 /** A fresh seed worth trying. 32 bits, so it stays short enough to read out loud. */
@@ -148,7 +241,7 @@ export function randomSeed(): number {
  */
 export function worldFileName(params: RunParams): string {
   const boundary = params.eastWestPeriodic ? '-ewp' : '';
-  return `world-s${params.seed}-y${params.years}-c${params.civs}-z${params.size}${boundary}.json`;
+  return `world-s${params.seed}-y${params.years}-c${params.civs}-z${params.size}${boundary}.json.gz`;
 }
 
 /** Only a recorded, supported recipe can populate a rerun. Filenames are labels. */
@@ -205,10 +298,6 @@ function readSearchNumber(query: URLSearchParams, name: string, fallback: number
 
 /**
  * A plausible next end year: +100, then +200, then +500, never past the form's ceiling.
- *
- * Not a continuation of saved state — the engine always starts from year one — but the
- * same seed is deterministic, so the first N years of a longer run are the history
- * already on screen.
  */
 export function suggestedContinueYears(years: number): number {
   const extra = years >= 1000 ? 500 : years >= 400 ? 200 : 100;
@@ -219,6 +308,6 @@ export function worldFileFromLocation(search = window.location.search): string |
   const requested = new URLSearchParams(search).get('world')?.trim();
   if (!requested) return undefined;
   const file = requested.split('/').pop();
-  return file && file.endsWith('.json') ? file : undefined;
+  return file && isWorldFileName(file) ? file : undefined;
 }
 

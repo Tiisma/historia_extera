@@ -56,10 +56,15 @@ public sealed record TomeSection(
 /// standing, because the two are not the same fact: a sacked town survives its own sack, and a
 /// library that burned in it does not. Inferring it also left nothing to name the cause with.</para>
 /// </remarks>
+/// <param name="Illuminated">
+/// Whether the copy was gilded and painted rather than written plain (#273): a treasure rather
+/// than a working text. Fixed when it was bound, by a binder whose town beats gold.
+/// </param>
 public sealed record TomeCopy(
     int Year,
     EntityId SettlementId,
-    EntityId SourceSettlementId)
+    EntityId SourceSettlementId,
+    bool Illuminated = false)
 {
     /// <summary>When this copy stopped surviving, or null while it is still somewhere.</summary>
     public int? LostYear { get; internal set; }
@@ -155,7 +160,7 @@ public sealed class TomeContents
     /// <summary>Copies made from this work, in chronological order.</summary>
     public List<TomeCopy> Copies { get; } = new();
 
-    internal void CopyTo(int year, EntityId settlementId, EntityId sourceSettlementId)
+    internal void CopyTo(int year, EntityId settlementId, EntityId sourceSettlementId, bool illuminated = false)
     {
         if (Copies.Count >= CopyLimit)
         {
@@ -170,7 +175,7 @@ public sealed class TomeContents
             }
         }
 
-        Copies.Add(new TomeCopy(year, settlementId, sourceSettlementId));
+        Copies.Add(new TomeCopy(year, settlementId, sourceSettlementId, illuminated));
     }
 
     /// <summary>
@@ -217,7 +222,7 @@ public static class ArtifactKinds
         new[] { "Book", "Codex", "Chronicle", "Testament" },    // Tome
         new[] { "Idol", "Effigy", "Statue", "Icon" },           // Idol
         new[] { "Jewel", "Circlet", "Torc", "Ring" },           // Jewel
-        new[] { "Clothing", "Garment", "Garb", "Apparel" },     // Clothing
+        new[] { "Mantle", "Robe", "Cloak", "Vestment" },        // Clothing
         new[] { "Armor", "Plate", "Hauberk", "Cuirass" },       // Armor
     };
 
@@ -242,7 +247,7 @@ public static class ArtifactKinds
         ArtifactKind.Tome => "a book",
         ArtifactKind.Idol => "an idol",
         ArtifactKind.Jewel => "a jewel",
-        ArtifactKind.Clothing => "clothing",
+        ArtifactKind.Clothing => "a garment",
         ArtifactKind.Armor => "armor",
         _ => "a treasure",
     };
@@ -327,6 +332,20 @@ public sealed class Artifact
 
     /// <summary>The written account, for books, codices, chronicles and testaments.</summary>
     public TomeContents? TomeContents { get; set; }
+
+    /// <summary>
+    /// Whether a garment's cloth went through a dyers' vat, fixed when it was made (#262).
+    /// </summary>
+    /// <remarks>
+    /// <para><b>On the object, because it is a fact about the cloth.</b> The garment is still the
+    /// weaver's — the dyer worked another man's cloth by the piece and signed nothing, so
+    /// <see cref="CreatorId"/> stays the loom's master — and the town it came from may lose its
+    /// dyers the next year. What the garment was does not change with either, so it is written on
+    /// the garment, once.</para>
+    ///
+    /// <para>Never true of anything but <see cref="ArtifactKind.Clothing"/>.</para>
+    /// </remarks>
+    public bool Dyed { get; init; }
 
     public int CreatedYear { get; }
 

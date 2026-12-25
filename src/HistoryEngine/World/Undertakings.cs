@@ -31,6 +31,19 @@ public static class Undertakings
             return null;
         }
 
+        return DueJourney(world, figure, active, year);
+    }
+
+    // Ask the same annual departure question while injured, without failing or advancing the goal.
+    internal static FigureUndertaking? DelayedJourney(WorldState world, Figure figure, EntityId home, int year)
+    {
+        var active = CurrentJourney(figure);
+        return active is not null && ValidDestination(world, active, home)
+            && DueJourney(world, figure, active, year).HasValue ? active : null;
+    }
+
+    private static JourneyPlan? DueJourney(WorldState world, Figure figure, FigureUndertaking active, int year)
+    {
         double chance = active.Kind switch
         {
             UndertakingKind.Pilgrimage => 0.52,
@@ -406,7 +419,7 @@ public static class Undertakings
     /// <summary>Settles deadlines independently of travel or battle frequency.</summary>
     public static void Tick(WorldState world, int year)
     {
-        foreach (Figure figure in world.Figures)
+        foreach (Figure figure in world.LivingFigures)
         {
             foreach (FigureUndertaking undertaking in figure.Undertakings)
             {

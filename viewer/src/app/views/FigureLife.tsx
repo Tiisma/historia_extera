@@ -1,11 +1,12 @@
 import { translateIn } from '../i18n/translations.ts';
 import { useLanguage } from '../i18n/LanguageProvider';
-import { loreLabel } from '../i18n/lore.ts';
+import { localizedEpithet, loreLabel } from '../i18n/lore.ts';
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   buildConstellation,
   historicalSignificance,
   knownFor,
+  lifeSummary,
   ripplesAfter,
   standingAt,
   standingSentence,
@@ -16,7 +17,8 @@ import {
   type LifeVantage,
 } from '../biography';
 import { THEME_LABELS } from '../biographyInterpret';
-import { Badge, EntityLink, Panel } from '../components/common';
+import { getNarrationTemplates } from '../i18n/narration.ts';
+import { Badge, bynameSuffix, EntityLink, Panel } from '../components/common';
 import {
   IconCrown,
   IconPeople,
@@ -206,6 +208,7 @@ export function FigureHero({
 }) {
   const { language } = useLanguage();
   const tone = toneFor(cultureId ?? figure.cultureId);
+  const byname = bynameSuffix(world, figure.id, language);
   const chips: { key: string; icon: ReactNode; fact: ReactNode; note: string; tone: string }[] = [
     {
       key: 'position',
@@ -262,7 +265,19 @@ export function FigureHero({
           <div className="he-label" style={{ color: `color-mix(in srgb, ${tone} 70%, var(--ink-faint))` }}>
             {eyebrow}
           </div>
-          <h1 className="he-headline mt-1.5">{figure.name}</h1>
+          <h1 className="he-headline mt-1.5">
+            {figure.name}
+            {/* Given at the grave, so shown only once the page is read past it: at a year when
+                they still lived, the byname is a verdict nobody had reached yet. */}
+            {figure.epithet && !standing.alive && (
+              <span className="text-[var(--ink-faint)]"> {localizedEpithet(language, figure.epithet, figure.sex)}</span>
+            )}
+            {/* The epithet already does this job once it is shown; any other byname is a matter
+                of record from birth, so it is shown at every reading year. */}
+            {byname && world.bynameOf(figure.id)?.kind !== 'epithet' && (
+              <span className="text-[var(--ink-faint)]">{byname}</span>
+            )}
+          </h1>
           <div className="mt-2.5 flex flex-wrap items-center gap-2 text-sm">
             <Badge tone={standing.alive ? 'accent' : 'muted'}>
               {standing.alive ? (translateIn(language, 'inline', "Living in {v0}", { v0: standing.year })) : (translateIn(language, 'inline', "Deceased"))}
@@ -792,11 +807,23 @@ export function KnownForPanel({
     [figure, events, throughYear, ctx, artifactCount],
   );
 
+  const fatalDisaster = lines.length === 0 && figure.deathCause === 'Disaster'
+    ? events.find(event => event.kind === 'DisasterStruck' && event.year === figure.deathYear &&
+        event.year <= throughYear && event.extra?.includes(figure.id))
+    : undefined;
+
   return (
     <div>
       {lines.length === 0 ? (
         <p className="text-sm text-[var(--ink-faint)]">
-          {translateIn(language, 'inline', "Nothing beyond a birth is recorded of them by {v0}.", { v0: throughYear })}
+          {fatalDisaster ? (
+            <a className="text-[var(--accent)] underline" href={`#/disaster/${fatalDisaster.id}`}>
+              {translateIn(language, 'lists', 'diedInDisaster', {
+                kind: translateIn(language, 'lore', fatalDisaster.data?.kind ?? 'calamity'),
+                place: world.nameOf(fatalDisaster.subject!), year: fatalDisaster.year,
+              })}
+            </a>
+          ) : translateIn(language, 'inline', "No distinctions recorded by {v0}.", { v0: throughYear })}
         </p>
       ) : (
         <ul className="space-y-1 text-sm">
@@ -838,6 +865,46 @@ export function KnownForPanel({
         </p>
       </div>
     </div>
+  );
+}
+
+/**
+ * The opening paragraph: who they were, the deeds that mattered, and how it ended.
+ * See `lifeSummary`.
+ */
+export function LifeSummary({
+  world,
+  figure,
+  events,
+  throughYear,
+  ctx,
+}: {
+  world: World;
+  figure: Figure;
+  events: HistoryEvent[];
+  throughYear: number;
+  ctx: LifeContext;
+}) {
+  const { language } = useLanguage();
+  const templates = useMemo(
+    () => getNarrationTemplates(world.export.narration, language),
+    [world, language],
+  );
+  const parts = useMemo(
+    () => lifeSummary(figure, events, throughYear, ctx, templates),
+    [figure, events, throughYear, ctx, templates],
+  );
+
+  return (
+    <p className="max-w-[70ch] text-base leading-relaxed text-[var(--ink-soft)]">
+      {parts.map((part, index) =>
+        part.type === 'text' ? (
+          <span key={index}>{part.text}</span>
+        ) : (
+          <EntityLink key={index} world={world} id={part.id} />
+        ),
+      )}
+    </p>
   );
 }
 

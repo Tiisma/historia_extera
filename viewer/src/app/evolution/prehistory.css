@@ -1,0 +1,402 @@
+/* Laid out as the History era is: the globe fills the stage and the inspector docks beside it, or
+   below it on a narrow screen. */
+.he-prehistory {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  color: var(--ink);
+  background: var(--canvas);
+}
+.he-prehistory aside {
+  flex-shrink: 0;
+  min-width: 0;
+  max-height: 30vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--outline-variant) transparent;
+  padding: 1rem;
+  border-top: 1px solid var(--rule);
+  background: var(--surface-container-low);
+}
+@media (min-width: 640px) {
+  .he-prehistory aside {
+    max-height: 42vh;
+  }
+}
+@media (min-width: 1024px) {
+  .he-prehistory {
+    flex-direction: row;
+  }
+  .he-prehistory aside {
+    width: 20rem;
+    max-height: none;
+    border-top: 0;
+    border-left: 1px solid var(--rule);
+  }
+}
+.he-prehistory aside > .he-planet-switch {
+  margin-bottom: 0.9rem;
+}
+.he-prehistory .he-prehistory-hint {
+  font-size: 0.8rem;
+  margin: 0 0 0.75rem;
+}
+.he-prehistory .he-prehistory-place {
+  width: 100%;
+  margin-bottom: 0.9rem;
+}
+.he-prehistory .he-map-scrubber select {
+  padding: 0.2rem 0.4rem;
+  font-size: 0.75rem;
+}
+.he-prehistory aside > .he-label:not(:first-child) {
+  color: var(--tertiary);
+  letter-spacing: 0.12em;
+}
+.he-prehistory h2 {
+  font-size: 1.5rem;
+  line-height: 1.12;
+  font-weight: 500;
+  color: var(--primary);
+  margin: 0.35rem 0;
+}
+.he-prehistory p {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  margin: 0.75rem 0;
+}
+.he-prehistory small,
+.he-prehistory details {
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+.he-prehistory details p {
+  font-size: 0.86rem;
+  margin: 0.6rem 0;
+}
+.he-prehistory summary {
+  cursor: pointer;
+  color: var(--primary);
+}
+.he-prehistory dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+.he-prehistory dd {
+  font: 1rem var(--font-mono);
+}
+.he-prehistory .he-label {
+  font-size: 0.72rem;
+}
+.he-prehistory select,
+.he-prehistory .he-btn-primary,
+.he-prehistory .he-btn-secondary {
+  cursor: pointer;
+  padding: 0.55rem 0.72rem;
+  font-size: 0.875rem;
+  border-radius: 0.25rem;
+}
+.he-prehistory select,
+.he-prehistory .he-btn-secondary {
+  background: var(--input);
+  border: 1px solid var(--outline-variant);
+}
+.he-prehistory button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.he-prehistory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.he-prehistory-skill {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem;
+  font-size: 0.86rem;
+}
+.he-prehistory-skill {
+  margin-bottom: 0.65rem;
+}
+.he-prehistory-skill progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.he-prehistory-skill progress {
+  height: 0.35rem;
+  appearance: none;
+  border: 0;
+  accent-color: #7cd4bc;
+  cursor: default;
+}
+.he-prehistory-skill progress::-webkit-progress-bar {
+  background: var(--surface-container-highest);
+}
+.he-prehistory-skill progress::-webkit-progress-value {
+  background: #7cd4bc;
+}
+.he-prehistory-local {
+  margin: 1rem 0;
+}
+.he-prehistory-local button {
+  float: right;
+}
+.he-prehistory-local p {
+  margin: 0.25rem 0;
+}
+.he-prehistory-mix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  font-size: 0.84rem;
+}
+
+.he-reading-tabs {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--outline-variant);
+  margin-bottom: 0.65rem;
+}
+.he-reading-tabs button {
+  font-size: 0.91rem;
+  padding: 0.4rem 0.1rem;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-soft);
+}
+.he-prehistory .he-reading-tabs button[aria-pressed='true'] {
+  color: var(--primary);
+  background: none;
+  border-color: var(--primary);
+}
+.he-skill-tree {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.he-skill-detail {
+  font-size: 0.88rem;
+  padding: 0.65rem 0.8rem;
+  background: var(--surface-container-high);
+  border-radius: 0.5rem;
+}
+.he-skill-detail div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.he-skill-detail p {
+  margin: 0.22rem 0;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.he-needs {
+  display: flex;
+  gap: 0.1rem 0.55rem;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+.he-needs button {
+  color: var(--primary);
+  cursor: pointer;
+}
+.he-skill-detail .fall {
+  color: #ffbd90;
+}
+.he-skill-detail .rise {
+  color: #78e6c2;
+}
+.he-skill-scroll section {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem 0.35rem;
+}
+.he-skill-scroll h4 {
+  grid-column: 1/-1;
+  font-size: 0.68rem;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin: 0.38rem 0 0.12rem;
+}
+.he-skill-scroll button {
+  text-align: left;
+  cursor: pointer;
+  padding: 0.35rem 0.48rem;
+  background: var(--surface-container);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.28rem;
+  font-size: 0.81rem;
+  align-items: center;
+  border-radius: 0.28rem;
+  line-height: 1.2;
+  border: 1px solid transparent;
+}
+.he-skill-scroll button:hover {
+  border-color: var(--primary);
+}
+.he-prehistory .he-skill-scroll button[aria-pressed='true'] {
+  border-color: #80dbc3;
+  background: #173842;
+  color: #dbfff1;
+}
+.he-skill-scroll .bar {
+  height: 3px;
+  grid-column: 1/-1;
+  background: var(--surface-container-highest);
+}
+.he-skill-scroll .bar span {
+  background: #7cd4bc;
+  height: 100%;
+  display: block;
+}
+.he-experiment {
+  margin-top: 0.65rem;
+}
+.he-prehistory-local {
+  min-height: 3.5rem;
+}
+.he-skill-scroll {
+  overflow: auto;
+  scrollbar-color: var(--outline-variant) transparent;
+  scrollbar-width: thin;
+}
+.he-skill-detail {
+  flex-shrink: 0;
+}
+.he-skill-detail .he-needs button:hover {
+  text-decoration: underline;
+}
+.he-subsistence {
+  display: grid;
+  gap: 1rem;
+  line-height: 1.45;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+.he-subsistence small {
+  display: block;
+  margin-top: 0.16rem;
+}
+.he-food-bar {
+  height: 0.5rem;
+  margin: 0.55rem 0 0.38rem;
+  background: #70d9ff;
+  border-radius: 0.25rem;
+  overflow: hidden;
+}
+.he-food-bar > div {
+  height: 100%;
+  background: #b0e489;
+}
+.he-food-key {
+  display: flex;
+  justify-content: space-between;
+  color: #b0e489;
+  font-size: 0.85rem;
+}
+.he-food-key span + span {
+  color: #70d9ff;
+}
+.he-food-bar {
+  display: flex;
+}
+.he-food-key {
+  flex-wrap: wrap;
+  gap: 0.24rem 0.6rem;
+}
+.he-stage-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.8rem;
+  margin: 0.5rem 0 0.9rem;
+  color: var(--ink-soft);
+}
+.he-stage-counts b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.he-farm-note {
+  display: block;
+  margin: 0.75rem 0;
+}
+
+.he-prehistory-layers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.6rem, 1fr));
+  gap: 6px;
+  margin: 0.5rem 0 1rem;
+}
+.he-prehistory-layers button {
+  min-height: 34px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.he-prehistory-layers button:hover {
+  border-color: var(--primary);
+}
+.he-prehistory .he-prehistory-layers button[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.he-prehistory .he-prehistory-note {
+  margin: 0 0 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--rule);
+  font-size: 0.8rem;
+}
+/* Advancing and starting a history stay in reach however long the reading above them is. */
+.he-prehistory aside .he-prehistory-actions {
+  position: sticky;
+  bottom: -1rem;
+  margin: 1rem -1rem -1rem;
+  padding: 0.6rem 1rem;
+  border-top: 1px solid var(--rule);
+  background: var(--surface-container-low);
+}
+.he-prehistory aside .he-prehistory-actions > * {
+  padding: 0.45rem 0.4rem;
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+.he-prehistory aside .he-prehistory-actions {
+  flex-wrap: nowrap;
+}
+.he-prehistory aside .he-prehistory-actions > select {
+  flex: 1;
+  min-width: 0;
+}
+/* Four counts on one line, millions of people included. */
+.he-prehistory aside dl {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.he-prehistory aside dl .he-label {
+  font-size: 0.65rem;
+}
+.he-prehistory aside dl dd {
+  font-size: 0.9rem;
+}
+.he-prehistory .he-prehistory-layers button {
+  font-size: 0.8rem;
+}

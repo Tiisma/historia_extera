@@ -56,7 +56,20 @@ public sealed class WorldState
         Now = Stamp.Opening(config.StartYear);
     }
 
-    public WorldConfig Config { get; }
+    public WorldConfig Config { get; private set; }
+
+    /// <summary>
+    /// Moves the end of the run, for a history that is continued or stopped early.
+    /// </summary>
+    /// <remarks>
+    /// Safe to change because nothing that simulates may ask how long the run is: the first
+    /// three centuries of a thousand-year history are the three-century history. Only the
+    /// simulator's loop and the export read it.
+    /// </remarks>
+    internal void EndAfter(int years) => Config = Config with { Years = years };
+
+    /// <summary>Makes <paramref name="year"/> the last, wherever the calendar began.</summary>
+    internal void EndIn(int year) => EndAfter(Config.Years + year - EndYear);
 
     /// <summary>The simulation's only view of terrain.</summary>
     public TerrainAtlas Terrain { get; }
@@ -148,6 +161,11 @@ public sealed class WorldState
 
     public EntityTable<Figure> Figures { get; }
 
+    /// <summary>The figures alive now, in id order. For passes that only care about the living.</summary>
+    public LivingFigures LivingFigures => _livingFigures.CaughtUpWith(Figures);
+
+    private readonly LivingFigures _livingFigures = new();
+
     /// <summary>
     /// The ruling houses.
     /// </summary>
@@ -223,6 +241,27 @@ public sealed class WorldState
     /// </remarks>
     public List<PendingHardship> PendingHardships { get; }
 
+    /// <summary>The last year whose closing hardship pass has run, if any has.</summary>
+    /// <remarks>
+    /// An episode recorded for a year at or before this one has missed its pass — a sack that fell
+    /// due in the year's last days and was resolved off the docket at the next year's opening — and
+    /// is resolved on the spot instead, in its own year and at its own day. See
+    /// <c>Hardships.Record</c>.
+    /// </remarks>
+    public int? HardshipsClosedThrough { get; set; }
+
+    /// <summary>
+    /// Whether the apothecaries' attendances are written down (#274). Always true in a real run.
+    /// </summary>
+    /// <remarks>
+    /// The seam that lets a test hold the claim the craft is built on: the attendance records
+    /// change what the chronicle says and nothing about who dies. A run with this off must bury
+    /// the same people in the same years of the same causes as a run with it on, which is checked
+    /// rather than argued. Not in <see cref="WorldConfig"/>, because it is not an input to the
+    /// history and a world file has no business carrying it.
+    /// </remarks>
+    internal bool RecordsAttendance { get; set; } = true;
+
     /// <summary>
     /// Work scheduled for a date, waiting for it.
     /// </summary>
@@ -256,7 +295,7 @@ public sealed class WorldState
 
     public int StartYear => Config.StartYear;
 
-    public int EndYear => Config.StartYear + Config.Years - 1;
+    public int EndYear => Config.StartYear + Config.Years - (Config.Prehistory is null ? 1 : 0);
 
     /// <summary>Who is within reach of whom, by realm, as of <see cref="_reachYear"/>.</summary>
     private readonly DetMap<EntityId, DetMap<EntityId, double>> _reach = new();

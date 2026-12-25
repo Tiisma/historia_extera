@@ -1,0 +1,57 @@
+.he-planet-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.he-planet-switch button {
+  border: 1px solid var(--outline-variant);
+  margin-left: -1px;
+  background: var(--surface-container-low);
+  color: var(--ink-soft);
+  font-size: 0.84rem;
+  padding: 0.43rem 0.72rem;
+  cursor: pointer;
+}
+.he-planet-switch button:first-child {
+  border-radius: 0.4rem 0 0 0.4rem;
+}
+.he-planet-switch button:last-child {
+  border-radius: 0 0.4rem 0.4rem 0;
+}
+.he-planet-switch button[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: transparent;
+}
+.he-planet-switch button:focus-visible {
+  z-index: 1;
+}
+.he-planet-switch button:hover {
+  border-color: var(--primary);
+}
+@media (max-width: 640px) {
+  .he-planet-switch button {
+    font-size: 0.76rem;
+    padding: 0.4rem;
+  }
+}
+/* The same corner of the globe the other eras' buttons have, beside the planet's own docked panel. */
+.he-planet-zoom {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.he-planet-zoom > * {
+  pointer-events: auto;
+}
+/* On a phone the planet page has its time bar and bottom sheet there. */
+@media (max-width: 768px) {
+  .he-planet-zoom {
+    bottom: 160px;
+  }
+}
+@media (min-width: 769px) {
+  .he-planet-zoom {
+    right: 20rem;
+  }
+}

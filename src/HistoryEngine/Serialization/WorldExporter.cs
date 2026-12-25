@@ -1,6 +1,6 @@
+using System.Collections;
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using HistoryEngine.Core;
 using HistoryEngine.Entities;
@@ -18,13 +18,37 @@ namespace HistoryEngine.Serialization;
 public static class WorldExporter
 {
     /// <summary>Reported in the export so a world file records which engine produced it.</summary>
-    public const string EngineVersion = "0.12.1";
+    public const string EngineVersion = "0.12.2";
 
     public static WorldExport Build(
         WorldState world,
         Simulator simulator,
         long simulationSamples,
-        CountingTerrainSampler? counter = null)
+        CountingTerrainSampler? counter = null) =>
+        Build(world, simulator, simulationSamples, counter, streamed: false);
+
+    /// <summary>
+    /// The same document, with its two largest sections built one row at a time as it is written.
+    /// </summary>
+    /// <remarks>
+    /// Figures and events are nineteen bytes in twenty of a long history, and every row of them is
+    /// a copy of something the world already holds. A caller that is only going to write the
+    /// document has no use for all the copies at once. Each pass over those sections builds its
+    /// rows again, so this is for writing once and not for reading.
+    /// </remarks>
+    internal static WorldExport BuildStreamed(
+        WorldState world,
+        Simulator simulator,
+        long simulationSamples,
+        CountingTerrainSampler? counter = null) =>
+        Build(world, simulator, simulationSamples, counter, streamed: true);
+
+    private static WorldExport Build(
+        WorldState world,
+        Simulator simulator,
+        long simulationSamples,
+        CountingTerrainSampler? counter,
+        bool streamed)
     {
         // Built before the sample stats are read, so raster cost is attributed to the raster.
         ExportRaster raster = TerrainRaster.Build(world, world.Config.MapRasterResolution);
@@ -33,7 +57,11 @@ public static class WorldExporter
             ? 0
             : Math.Max(0, counter.SampleCount - simulationSamples);
 
-        IReadOnlyList<ExportEvent> events = BuildEvents(world);
+        IReadOnlyList<ExportEvent> events =
+            Rows(world.Chronicle.Events, BuildEvent, streamed);
+
+        var narration = ToDictionary(Narration.Templates);
+        if (world.Config.Prehistory is null) narration.Remove("SettlementFounded.inherited");
 
         return new WorldExport(
             SchemaVersion: WorldExport.CurrentSchemaVersion,
@@ -63,7 +91,7 @@ public static class WorldExporter
             Dynasties: BuildDynasties(world),
             Settlements: BuildSettlements(world),
             TradeRoutes: BuildTradeRoutes(world),
-            Figures: BuildFigures(world),
+            Figures: Rows(world.Figures, figure => BuildFigure(world, figure), streamed),
             Wars: BuildWars(world),
             Battles: BuildBattles(world),
             Religions: BuildReligions(world),
@@ -73,12 +101,61 @@ public static class WorldExporter
             ClaimTransitions: BuildClaimTransitions(world),
             ClaimStandings: BuildClaimStandings(world),
             Series: BuildSeries(world),
-            Narration: ToDictionary(Narration.Templates));
+            Narration: narration,
+            Prehistory: world.Config.Prehistory is not { } census ? null : JsonSerializer.SerializeToElement(new
+            {
+                census = census.Snapshot,
+                cultures = world.Cultures.Where(c => c.Lineage.HasValue)
+                    .Select(c => new { lineage = c.Lineage, id = c.Id.ToString() }),
+                settlements = world.Settlements.Where(s => s.Inherited != null)
+                    .Select(s => new
+                    {
+                        region = s.Inherited!.Region,
+                        id = s.Id.ToString(),
+                        tier = SettlementTiers.ForPopulation(s.Inherited.People).ToString(),
+                    }),
+            }));
     }
 
     /// <summary>Serialises to the canonical compact form.</summary>
     public static string ToJson(WorldExport export, bool readable = false) =>
         JsonSerializer.Serialize(export, readable ? Json.Readable : Json.Compact);
+
+    /// <summary>The world a seed will make, without making it. See <see cref="ExportBirth"/>.</summary>
+    public static string BirthJson(ulong seed)
+    {
+        WorldFlavour flavour = WorldFlavour.From(seed, new MarkovNameGenerator(seed));
+        WorldCosmology system = flavour.Cosmology;
+        var neighbours = new List<ExportOrbit>();
+        foreach (CompanionPlanet body in system.Companions)
+        {
+            if (body.Role != CompanionRole.HostGiant) neighbours.Add(new(body.SemiMajorAxisAu, body.MassEarth, body.RadiusEarth));
+        }
+
+        var moons = new List<ExportBirthMoon>();
+        foreach (SystemMoon moon in system.HomeMoons) moons.Add(new(moon.OrbitalDistanceEarthRadii, moon.MassEarth));
+
+        return JsonSerializer.Serialize(
+            new ExportBirth(
+                flavour.Name, flavour.Kind, flavour.Designation, flavour.ParentName,
+                WorldFormation.From(seed, system),
+                BuildGalaxy(system.Galaxy),
+                new(system.StarClass, system.StarRadiusSolar, system.LuminositySolar),
+                new(system.OrbitalDistanceAu, system.ParentGiantMassEarth ?? system.WorldMassEarth),
+                neighbours,
+                moons),
+            Json.Compact);
+    }
+
+    /// <summary>
+    /// Serialises straight to a stream, producing exactly the bytes <see cref="ToJson"/> would.
+    /// </summary>
+    /// <remarks>
+    /// The string form holds the whole document at two bytes a character before the first byte
+    /// reaches the disk, which for a three-thousand-year history is half a gigabyte of nothing.
+    /// </remarks>
+    public static void WriteJson(Stream destination, WorldExport export, bool readable = false) =>
+        JsonSerializer.Serialize(destination, export, readable ? Json.Readable : Json.Compact);
 
     public static WorldExport FromJson(string json) =>
         JsonSerializer.Deserialize<WorldExport>(json, Json.Compact)
@@ -125,8 +202,13 @@ public static class WorldExporter
             },
         };
 
-        byte[] bytes = Encoding.UTF8.GetBytes(ToJson(world));
-        return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        using SHA256 digest = SHA256.Create();
+        using (var sink = new CryptoStream(Stream.Null, digest, CryptoStreamMode.Write))
+        {
+            WriteJson(sink, world);
+        }
+
+        return Convert.ToHexString(digest.Hash!).ToLowerInvariant();
     }
 
     private static ExportWorld BuildWorld(WorldState world, ExportRaster raster)
@@ -154,7 +236,9 @@ public static class WorldExporter
             EastWestPeriodic: world.Config.EastWestPeriodic,
             Capabilities: world.Terrain.Capabilities.ToString(),
             Raster: raster,
-            Rivers: rivers);
+            Rivers: rivers,
+            Relief: PlanetRelief.Build(world),
+            Formation: WorldFormation.From(world.Config.Seed, world.Flavour.Cosmology));
     }
 
     private static ExportCosmology BuildCosmology(
@@ -600,6 +684,7 @@ public static class WorldExporter
         // settlement: each per-settlement query walks a whole table of its own.
         TradeTraffic traffic = TradeRoutes.TrafficBySettlement(world);
         Hinterland hinterland = Hinterland.Survey(world);
+        RouteNeighbours routes = RouteNeighbours.Survey(world);
 
         foreach (Settlement settlement in world.Settlements)
         {
@@ -625,7 +710,8 @@ public static class WorldExporter
                 ConvertedYear: settlement.ConvertedYear,
                 Site: settlement.Site,
                 Fortunes: Snapshot(settlement.Fortunes),
-                Support: SupportOf(world, settlement, traffic, hinterland)));
+                Support: SupportOf(world, settlement, traffic, hinterland, routes),
+                CraftSupplyChanges: settlement.CraftSupplyChanges?.ToArray()));
         }
 
         return list;
@@ -640,7 +726,8 @@ public static class WorldExporter
     /// from the year it emptied.
     /// </remarks>
     private static ExportSupport? SupportOf(
-        WorldState world, Settlement settlement, TradeTraffic traffic, Hinterland hinterland)
+        WorldState world, Settlement settlement, TradeTraffic traffic, Hinterland hinterland,
+        RouteNeighbours routes)
     {
         if (!settlement.IsActive) return null;
         if (!world.Civilizations.Contains(settlement.CivilizationId)) return null;
@@ -656,7 +743,8 @@ public static class WorldExporter
             region,
             world.Harvest.QualityAt(region, world.EndYear),
             traffic.At(settlement.Id),
-            hinterland.ShareFor(world, settlement));
+            hinterland.ShareFor(world, settlement),
+            Crafts.Shortfall(world, settlement, routes));
 
         return new ExportSupport(
             Capacity: (int)Math.Round(support.Capacity),
@@ -825,7 +913,8 @@ public static class WorldExporter
                 HolderId: OrNull(artifact.HolderId),
                 OwnerId: OrNull(artifact.OwnerId),
                 LostYear: artifact.LostYear,
-                Provenance: provenance));
+                Provenance: provenance,
+                Dyed: artifact.Dyed ? true : null));
         }
 
         return list;
@@ -843,7 +932,8 @@ public static class WorldExporter
                 SettlementId: copy.SettlementId,
                 SourceSettlementId: copy.SourceSettlementId,
                 LostYear: copy.LostYear,
-                LostCause: copy.LostHow));
+                LostCause: copy.LostHow,
+                Illuminated: copy.Illuminated ? true : null));
         }
 
         var sections = new List<ExportTomeSection>(contents.Sections.Count);
@@ -872,83 +962,77 @@ public static class WorldExporter
             Sections: sections);
     }
 
-    private static List<ExportFigure> BuildFigures(WorldState world)
+    private static ExportFigure BuildFigure(WorldState world, Figure figure)
     {
-        var list = new List<ExportFigure>(world.Figures.Count);
-
-        foreach (Figure figure in world.Figures)
+        var titles = new List<ExportTitle>(figure.Offices.Count);
+        foreach (OfficeHolding holding in figure.Offices)
         {
-            var titles = new List<ExportTitle>(figure.Offices.Count);
-            foreach (OfficeHolding holding in figure.Offices)
-            {
-                titles.Add(new ExportTitle(
-                    Kind: holding.Kind,
-                    Title: holding.Title,
-                    CivilizationId: holding.CivilizationId,
-                    FromYear: holding.FromYear,
-                    ToYear: holding.ToYear,
-                    ScopeId: OrNull(holding.ScopeId),
-                    GrantedBy: OrNull(holding.GrantedBy),
-                    Claim: holding.Claim,
-                    // Only a mastery has one, so this is null on every other row rather than a
-                    // None that every reader would have to know to ignore.
-                    Craft: holding.Craft == Craft.None ? null : holding.Craft));
-            }
-
-            list.Add(new ExportFigure(
-                Id: figure.Id,
-                // The styled name, numeral and all — the viewer shows what the chronicle says.
-                Name: figure.FullName,
-                Sex: figure.Sex,
-                CivilizationId: figure.CivilizationId,
-                CultureId: figure.CultureId,
-                ReligionId: OrNull(figure.ReligionId),
-                DynastyId: OrNull(figure.DynastyId),
-                BirthYear: figure.BirthYear,
-                DeathYear: figure.DeathYear,
-                DeathCause: figure.DeathCause,
-                DeathDetail: figure.DeathDetail,
-                BirthSettlementId: OrNull(figure.BirthSettlementId),
-                ResidenceSettlementId: OrNull(figure.ResidenceSettlementId),
-                Residences: BuildResidences(figure),
-                Origin: figure.Origin,
-                Background: BuildBackground(figure.Background),
-                Occupation: figure.Occupation,
-                Craft: figure.Craft,
-                Grades: BuildGrades(figure),
-                Disposition: new ExportDisposition(
-                    figure.Disposition.Values.Aggression,
-                    figure.Disposition.Values.Expansionism,
-                    figure.Disposition.Values.Piety,
-                    figure.Disposition.Values.Tradition,
-                    figure.Disposition.Values.Mercantile,
-                    figure.Disposition.Values.Learning,
-                    figure.Disposition.Centralism,
-                    figure.Disposition.Independence),
-                Titles: titles,
-                Service: BuildService(figure),
-                Campaigns: BuildCampaigns(figure),
-                Journeys: BuildJourneys(figure),
-                Bonds: BuildBonds(figure),
-                Memories: BuildMemories(figure, figure.DeathYear ?? world.EndYear),
-                Feelings: BuildFeelings(figure, figure.DeathYear ?? world.EndYear),
-                Injuries: BuildInjuries(figure),
-                Undertakings: BuildUndertakings(figure),
-                Disputes: BuildDisputes(figure),
-                Affinities: BuildAffinities(figure),
-                Betrayals: BuildBetrayals(figure),
-                Plots: BuildPlots(world, figure),
-                Guardianships: BuildGuardianships(figure),
-                Mentorships: BuildMentorships(figure),
-                Observations: BuildObservations(figure),
-                Claims: BuildClaims(figure),
-                MotherId: OrNull(figure.MotherId),
-                FatherId: OrNull(figure.FatherId),
-                ChildIds: figure.ChildIds.ToArray(),
-                SpouseIds: figure.SpouseIds.ToArray()));
+            titles.Add(new ExportTitle(
+                Kind: holding.Kind,
+                Title: holding.Title,
+                CivilizationId: holding.CivilizationId,
+                FromYear: holding.FromYear,
+                ToYear: holding.ToYear,
+                ScopeId: OrNull(holding.ScopeId),
+                GrantedBy: OrNull(holding.GrantedBy),
+                Claim: holding.Claim,
+                // Only a mastery has one, so this is null on every other row rather than a
+                // None that every reader would have to know to ignore.
+                Craft: holding.Craft == Craft.None ? null : holding.Craft));
         }
 
-        return list;
+        return new ExportFigure(
+            Id: figure.Id,
+            // The styled name, numeral and all — the viewer shows what the chronicle says.
+            Name: figure.FullName,
+            Sex: figure.Sex,
+            CivilizationId: figure.CivilizationId,
+            CultureId: figure.CultureId,
+            ReligionId: OrNull(figure.ReligionId),
+            DynastyId: OrNull(figure.DynastyId),
+            BirthYear: figure.BirthYear,
+            DeathYear: figure.DeathYear,
+            DeathCause: figure.DeathCause,
+            DeathDetail: figure.DeathDetail,
+            Epithet: figure.Epithet,
+            BirthSettlementId: OrNull(figure.BirthSettlementId),
+            ResidenceSettlementId: OrNull(figure.ResidenceSettlementId),
+            Residences: BuildResidences(figure),
+            Origin: figure.Origin,
+            Background: BuildBackground(figure.Background),
+            Occupation: figure.Occupation,
+            Craft: figure.Craft,
+            Grades: BuildGrades(figure),
+            Disposition: new ExportDisposition(
+                figure.Disposition.Values.Aggression,
+                figure.Disposition.Values.Expansionism,
+                figure.Disposition.Values.Piety,
+                figure.Disposition.Values.Tradition,
+                figure.Disposition.Values.Mercantile,
+                figure.Disposition.Values.Learning,
+                figure.Disposition.Centralism,
+                figure.Disposition.Independence),
+            Titles: titles,
+            Service: BuildService(figure),
+            Campaigns: BuildCampaigns(figure),
+            Journeys: BuildJourneys(figure),
+            Bonds: BuildBonds(figure),
+            Memories: BuildMemories(figure, figure.DeathYear ?? world.EndYear),
+            Feelings: BuildFeelings(figure, figure.DeathYear ?? world.EndYear),
+            Injuries: BuildInjuries(figure),
+            Undertakings: BuildUndertakings(figure),
+            Disputes: BuildDisputes(figure),
+            Affinities: BuildAffinities(figure),
+            Betrayals: BuildBetrayals(figure),
+            Plots: BuildPlots(world, figure),
+            Guardianships: BuildGuardianships(figure),
+            Mentorships: BuildMentorships(figure),
+            Observations: BuildObservations(figure),
+            Claims: BuildClaims(figure, world.EndYear),
+            MotherId: OrNull(figure.MotherId),
+            FatherId: OrNull(figure.FatherId),
+            ChildIds: figure.ChildIds.ToArray(),
+            SpouseIds: figure.SpouseIds.ToArray());
     }
 
     private static IReadOnlyList<ExportCraftStep> BuildGrades(Figure figure)
@@ -1165,7 +1249,9 @@ public static class WorldExporter
                 injury.Severity,
                 injury.RecoveryYear,
                 injury.Permanent,
-                injury.Detail));
+                injury.Detail,
+                injury.TravelRestrictedYears?.ToArray(),
+                injury.DelayedDepartures?.ToArray()));
         }
 
         return list;
@@ -1248,7 +1334,7 @@ public static class WorldExporter
         return list;
     }
 
-    private static List<ExportClaim> BuildClaims(Figure figure)
+    private static List<ExportClaim> BuildClaims(Figure figure, int endYear)
     {
         var list = new List<ExportClaim>(figure.Claims.Count);
         foreach (Claim claim in figure.Claims)
@@ -1266,7 +1352,9 @@ public static class WorldExporter
                 claim.Quantity,
                 claim.IntervalYears,
                 claim.PredictedYear,
-                claim.Verdict,
+                claim.Verdict == ClaimVerdict.Standing && claim.PredictedYear > endYear
+                    ? ClaimVerdict.Untested
+                    : claim.Verdict,
                 claim.SettledYear,
                 claim.ClaimantSawTheAnswer));
         }
@@ -1509,26 +1597,48 @@ public static class WorldExporter
         return list;
     }
 
-    private static List<ExportEvent> BuildEvents(WorldState world)
-    {
-        var list = new List<ExportEvent>(world.Chronicle.Count);
+    /// <summary>One chronicle entry as the export writes it.</summary>
+    public static ExportEvent BuildEvent(HistoryEvent entry) => new(
+        Id: entry.Id,
+        Year: entry.Year,
+        Day: entry.Day,
+        Kind: entry.Kind,
+        Significance: entry.Significance,
+        Subject: OrNull(entry.Subject),
+        Object: OrNull(entry.Object),
+        Location: OrNull(entry.Location),
+        Extra: entry.Extra is null ? null : new List<EntityId>(entry.Extra),
+        Data: entry.Data is null ? null : ToDictionary(entry.Data));
 
-        foreach (HistoryEvent entry in world.Chronicle.Events)
+    private static IReadOnlyList<TRow> Rows<TSource, TRow>(
+        IReadOnlyList<TSource> source, Func<TSource, TRow> build, bool streamed)
+    {
+        var rows = new ProjectedRows<TSource, TRow>(source, build);
+        return streamed ? rows : new List<TRow>(rows);
+    }
+
+    /// <summary>Rows built when they are asked for and kept by nobody.</summary>
+    private sealed class ProjectedRows<TSource, TRow> : IReadOnlyList<TRow>
+    {
+        private readonly IReadOnlyList<TSource> _source;
+        private readonly Func<TSource, TRow> _build;
+
+        public ProjectedRows(IReadOnlyList<TSource> source, Func<TSource, TRow> build)
         {
-            list.Add(new ExportEvent(
-                Id: entry.Id,
-                Year: entry.Year,
-                Day: entry.Day,
-                Kind: entry.Kind,
-                Significance: entry.Significance,
-                Subject: OrNull(entry.Subject),
-                Object: OrNull(entry.Object),
-                Location: OrNull(entry.Location),
-                Extra: entry.Extra is null ? null : new List<EntityId>(entry.Extra),
-                Data: entry.Data is null ? null : ToDictionary(entry.Data)));
+            _source = source;
+            _build = build;
         }
 
-        return list;
+        public int Count => _source.Count;
+
+        public TRow this[int index] => _build(_source[index]);
+
+        public IEnumerator<TRow> GetEnumerator()
+        {
+            for (int i = 0; i < _source.Count; i++) yield return _build(_source[i]);
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     /// <summary>

@@ -1,10 +1,17 @@
+import { DisasterEpisode } from '../components/DisasterEpisode';
+import { DisasterAftermathPanel } from '../components/DisasterAftermathPanel';
+import { href, yearHref } from '../router';
 import { useMemo, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { translateIn } from '../i18n/translations.ts';
 import { discoverFigures, SIGNIFICANCE_BANDS } from '../discovery';
-import { EventList, humanise } from '../components/EventList';
+import { disasterLives, featuredDisaster, type DisasterLives } from '../disasterLives';
+import { eventRange, initialFilters } from '../eventFilters';
+import { EventList, humanise, NarratedEvent } from '../components/EventList';
 import {
   Badge,
+  bynameSuffix,
+  bynameText,
   type Column,
   DataTable,
   EntityLink,
@@ -397,10 +404,33 @@ export function PlagueList({ world }: { world: World }) {
   );
 }
 
-export function DisasterList({ world }: { world: World }) {
+function LivesInDisaster({ world, row }: { world: World; row: DisasterLives }) {
+  const tr = useListsTranslations();
+  return (
+    <dl className="space-y-1">
+      {(['namedDead', 'wounded', 'remembered'] as const).map(key => {
+        const ids = row[key];
+        if (!ids.length) return null;
+        return (
+          <div key={key}>
+            <dt className="inline text-[var(--ink-faint)]">{tr(key)}: </dt>
+            <dd className="inline">
+              {ids.map((id, i) => (
+                <span key={id}>{i > 0 && ', '}<a className="text-[var(--accent)] underline" href={`#/${id}/disaster/${row.event.id}`}>{world.nameOf(id)}</a></span>
+              ))}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+export function DisasterList({ world, record }: { world: World; record?: DisasterLives }) {
   const tr = useListsTranslations();
   const { language } = useLanguage();
   const events = world.export.events.filter((event) => event.kind === 'DisasterStruck');
+  const lives = disasterLives(world);
   const dead = events.reduce((sum, event) => sum + eventNumber(event, 'lost'), 0);
   const struck = new Set(events.flatMap((event) => (event.subject ? [event.subject] : [])));
   const worst = events.reduce<HistoryEvent | undefined>(
@@ -451,6 +481,20 @@ export function DisasterList({ world }: { world: World }) {
   ];
 
   const kinds = distinct(events.map((event) => event.data?.kind ?? 'calamity'));
+  if (featuredDisaster(lives)) columns.push({
+    key: 'lives',
+    header: tr('recordedLives'),
+    cell: event => {
+      const row = lives.get(event.id)!;
+      const count = new Set([...row.namedDead, ...row.wounded, ...row.remembered]).size;
+      return count ? (
+        <details>
+          <summary className="cursor-pointer text-[var(--accent)]">{tr('namesRecorded', { count })}</summary>
+          <LivesInDisaster world={world} row={row} />
+        </details>
+      ) : tr('noNamesRecorded');
+    },
+  });
   const realmIds = distinct(
     events.map((event) => event.object).filter((id): id is EntityId => id !== undefined),
   );
@@ -479,6 +523,15 @@ export function DisasterList({ world }: { world: World }) {
     <div className="space-y-5">
       <PageTitle eyebrow={tr('calamities')} title={tr('disasters')} />
 
+      {record && (
+        <Panel title={tr('disasterRecord')}>
+          <div className="space-y-3">
+            <DisasterEpisode world={world} event={record.event} view="record" />
+            <LivesInDisaster world={world} row={record} />
+          </div>
+        </Panel>
+      )}
+      {record && <DisasterAftermathPanel key={record.event.id} world={world} record={record} />}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <Stat label={tr('disasters')} value={events.length} />
         <Stat label={tr('dead')} value={dead.toLocaleString()} />
@@ -501,6 +554,8 @@ export function DisasterList({ world }: { world: World }) {
               event.subject ? world.nameOf(event.subject) : '',
               event.object ? world.nameOf(event.object) : '',
               event.location ? world.nameOf(event.location) : '',
+              ...(['namedDead', 'wounded', 'remembered'] as const).flatMap(key =>
+                lives.get(event.id)![key].map(world.nameOf)),
             ].join(' ')
           }
           placeholder={tr('searchDisasters')}
@@ -914,7 +969,15 @@ export function FigureList({ world }: { world: World }) {
     {
       key: 'name',
       header: tr('figure'),
-      cell: (figure) => <EntityLink world={world} id={figure.id} />,
+      cell: (figure) => {
+        const byname = bynameSuffix(world, figure.id, language);
+        return (
+          <>
+            <EntityLink world={world} id={figure.id} />
+            {byname && <span className="text-[var(--ink-faint)]">{byname}</span>}
+          </>
+        );
+      },
       sort: (figure) => figure.name,
     },
     {
@@ -1098,7 +1161,7 @@ export function FigureList({ world }: { world: World }) {
           columns={columns}
           facets={facets}
           searchText={(figure) =>
-            `${figure.name} ${figure.titles[0]?.title ?? ''} ` +
+            `${figure.name} ${bynameText(world, figure.id, language) ?? ''} ${figure.titles[0]?.title ?? ''} ` +
             `${(figure.occupation && OCCUPATION_LABELS[figure.occupation]) ?? figure.occupation ?? ''} ` +
             `${figure.dynastyId ? world.nameOf(figure.dynastyId) : ''} ` +
             `${world.nameOf(figure.civilizationId)} ` +
@@ -1319,20 +1382,51 @@ export function CultureList({ world }: { world: World }) {
 /**
  * The whole chronicle, filterable by era and civilization.
  *
- * Era filtering is on the year index rather than a scan, and the civilization
- * filter reuses the same per-entity index the entity pages use.
+ * A single year uses the year index directly. The civilization filter reuses
+ * the same per-entity index as the entity pages.
  */
-export function Timeline({ world }: { world: World }) {
+export function Timeline({
+  world, initialYear, episode,
+}: { world: World; initialYear?: number; episode?: DisasterLives }) {
   const tr = useListsTranslations();
+  const { language } = useLanguage();
   const { meta, events } = world.export;
-  const [civ, setCiv] = useState<string>('all');
-  const [from, setFrom] = useState(meta.startYear);
-  const [to, setTo] = useState(meta.endYear);
+  const pageSize = 200;
+  const defaults = {
+    ...initialFilters(pageSize),
+    civ: 'all',
+    first: String(meta.startYear),
+    last: String(meta.endYear),
+  };
+  // One history entry per visit. Editing a filter should never add a Back step.
+  const [filters, setFilters] = useState<typeof defaults>(() => window.history.state?.timelineFilters ?? {
+    ...defaults,
+    first: String(initialYear ?? meta.startYear),
+    last: String(initialYear ?? meta.endYear),
+  });
+  const change = (patch: Partial<typeof defaults>) => {
+    const next = { ...filters, ...patch };
+    setFilters(next);
+    window.history.replaceState({
+      ...window.history.state,
+      timelineFilters: next,
+      timelineBookmark: null,
+    }, '');
+  };
+  const { civ, first, last } = filters;
+  const range = eventRange(first, last, meta);
+  const { from, to } = range ?? {};
 
   const filtered = useMemo(() => {
+    if (from === undefined || to === undefined) return [];
     const inRange = (year: number) => year >= from && year <= to;
 
-    if (civ === 'all') return events.filter((event) => inRange(event.year));
+    if (civ === 'all') {
+      if (from === meta.startYear && to === meta.endYear) return events;
+      return from === to
+        ? (world.indices.eventsByYear[String(from)] ?? []).map((index) => events[index])
+        : events.filter((event) => inRange(event.year));
+    }
 
     // Reuse the loaded world's index instead of scanning: the civilization's own events
     // plus those of everything it owns would otherwise be a full pass per filter.
@@ -1350,61 +1444,123 @@ export function Timeline({ world }: { world: World }) {
       .sort((a, b) => a - b)
       .map((index) => events[index])
       .filter((event) => inRange(event.year));
-  }, [civ, from, to, events, world.export]);
+  }, [civ, from, to, events, world, meta]);
+
+  const fields = (
+    <>
+      <label className="min-w-0 flex-[1_1_12rem]">
+        <span className="he-label mb-1 block">{translateIn(language, 'eventList', 'civilization')}</span>
+        <select
+          value={civ}
+          onChange={e => change({ civ: e.target.value, limit: pageSize })}
+          className="h-10 w-full min-w-0 px-2"
+        >
+          <option value="all">{tr('allCivilizations')}</option>
+          {world.export.civilizations.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </label>
+      <fieldset className="min-w-0 flex-[1_1_12rem]">
+        <legend className="he-label mb-1">{tr('years')} · {meta.startYear}–{meta.endYear}</legend>
+        <div className="flex items-center gap-2">
+          {(['first', 'last'] as const).map(bound => (
+            <input
+              key={bound}
+              type="number"
+              aria-label={translateIn(language, 'episode', bound === 'first' ? 'firstYear' : 'lastYear')}
+              aria-invalid={!range}
+              value={filters[bound]}
+              placeholder={String(bound === 'first' ? meta.startYear : meta.endYear)}
+              min={meta.startYear}
+              max={meta.endYear}
+              onChange={e => change({ [bound]: e.target.value, limit: pageSize })}
+              className="h-10 min-w-0 flex-1 px-2 tabular-nums"
+            />
+          ))}
+        </div>
+      </fieldset>
+    </>
+  );
 
   return (
-    <div>
-      <PageTitle
-        eyebrow={tr('chronicle')}
-        title={tr('timeline')}
-        meta={
-          <Badge>
-            {tr('eventCount', { visible: filtered.length.toLocaleString(), total: events.length.toLocaleString() })}
-          </Badge>
-        }
-      />
-
-      <Panel
-        actions={
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <select
-              value={civ}
-              onChange={(event) => setCiv(event.target.value)}
-              className="rounded border border-[var(--rule)] bg-[var(--input)] px-1.5 py-1 text-xs"
-            >
-              <option value="all">{tr('allCivilizations')}</option>
-              {world.export.civilizations.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <label className="inline-flex items-center gap-1.5">
-              {tr('years')}
-              <input
-                type="number"
-                value={from}
-                min={meta.startYear}
-                max={meta.endYear}
-                onChange={(event) => setFrom(Number(event.target.value))}
-                className="w-20 rounded border border-[var(--rule)] bg-[var(--input)] px-1.5 py-1 tabular-nums"
-              />
-              <span className="text-[var(--ink-faint)]">{tr('to')}</span>
-              <input
-                type="number"
-                value={to}
-                min={meta.startYear}
-                max={meta.endYear}
-                onChange={(event) => setTo(Number(event.target.value))}
-                className="w-20 rounded border border-[var(--rule)] bg-[var(--input)] px-1.5 py-1 tabular-nums"
-              />
-            </label>
-          </div>
-        }
-      >
-        <EventList world={world} events={filtered} pageSize={200} separateRegister />
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="he-label hidden sm:block">{tr('chronicle')}</div>
+          <h1 className="he-headline max-sm:text-2xl! sm:mt-1">{tr('timeline')}</h1>
+        </div>
+        <button
+          type="button"
+          className="he-btn-secondary h-10 px-3 text-sm! disabled:opacity-60"
+          disabled={civ === 'all' && first === defaults.first && last === defaults.last
+            && filters.kind === 'all' && !filters.showRecord && !filters.showRegister}
+          onClick={() => change(defaults)}
+        >
+          {translateIn(language, 'eventList', 'reset')}
+        </button>
+      </header>
+      {episode && (
+        <Panel title={tr('disasterRecord')}>
+          <DisasterEpisode world={world} event={episode.event} view="timeline" />
+        </Panel>
+      )}
+      <Panel>
+        <EventList
+          world={world}
+          events={filtered}
+          pageSize={pageSize}
+          separateRegister
+          chronicle={{
+            fields, filters, change,
+            error: range ? undefined : translateIn(language, 'eventList', 'invalidYears', {
+              first: meta.startYear, last: meta.endYear,
+            }),
+          }}
+          yearMapHref={(year) => yearHref('map', year, episode?.event.id)}
+        />
       </Panel>
     </div>
+  );
+}
+
+function OverviewEpisode({ world, episode }: { world: World; episode: DisasterLives }) {
+  const { language } = useLanguage();
+  const tr = (key: string) => translateIn(language, 'episode', key);
+  const { event, wounded, remembered, namedDead } = episode;
+  const figureId = wounded[0] ?? remembered[0] ?? namedDead[0];
+  const place = event.subject ? world.nameOf(event.subject) : undefined;
+  const links = [
+    ...(place ? [{
+      label: tr('place'), name: place, url: yearHref('map', event.year, event.id),
+    }] : []),
+    ...(figureId ? [{
+      label: tr(wounded.includes(figureId) ? 'injuredPerson' : remembered.includes(figureId) ? 'rememberedBy' : 'personLost'),
+      name: world.nameOf(figureId), url: href(`/${figureId}/disaster/${event.id}`),
+    }] : []),
+    { label: tr('consequence'), name: tr('readEpisode'), url: href(`/disaster/${event.id}`) },
+  ];
+
+  return (
+    <Panel title={tr('turningPoint')}>
+      <p className="text-sm leading-relaxed">
+        <span className="he-data mr-2 text-[var(--accent)]">{event.year}</span>
+        <NarratedEvent world={world} event={event} />
+      </p>
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        {links.map(({ label, name, url }) => (
+          <a
+            key={url}
+            href={url}
+            className="group flex min-w-0 items-center justify-between gap-2 rounded border border-[var(--rule)] px-3 py-2 hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+          >
+            <span className="min-w-0">
+              <span className="he-label block text-[var(--ink-faint)]">{label}</span>
+              <span className="text-sm text-[var(--primary)] underline-offset-2 group-hover:underline">{name}</span>
+            </span>
+            <span className="shrink-0 text-[var(--accent)]" aria-hidden="true">→</span>
+          </a>
+        ))}
+      </div>
+    </Panel>
   );
 }
 
@@ -1412,6 +1568,7 @@ export function Overview({ world }: { world: World }) {
   const tr = useListsTranslations();
   const { language } = useLanguage();
   const discovery = discoverFigures(world);
+  const lead = featuredDisaster(disasterLives(world));
   const centralFigures = discovery.ranked.filter((figure) =>
     ['Consequential', 'Influential'].includes(discovery.byId.get(figure.id)!.band),
   ).slice(0, 5);
@@ -1458,6 +1615,8 @@ export function Overview({ world }: { world: World }) {
           </>
         }
       />
+
+      {lead && <OverviewEpisode world={world} episode={lead} />}
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-7">
         <Stat label={tr('events')} value={events.length.toLocaleString()} />
