@@ -156,14 +156,30 @@ wide and what is seen from near as tiles. The globe lays them with Orogen's own 
 them on the flat map. All of it is drawing. Nothing is read back into the chronicle,
 and the first coarse picture stays on screen until the finer one is ready.
 
-The Biome terrain, now the default, colours the ground by what grows there, with the palette and light of the
+The Biome terrain, the default of the maps, colours the ground by what grows there, with the palette and light of the
 game map previews (`dev/export-game.mjs`). The engine's thirteen biomes are divided into the twenty countries of
 those maps (`countries.ts`) by the climate usual around them and by the ground.
+
+The 3D button opens `historia-land.html`, a second page for `GlobeViewport.tsx` with the same interface as the globe's.
+`historia-land.js` builds the planet from square tiles, finer towards the reader, with the heights and pictures the
+same workers dig. Borders, rivers and roads are painted on the tiles, and marks and names are placed over them and hidden
+behind mountains. The camera turns about a place on the ground. Towns are marks there and have no plans yet.
+
+The Satellite terrain, the default in 3D, shows the ground as from space. `historia-satellite.js` colours it in the same
+workers, from the countries around a place, its inferred climate, its height, slope and rivers. The colours carry no
+light: `historia-detail.js` adds the sun of the flat map and the globe. In 3D every terrain is painted without light, and
+`historia-land.js` lights it with the slopes of each tile. `historia-sky.js` holds the sun for the chosen hour, the
+shadows mountains cast, the air, and the clouds, which only the Satellite terrain has. The maps and the 3D view each
+remember their own terrain.
 
 Realms are held by squares of the world grid. `historia-borders.js` gives each square the shape its ground
 suggests, once per world and in a worker, and `borders.ts` joins the lines of the selected year into realms.
 The squares show only when the ground cannot be drawn. Pointing at the map finds the region by its shape. "Planet evolution" keeps the colours by height. On the globe,
 borders and rivers are a picture of their own, drawn again for the part in view when the globe comes to rest.
+
+`ways.ts` finds the ways of a chronicle on its coarse raster, and the maps show those first. `historia-ways.js` then
+looks for each again on the fine ground, once per world and in a worker, and the maps change over when it is done. A way
+stays within 190 km of the line it had. Town gates and journeys still use the coarse line.
 
 The cosmology view consumes `world.cosmology`. Galaxy diagrams, system strips, bodies, and
 the night-sky texture are presentation derived from exported parameters. `nightSky.ts`

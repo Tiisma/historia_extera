@@ -42,7 +42,7 @@ export function MapPage({ era: asked, ...map }: Props) {
   }, [world, meta, showing.planet]);
   const [start, setStart] = useState<{ snapshot: StoneInheritance; terrain: PlanetTerrain }>();
 
-  if (!archive || !recipe) return <WorldMap {...map} active />;
+  if (!archive || !recipe) return <SharedGlobe><WorldMap {...map} active /></SharedGlobe>;
   return (
     <SharedGlobe><div className="flex h-full min-h-0 w-full flex-1 flex-col">
       <nav aria-label={tr('eras')} className="he-eras">

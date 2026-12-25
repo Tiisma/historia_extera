@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { countryPalette } from '../countries.ts';
 import type { Borders, Squares } from '../borders.ts';
 import { biomeOf, landCover, riverStretches, type Cover } from '../mapDetail.ts';
-import { companionName, planetRaster, reliefOf, terrainRaster, type PlanetRaster, type Surface } from '../planetMap';
+import { companionName, planetRaster, reliefOf, terrainRaster, type Land, type PlanetRaster, type Surface } from '../planetMap';
 import { planetURL } from '../evolution/planet';
 import type { PlanetTerrain } from '../evolution/terrain';
 import type { DecodedRaster, World } from '../store';
+import { alongGround, linesOf, waysOf, type Stretch } from '../ways.ts';
 import { BIOME_ORDER } from '../types';
-import { terrainCanvas, type TerrainLayer } from '../terrainCanvas';
+import { terrainCanvas, type GroundLayer } from '../terrainCanvas';
 
 interface Painter {
   relief(raster: PlanetRaster): Surface;
@@ -19,11 +20,14 @@ const orogen = (file: string) => import(
 );
 const painter = (): Promise<Painter> => orogen('historia-relief.js');
 
-/** The two ways the ground is drawn: by what grows there, and by its height. */
-type Look = 'country' | 'relief';
+/** The ways the ground is drawn: by what grows there, by its height, and as seen from space. */
+type Look = 'country' | 'relief' | 'satellite';
+const LOOKS: Partial<Record<GroundLayer, Look>> = { biome: 'country', planet: 'relief', satellite: 'satellite' };
 interface Ground {
   show(look: Look, signal: AbortSignal): Promise<Surface>;
   borders(squares: Squares): Promise<Borders>;
+  ways(lines: object[], towns: Float32Array): Promise<Float32Array[]>;
+  land(look?: Look): Land;
 }
 
 /** The planet larger, smoother, and drawn finer still where the reader looks closely. */
@@ -36,17 +40,23 @@ async function refine({ w, h, heightM, ocean, water }: PlanetRaster, cover: Cove
 // decoded geological history. A newly opened world has its own raster identity.
 const grounds = new WeakMap<DecodedRaster, Ground>();
 const shapes = new WeakMap<DecodedRaster, Borders>();
+const trodden = new WeakMap<DecodedRaster, Stretch[]>();
 const planets = new WeakMap<PlanetTerrain, Surface>();
 
-export function useMapSurface({ raster, export: data }: World, source: string, layer: TerrainLayer | 'planet', squares: Squares) {
+export function useMapSurface(world: World, source: string, layer: GroundLayer, squares: Squares,
+  /** Whether the ground is drawn in tiles alone, as in 3D, so that the whole planet need not be painted. */
+  tiled = false) {
+  const { raster, export: data } = world;
   const [ground, setGround] = useState(() => grounds.get(raster));
   const [preview, setPreview] = useState<Surface>();
   const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>(ground ? 'ready' : 'loading');
   // Undefined while they are drawn, and null when they cannot be.
   const [borders, setBorders] = useState<Borders | null | undefined>(() => shapes.get(raster));
+  // The straight ways of the chronicle until they are found on the ground, and after if they cannot be.
+  const [ways, setWays] = useState<readonly Stretch[]>(() => trodden.get(raster) ?? waysOf(world).stretches);
   const [fine, setFine] = useState<{ look: Look; surface: Surface }>();
   const fallback = useMemo(() => ({
-    surface: terrainCanvas(raster, layer === 'planet' ? 'biome' : layer),
+    surface: terrainCanvas(raster, layer === 'planet' || layer === 'satellite' ? 'biome' : layer),
   }), [raster, layer]);
 
   useEffect(() => {
@@ -86,19 +96,19 @@ export function useMapSurface({ raster, export: data }: World, source: string, l
     return () => controller.abort();
   }, [data, raster, source]);
 
-  const look = layer === 'planet' ? 'relief' : layer === 'biome' ? 'country' : undefined;
+  const look = LOOKS[layer];
   useEffect(() => {
-    if (!ground || !look) return;
+    if (!ground || !look || tiled) return;
     const controller = new AbortController();
     ground.show(look, controller.signal).then(
       surface => { if (!controller.signal.aborted) setFine({ look, surface }); },
       cause => { if (!controller.signal.aborted) console.error(cause); },
     );
     return () => controller.abort();
-  }, [ground, look]);
+  }, [ground, look, tiled]);
 
   // After the ground itself, which the reader waits for and the borders need.
-  const drawn = !look || fine !== undefined;
+  const drawn = !look || tiled || fine !== undefined;
   useEffect(() => {
     if (!ground || !drawn || shapes.has(raster)) return;
     let wanted = true;
@@ -111,8 +121,24 @@ export function useMapSurface({ raster, export: data }: World, source: string, l
     });
     return () => { wanted = false; };
   }, [ground, drawn, raster, squares]);
-  const base = look && fine?.look === look ? fine.surface : layer === 'planet' && preview ? preview : fallback;
-  return { base, state, borders };
+
+  // Last, as the map can be read without them.
+  const bordered = borders !== undefined;
+  useEffect(() => {
+    if (!ground || !bordered || trodden.has(raster)) return;
+    let wanted = true;
+    const found = waysOf(world), { order, lines, towns } = linesOf(world, found);
+    ground.ways(lines, towns).then(lines => {
+      const along = alongGround(world, found, order, lines);
+      trodden.set(raster, along);
+      if (wanted) setWays(along);
+    }).catch(console.error);
+    return () => { wanted = false; };
+  }, [ground, bordered, raster, world]);
+  const land = useMemo(() => ground?.land(look), [ground, look]);
+  const painted = look && fine?.look === look ? fine.surface : layer === 'planet' && preview ? preview : fallback;
+  const base = useMemo<Surface>(() => ({ ...painted, land }), [painted, land]);
+  return { base, state, borders, ways };
 }
 
 function canvas(width: number, height: number) {

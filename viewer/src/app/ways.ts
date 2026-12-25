@@ -521,6 +521,31 @@ function join(pieces: readonly Point[][], period: number): Point[] {
   return out;
 }
 
+/** The stretches as public/orogen/historia-ways.js takes them: in fractions of the world, the oldest first, and the towns. */
+export function linesOf(world: World, { stretches }: Ways) {
+  const { settlements, world: { minX, minZ, width, height } } = world.export;
+  const born = (stretch: Stretch) => Math.min(...stretch.uses.map(({ from }) => from));
+  const order = stretches.map((_, i) => i).sort((a, b) => born(stretches[a]) - born(stretches[b]) || a - b);
+  const flat = (points: readonly Point[]) => Float32Array.from(points.flatMap(({ x, z }) => [(x - minX) / width, (z - minZ) / height]));
+  return {
+    order,
+    lines: order.map((i) => ({ kind: stretches[i].kind, points: flat(stretches[i].line) })),
+    towns: flat(settlements.map((town) => drawnAt(world, town))),
+  };
+}
+
+/** The stretches along the lines found for them on finer ground, in the `order` they were asked for. */
+export function alongGround(world: World, { stretches }: Ways, order: readonly number[], lines: readonly Float32Array[]): Stretch[] {
+  const { minX, minZ, width, height } = world.export.world;
+  const out = [...stretches];
+  lines.forEach((points, k) => {
+    const line: Point[] = [];
+    for (let i = 0; i < points.length; i += 2) line.push({ x: minX + points[i] * width, z: minZ + points[i + 1] * height });
+    out[order[k]] = { ...stretches[order[k]], line };
+  });
+  return out;
+}
+
 /** What a stretch was in a year: how good its best way was, and how much went over it. */
 export type WayState = 'path' | 'track' | 'paved' | 'disused';
 

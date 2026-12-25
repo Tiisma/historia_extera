@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { Point as MapPoint } from '../mapView';
 import type { World } from '../store';
 import { pathOf, seenPath } from '../wayPaths.ts';
-import { stretchAt, type Ways, type WayState } from '../ways.ts';
+import { stretchAt, type Stretch, type WayState } from '../ways.ts';
 import type { EntityId } from '../types';
 
 const WATER = { river: 'rgb(150 196 226)', sea: 'rgb(150 214 214)' };
@@ -18,7 +18,7 @@ const rank: Record<WayState, number> = { disused: 0, path: 1, track: 2, paved: 3
  */
 export function WaysOnMap({ world, ways, year, traffic, land, water, lines, project }: {
   world: World;
-  ways: Ways;
+  ways: readonly Stretch[];
   year: number;
   traffic: ReadonlyMap<EntityId, number>;
   land: boolean;
@@ -30,7 +30,7 @@ export function WaysOnMap({ world, ways, year, traffic, land, water, lines, proj
 }) {
   const { minX, minZ, width, height, eastWestPeriodic } = world.export.world;
   // Turning a globe draws these again and again, and only their place on the screen changes.
-  const used = useMemo(() => ways.stretches.flatMap((stretch, i) => {
+  const used = useMemo(() => ways.flatMap((stretch, i) => {
     if (stretch.kind === 'land' ? !land : !water) return [];
     const now = stretchAt(stretch, year, (route) => traffic.get(route.id));
     if (!now) return [];

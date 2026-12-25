@@ -72,8 +72,8 @@ export function windowOf(places: readonly (readonly [number, number] | null)[], 
 }
 
 /** How wide roads and borders are drawn on the ground of a globe, thinner in steps as the reader comes closer. */
-export const groundLines = (zoom: number) =>
-  0.37 * 2 ** (-0.5 * Math.round(1.5 * Math.log2(Math.max(1, zoom))));
+export const groundLines = (zoom: number, steps = 1.5) =>
+  0.37 * 2 ** (-0.75 / steps * Math.round(steps * Math.log2(Math.max(1, zoom))));
 
 /** Stretches of river as historia-ground.js takes them: both ends as fractions of the world, and the size, up to one. */
 export function riverStretches(
@@ -82,4 +82,24 @@ export function riverStretches(
 ): Float32Array {
   return Float32Array.from(rivers.flatMap(({ x1, z1, x2, z2, strength }) =>
     [(x1 - minX) / width, (z1 - minZ) / height, (x2 - minX) / width, (z2 - minZ) / height, strength]));
+}
+
+interface Reach { x1: number; z1: number; x2: number; z2: number; strength: number }
+
+/**
+ * Each stretch of river as a curve, in 0–100 space. The engine's rivers go from cell to cell, and a corner at every cell
+ * looks like a canal. A stretch runs from its own middle round the corner to the middle of the next.
+ */
+export function riverPaths(world: { rivers: readonly Reach[]; minX: number; minZ: number; width: number; height: number }) {
+  const at = (x: number, z: number) =>
+    `${+((x - world.minX) / world.width * 100).toFixed(3)} ${+((z - world.minZ) / world.height * 100).toFixed(3)}`;
+  const middle = ({ x1, z1, x2, z2 }: Reach) => at((x1 + x2) / 2, (z1 + z2) / 2);
+  const starts = new Map(world.rivers.map(reach => [`${reach.x1},${reach.z1}`, reach]));
+  const ends = new Set(world.rivers.map(reach => `${reach.x2},${reach.z2}`));
+  return world.rivers.map(reach => {
+    const next = starts.get(`${reach.x2},${reach.z2}`);
+    const source = ends.has(`${reach.x1},${reach.z1}`) ? '' : `M${at(reach.x1, reach.z1)}L${middle(reach)}`;
+    const corner = at(reach.x2, reach.z2);
+    return { strength: reach.strength, path: `${source}M${middle(reach)}${next ? `Q${corner} ${middle(next)}` : `L${corner}`}` };
+  });
 }

@@ -14,6 +14,7 @@ import {
 } from '../realmLabels';
 import { flatPlaces, paintGround } from '../flatGround';
 import type { TownView } from './TownsOnMap';
+import { useLeftView } from './globeSession';
 import { IconMinus, IconPlus, IconRefresh } from './icons';
 
 const ZOOM_STEP = 1.35;
@@ -71,6 +72,7 @@ export function MapViewport({
 
   const [view, setView] = useState(initialView);
   const { zoom, pan } = view;
+  useLeftView(view, periodic);
   useEffect(() => {
     if (!destination) return;
     setView(current => panView({

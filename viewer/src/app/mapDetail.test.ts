@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { biomeOf, groundLines, landCover, riverStretches, windowOf } from './mapDetail.ts';
+import { biomeOf, groundLines, landCover, riverPaths, riverStretches, windowOf } from './mapDetail.ts';
 import { COUNTRIES } from './countries.ts';
 import { BIOMES } from '../../dev/game/climate.mjs';
 import { BIOME_ORDER } from './types.ts';
@@ -67,6 +67,36 @@ test('a biome keeps to its own kinds of country, and a river lowers the ground a
   assert.ok(mean(fed.h) < mean(bare.h));
 });
 
+test('colours from space leave the ground as it is, and agree between windows', () => {
+  const draw = groundOf({ ...island(), cover: all(DESERT) }), piece = draw({ ...whole, skin: true }), plain = draw(whole);
+  assert.equal(plain.skin, undefined);
+  for (const field of ['h', 'sea', 'wat', 'kind'] as const) assert.deepEqual(piece[field], plain[field]);
+  const part = draw({ W: 256, x0: -40, y0: 30, w: 160, h: 50, skin: true });
+  // Not the rim, whose slopes want a pixel beyond it.
+  for (let y = 1; y < 49; y++) for (let x = 1; x < 159; x++) {
+    const at = (y + 30) * 256 + (x + 216) % 256;
+    if ((x + 216) % 256 === 0 || (x + 216) % 256 === 255) continue;
+    for (let c = 0; c < 3; c++) assert.ok(Math.abs(part.skin![3 * (y * 160 + x) + c] - piece.skin![3 * at + c]) <= 1, `${x}, ${y}`);
+  }
+});
+
+test('seen from space, deserts are pale, forests dark, ice white and the sea blue', () => {
+  const mean = (biome: string, wanted: 0 | 1) => {
+    const { skin, sea, wat } = groundOf({ ...island(), cover: all(BIOME_ORDER.indexOf(biome as never)) })({ ...whole, skin: true });
+    const total = [0, 0, 0, 0];
+    for (let i = 0; i < sea.length; i++) if (sea[i] === wanted && !wat[i]) {
+      for (let c = 0; c < 3; c++) total[c] += skin![3 * i + c];
+      total[3]++;
+    }
+    return total.slice(0, 3).map(sum => sum / total[3]);
+  };
+  const [desert, forest, ice, sea] = [mean('Desert', 0), mean('TropicalForest', 0), mean('Glacier', 0), mean('Desert', 1)];
+  assert.ok(desert[0] > desert[2] + 30 && desert[0] > 150, String(desert));
+  assert.ok(forest[1] > forest[0] && forest[1] > forest[2] && forest[1] < desert[1], String(forest));
+  assert.ok(Math.min(...ice) > 180, String(ice));
+  assert.ok(sea[2] > 2 * sea[0], String(sea));
+});
+
 test('the countries and their colours are those of the game maps', () => {
   assert.deepEqual(COUNTRIES.map(country => [...country]), BIOMES.slice(1).map((biome: readonly [string, number]) => [...biome]));
 });
@@ -102,4 +132,10 @@ test('a flat map asks for the places it shows, and lines thin as a globe nears',
   assert.equal(flatPlaces({ zoom: 1, pan: { x: 0.5, y: 0 } }, false)[0], null);
   assert.equal(groundLines(1), 0.37);
   assert.ok(groundLines(8) < groundLines(3));
+});
+
+test('a river is one unbroken curve from its source to its mouth', () => {
+  const reach = (x1: number, z1: number, x2: number, z2: number) => ({ x1, z1, x2, z2, strength: 0.5 });
+  const paths = riverPaths({ minX: 0, minZ: 0, width: 100, height: 100, rivers: [reach(0, 0, 10, 0), reach(10, 0, 10, 10)] });
+  assert.deepEqual(paths.map(({ path }) => path), ['M0 0L5 0M5 0Q10 0 10 5', 'M10 5L10 10']);
 });

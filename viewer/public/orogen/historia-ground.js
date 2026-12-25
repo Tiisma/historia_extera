@@ -4,6 +4,8 @@
 // Every feature comes from one noise on the globe and shows once a pixel is small enough for it, so that a far view and a
 // near one agree, and the same relief always gives the same ground. It is drawing, and the chronicle knows nothing of it.
 
+import { factsOf, skinOf } from './historia-satellite.js';
+
 const RADIUS = 6371;
 const hash = (x, y, z, s) => {
     let h = Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(z, 0xcb1ab31f) ^ s;
@@ -126,7 +128,23 @@ export function riverGrid(rivers) {
             }
         }
     }
-    return { far, size, which, width: GRID, pixelKm: px };
+    // Where the nearest river changes, its size must not jump, or the side of its valley would be a cliff.
+    let wide = size;
+    for (let pass = 0; pass < 3; pass++) {
+        const next = wide.slice();
+        for (let y = 1; y < GRID / 2 - 1; y++) for (let x = 0; x < GRID; x++) {
+            const at = y * GRID + x;
+            if (far[at] === FAR) continue;
+            let sum = 0, count = 0;
+            for (let dy = -GRID; dy <= GRID; dy += GRID) for (let dx = -1; dx <= 1; dx++) {
+                const near = y * GRID + (x + dx + GRID) % GRID + dy;
+                if (far[near] < FAR) { sum += wide[near]; count++; }
+            }
+            next[at] = sum / count;
+        }
+        wide = next;
+    }
+    return { far, size, wide, which, width: GRID, pixelKm: px };
 }
 
 const ease = (from, to, x) => { const t = Math.min(1, Math.max(0, (x - from) / (to - from))); return t * t * (3 - 2 * t); };
@@ -136,7 +154,7 @@ const ease = (from, to, x) => { const t = Math.min(1, Math.max(0, (x - from) / (
  *     are then twice as wide as its rows are tall. With `cover` { w, h, kind }, a biome of BIOME_ORDER for each place, water
  *     already given to the land beside it, and `rivers`, five numbers a stretch: both ends as fractions, and its size to 1.
  * @returns a function that draws a window: `W` the width of the planet it is part of, then its first column and row and its
- *     size. Heights are in kilometres. `kind` is 0 on water.
+ *     size. Heights are in kilometres. `kind` is 0 on water. With `skin`, the window has its colours from space too.
  */
 export function groundOf(relief, seed = 7) {
     const { w, h, heightM, ocean, water, cover, rivers } = relief;
@@ -151,17 +169,19 @@ export function groundOf(relief, seed = 7) {
         open[j * w + i] = sea;
     }
     const wx = new Float32Array(4), wy = new Float32Array(4), cx = [0, 0, 0, 0], cy = [0, 0, 0, 0];
-    const votes = new Float32Array(4), ballots = [0, 0, 0, 0], sky = [0, 0], bank = [0, 0];
+    const votes = new Float32Array(4), ballots = [0, 0, 0, 0], sky = [0, 0], bank = [0, 0, 0];
 
-    return ({ W, x0, y0, w: wide, h: tall }) => {
+    return ({ W, x0, y0, w: wide, h: tall, skin = false }) => {
         const H = W / 2, count = wide * tall, pixelKm = 2 * Math.PI * RADIUS / W;
+        /** @type {{ h: Float32Array, sea: Uint8Array, wat: Uint8Array, kind: Uint8Array, skin?: Uint8ClampedArray }} */
         const out = { h: new Float32Array(count), sea: new Uint8Array(count), wat: new Uint8Array(count), kind: new Uint8Array(count) };
+        const facts = skin ? factsOf(count) : null;
         /** Whether waves this long can be seen, from 0 to 1. */
         const seen = km => ease(1.8, 3.6, km / pixelKm);
         // Every noise below is a list of [waves to a kilometre or cell, height], cut where the pixels end.
         const octaves = (km, height, longer, lower) => {
             const list = [];
-            for (let share = 1; seen(km) > 0 && list.length < 9; km /= longer, share *= lower) list.push([1 / km, height * share * seen(km)]);
+            for (let share = 1; seen(km) > 0 && list.length < 12; km /= longer, share *= lower) list.push([1 / km, height * share * seen(km)]);
             return list;
         };
         const cellKm = Math.PI * RADIUS / h;
@@ -213,6 +233,7 @@ export function groundOf(relief, seed = 7) {
                         + shares[c + 2] * depths[columns[c + 2]] + shares[c + 3] * depths[columns[c + 3]];
                     out.sea[at] = 1;
                     out.h[at] = Math.min(-1, metres * (1 + sum(swells, X, Y, Z, seed + 90))) / 1000;
+                    if (skin) facts.warm[at] = warmthAt(i, r);
                     continue;
                 }
                 const u = (x0 + i + 0.5) / W * w - 0.5 + sum(drifts, X, Y, Z, seed) * w / (2 * h), v = v0 + sum(drifts, X, Y, Z, seed + 10);
@@ -225,10 +246,12 @@ export function groundOf(relief, seed = 7) {
                     + wx[2] * heightM[cy[q] + cx[2]] + wx[3] * heightM[cy[q] + cx[3]]);
                 const a = cy[1] + cx[1], b = cy[1] + cx[2], c = cy[2] + cx[1], d = cy[2] + cx[2];
                 const mix = field => (1 - fy) * ((1 - fx) * field[a] + fx * field[b]) + fy * ((1 - fx) * field[c] + fx * field[d]);
-                const edge = 0.5 + sum(edges, X, Y, Z, seed + 20);
-                if (mix(ocean) >= edge) {
+                const edge = 0.5 + sum(edges, X, Y, Z, seed + 20), wet = mix(ocean);
+                if (skin) facts.shore[at] = Math.abs(wet - edge);
+                if (wet >= edge) {
                     out.sea[at] = 1;
                     out.h[at] = Math.min(-1, base) / 1000;
+                    if (skin) facts.warm[at] = warmthAt(i, r);
                     continue;
                 }
                 base = Math.max(1, base);
@@ -236,12 +259,13 @@ export function groundOf(relief, seed = 7) {
                 if (mix(water) > 0 && (1 - fy) * ((1 - fx) * !!water[a] + fx * !!water[b]) + fy * ((1 - fx) * !!water[c] + fx * !!water[d]) >= edge) {
                     out.wat[at] = water[a] || water[b] || water[c] || water[d];
                     out.h[at] = base / 1000;
+                    if (skin) facts.warm[at] = warmthAt(i, r);
                     continue;
                 }
 
                 const range = Math.min(2600, mix(rough));
                 riverAt((x0 + i + 0.5) / W, (y + 0.5) / H);
-                const [far, large] = bank, reach = 18 + 45 * Math.sqrt(large), valley = far < reach ? ease(0, 1, far / reach) : 1;
+                const [far, large, broad] = bank, reach = 18 + 45 * Math.sqrt(broad), valley = far < reach ? ease(0, 1, far / reach) : 1;
                 // Bent a little, so that no range is a straight line. Rivers keep a floor, and low ground stays low.
                 const sway = 38 * noise(X / 150, Y / 150, Z / 150, seed + 40), room = (0.12 + 0.88 * valley) * ease(-150, 500, base);
                 let rise = (100 + 0.03 * base + 0.12 * range) * sum(hills, X, Y, Z, seed + 50);
@@ -251,6 +275,17 @@ export function groundOf(relief, seed = 7) {
 
                 const biome = biomeAt(X, Y, Z, (x0 + i + 0.5) / W, (y + 0.5) / H), whim = sum(whims, X, Y, Z, seed + 60);
                 let kind = countryOf(biome, sky[0] - 0.0065 * (metres - base), sky[1], metres, range, whim);
+                if (skin) {
+                    const banks = (3 + 13 * Math.sqrt(large)) * (1 + 0.6 * noise(X / 30, Y / 30, Z / 30, seed + 61));
+                    facts.warm[at] = sky[0] - 0.0065 * (metres - base);
+                    facts.rain[at] = sky[1];
+                    facts.bank[at] = large > 0.005 ? 1 - ease(0.35 * banks, 1.3 * banks, far) : 0;
+                    facts.lie[at] = Math.max(-1, Math.min(1, (metres - base) / (90 + 0.35 * range)));
+                    for (let q = 0; q < 4; q++) {
+                        facts.votes[4 * at + q] = votes[q];
+                        facts.kinds[4 * at + q] = votes[q] && countryOf(ballots[q], facts.warm[at], sky[1], metres, range, whim);
+                    }
+                }
                 // Great rivers keep their banks green through dry country.
                 if (DRY.has(kind) && large > 0.02 && far < (6 + 16 * Math.sqrt(large)) * (1 + 0.6 * noise(X / 30, Y / 30, Z / 30, seed + 61))) kind = GRASSLAND;
                 if (kind === DESERT && range < 900) {
@@ -266,7 +301,16 @@ export function groundOf(relief, seed = 7) {
                 out.h[at] = Math.max(1, metres) / 1000;
             }
         }
+        if (skin) out.skin = skinOf(out, { W, x0, y0, w: wide, h: tall }, facts, noise, seed, RADIUS);
         return out;
+
+        /** The usual warmth around a place of the window, for its water. */
+        function warmthAt(i, r) {
+            const x = ((x0 + i + 0.5) / W * cover.w - 0.5 + cover.w) % cover.w, y = Math.max(0, Math.min(cover.h - 1.001, (y0 + r + 0.5) / H * cover.h - 0.5));
+            const left = Math.floor(x), top = Math.floor(y), fx = x - left, fy = y - top, right = (left + 1) % cover.w;
+            const a = top * cover.w, b = a + cover.w, { warm } = climate;
+            return (1 - fy) * ((1 - fx) * warm[a + left % cover.w] + fx * warm[a + right]) + fy * ((1 - fx) * warm[b + left % cover.w] + fx * warm[b + right]);
+        }
 
         /** Fills `bank` with the distance to the nearest river and its size. */
         function riverAt(u, v) {
@@ -275,6 +319,7 @@ export function groundOf(relief, seed = 7) {
             const a = j * GRID + (i + GRID) % GRID, b = j * GRID + (i + 1) % GRID;
             bank[0] = (1 - fy) * ((1 - fx) * river.far[a] + fx * river.far[b]) + fy * ((1 - fx) * river.far[a + GRID] + fx * river.far[b + GRID]);
             bank[1] = river.size[fx < 0.5 ? a : b];
+            bank[2] = (1 - fy) * ((1 - fx) * river.wide[a] + fx * river.wide[b]) + fy * ((1 - fx) * river.wide[a + GRID] + fx * river.wide[b + GRID]);
         }
 
         /** The biome that weighs most around a place, its borders bent by the noise. Fills `sky` with its warmth and rain. */
