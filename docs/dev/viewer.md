@@ -174,6 +174,12 @@ under every town that ever stands, at the height `town/groundAt.ts` finds, so th
 `mooring.ts` moves ports, by 95 km at most, onto the shore of the fine ground, on every map. `town/arrivals.ts` leads the
 roads of the map to the nearest gate or street.
 
+`early.ts` knows who lived on the land before the realms and beside them. A world made with early centuries has their
+groups in `authored.origins.groups`. For any other world with origins it gives each inhabited place its groups, which
+move about until a realm claims the ground, and finds where they met. `EarlyOnMap.tsx` draws them as patches of
+colour and marks, and `CampsInRelief.tsx` as camps in 3D. `town/camp.ts` builds a camp, and `historia-camps.js` puts
+each tent on the ground under it, so nothing is levelled.
+
 The Satellite terrain, the default in 3D, shows the ground as from space. `historia-satellite.js` colours it in the same
 workers, from the countries around a place, its inferred climate, its height, slope and rivers. The colours carry no
 light: `historia-detail.js` adds the sun of the flat map and the globe. In 3D every terrain is painted without light, and

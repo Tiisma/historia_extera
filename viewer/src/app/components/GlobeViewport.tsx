@@ -8,6 +8,7 @@ import type { Projection, Surface } from '../planetMap';
 import { layoutRealmNames, realmNamesOpacity } from '../realmLabels';
 import { onGlobe } from '../town/onMap.ts';
 import type { LevelPlace, StandingTown } from './TownsInRelief';
+import type { StandingCamp } from './CampsInRelief';
 import { useSharedView, type SteeredGlobe } from './globeSession';
 import { MapControls, MapLabels, RealmLabels, type ViewportProps } from './MapViewport';
 
@@ -30,6 +31,7 @@ interface Globe extends SteeredGlobe {
   light?(hour: number, clouds: boolean): void;
   level?(places: LevelPlace[]): void;
   towns?(towns: StandingTown[]): void;
+  camps?(camps: StandingCamp[]): void;
 }
 
 export interface Relief {
@@ -206,6 +208,7 @@ export function GlobeViewport({
               },
               level: places => globe!.level!(places),
               show: list => globe!.towns!(list),
+              camp: list => globe!.camps!(list),
               land: base.land,
             },
             // Painted on the ball itself, a road seen from near is a blur as wide as a town.

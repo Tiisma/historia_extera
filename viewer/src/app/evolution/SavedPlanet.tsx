@@ -13,7 +13,7 @@ import './evolution.css';
 
 /** A finished world's planet, and the prehistory simulated on it. Both read the same open
  * planet file, so changing between them never loads it again. */
-export function SavedPlanet({ archive, recipe, sky, show, note, homes, paused, onStartHistory }: {
+export function SavedPlanet({ archive, recipe, sky, show, note, homes, share, paused, onStartHistory }: {
   archive: string;
   recipe: RunParams;
   sky?: SystemSky;
@@ -22,6 +22,7 @@ export function SavedPlanet({ archive, recipe, sky, show, note, homes, paused, o
   note: string;
   /** Where the world's own record puts its first people. */
   homes?: Homes;
+  share?: number;
   paused: boolean;
   onStartHistory: (snapshot: StoneInheritance, terrain: PlanetTerrain) => void;
 }) {
@@ -73,6 +74,7 @@ export function SavedPlanet({ archive, recipe, sky, show, note, homes, paused, o
             eastWestPeriodic={recipe.eastWestPeriodic}
             note={note}
             homes={homes}
+            share={share}
             onStartHistory={snapshot => onStartHistory(snapshot, terrain)}
           />
         </div>

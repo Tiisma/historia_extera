@@ -1,5 +1,6 @@
 import { CAMP_SIZE, culture, distanceKm, type Band, type Contact, type Frame, type Habitat } from './stoneAgeModel.ts';
 import { accessible, connections } from './stoneMigration.ts';
+import { gather, TOGETHER } from './stoneGatherings.ts';
 import { canPractice, PREREQUISITE, SKILLS } from './stoneSkills.ts';
 import { CUSTOM_KINDS, EMPHASES, leanings, renew, unlike } from './traditions.ts';
 
@@ -45,11 +46,20 @@ function network(cells: Habitat[], frame: Frame, moves: Contact[], random: () =>
       if (accessible(cells[i], b.skills, r)) costs.set(id, r.cost);
     }
   }
+  // Those who meet at a gathering know each other, even when neither lives next to the other.
+  const met = new Set<number>();
+  for (const { members } of frame.gatherings ?? []) {
+    for (const [n, a] of members.entries()) for (const b of members.slice(n + 1)) {
+      const id = key(a, b);
+      met.add(id);
+      if (!edges.has(id) && !costs.has(id)) costs.set(id, 1100);
+    }
+  }
   for (const [id, cost] of costs) {
     const from = Math.floor(id / cells.length),
       to = id % cells.length;
     const size = Math.min(frame.bands.get(from)!.people, frame.bands.get(to)!.people);
-    const visit = random() < rate * Math.exp(-cost / 540) * Math.min(1, Math.sqrt(size / 100));
+    const visit = random() < rate * Math.exp(-cost / 540) * Math.min(1, Math.sqrt(size / 100)) + (met.has(id) ? rate * TOGETHER : 0);
     const strength = 0.78 * (past.get(id) ?? 0) + (visit ? 0.22 : 0);
     if (strength > 0.025) edges.set(id, { from, to, strength, migrants: 0 });
   }
@@ -313,8 +323,10 @@ export function evolveCultures(
   moves: Contact[],
   random: () => number,
   exchangeRate = 1,
+  gatherings = true,
 ) {
   for (const [i, b] of frame.bands) adapt(cells[i], b, random);
+  if (gatherings) gather(cells, frame);
   network(cells, frame, moves, random, exchangeRate);
   const circles = exchange(frame);
   diverge(cells, frame, circles);

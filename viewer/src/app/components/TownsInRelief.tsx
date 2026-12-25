@@ -11,6 +11,7 @@ import { solidTown, type Solid } from '../town/solid.ts';
 import { stateAt, type TownState } from '../town/state.ts';
 import { reachOf } from '../town/svg.ts';
 import type { Settlement } from '../types';
+import type { StandingCamp } from './CampsInRelief';
 import type { MapTown, Shown } from './TownsOnMap';
 
 /** A town as it was built for some year, and the picture of the ground it stands on. */
@@ -46,6 +47,7 @@ export interface ReliefView {
   across: (point: { x: number; y: number }, km: number) => { units: number; pixels: number } | null;
   level: (places: LevelPlace[]) => void;
   show: (towns: StandingTown[]) => void;
+  camp: (camps: StandingCamp[]) => void;
   land?: Land;
 }
 

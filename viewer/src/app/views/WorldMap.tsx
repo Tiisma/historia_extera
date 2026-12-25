@@ -17,6 +17,11 @@ import { MapLayer, MapViewport, type OverlayScale } from '../components/MapViewp
 import { WaysOnMap } from '../components/WaysOnMap';
 import TownsOnMap, { type MapTown, type Shown } from '../components/TownsOnMap';
 import TownsInRelief from '../components/TownsInRelief';
+import CampsInRelief, { type CampOnMap } from '../components/CampsInRelief';
+import { EarlyMarks, EarlyPatches } from '../components/EarlyOnMap';
+import { culturePalette, drySpots, earlyOf, groupsAt, meetingsAt, spot, type GroupAt, type MeetingAt } from '../early.ts';
+import { century, originsOf } from '../ancestry.ts';
+import { techniques, type Skill } from '../evolution/stoneSkills.ts';
 import { townWidths, widthsInRelief } from '../town/onMap.ts';
 import { labelFill, type MapNames } from '../mapLabels';
 import { realmPlaces, type RealmName } from '../realmLabels';
@@ -69,6 +74,8 @@ type Hover =
   | { kind: 'landmark'; settlement: Settlement }
   | { kind: 'library'; mark: LibraryMark }
   | { kind: 'house'; mark: HouseMark }
+  | { kind: 'group'; at: GroupAt }
+  | { kind: 'meeting'; at: MeetingAt }
   | { kind: 'region'; region: Region; owner?: EntityId };
 
 /** One drawn stroke in map units. A wrapped link needs two of them. */
@@ -105,6 +112,9 @@ function link(from: Stroke, periodic: boolean): Stroke[] {
 /** What a year shows before the reader asks for the rest of it. */
 const YEAR_EVENTS = 3;
 const noWidths: ReadonlyMap<string, number> = new Map();
+const noCamps: ReadonlySet<string> = new Set();
+/** How wide a line is in the relief when the whole country is in sight. */
+const FAR_LINES = 0.0589;
 
 export function WorldMap({
   world, source, initialYear, episode, active,
@@ -141,6 +151,8 @@ export function WorldMap({
   const [showSettlements, setShowSettlements] = useState(true);
   const [showRuins, setShowRuins] = useState(true);
   const [showHolySites, setShowHolySites] = useState(true);
+  const [showEarly, setShowEarly] = useState(true);
+  const [camped, setCamped] = useState(noCamps);
   const [showTerritory, setShowTerritory] = useState(true);
   const [showRealmNames, setShowRealmNames] = useState(true);
   const [showHarbours, setShowHarbours] = useState(true);
@@ -276,6 +288,29 @@ export function WorldMap({
     [timeline, year, world, showBattles, target],
   );
   const battleList = useMemo(() => [...data.battles].sort((a, b) => a.year - b.year || a.day - b.day), [data.battles]);
+
+  // Those who lived on the land before the realms, and beside them. The finer ground moves them out of its waters.
+  const early = useMemo(() => earlyOf(world), [world]);
+  const cultureHue = useMemo(() => culturePalette(originsOf(world)?.cultures ?? []), [world]);
+  const patched = (lines: number) => (solid ? Math.round(Math.min(1, Math.max(0, lines / FAR_LINES - 0.25)) * 5) / 5 : Math.min(1, 0.45 + 1.5 * lines));
+  const [dry, setDry] = useState<ReadonlyMap<string, Point>>(() => new Map());
+  useEffect(() => {
+    if (!early || !base.land) return;
+    let stopped = false;
+    drySpots(world, base.land, early).then((found) => { if (!stopped) setDry(found); }, console.error);
+    return () => { stopped = true; };
+  }, [world, early, base.land]);
+  const [free, meetings] = useMemo(() => {
+    if (!early) return [[], []];
+    const landed = <T extends Point>(one: T): T => ({ ...one, ...dry.get(spot(one.x, one.y)) });
+    return [groupsAt(early, year).map(landed), meetingsAt(early, year).map(landed)];
+  }, [early, year, dry]);
+  const freePeople = useMemo(() => free.reduce((sum, { people }) => sum + people, 0), [free]);
+  const camps = useMemo<CampOnMap[]>(() => (!showEarly ? [] : [
+    ...free.map(({ group, x, y, people }) => ({ id: `group-${group.id}`, x, y, plan: { life: group.life, people, seed: group.id } })),
+    ...meetings.map(({ meeting, x, y, held, guests, monument }) => ({ id: `meeting-${meeting.id}`, x, y,
+      plan: { life: 'Gathering' as const, people: 0, seed: meeting.id, guests: held ? guests : 0, monument: monument ? meeting.monument!.kind : undefined } })),
+  ]), [showEarly, free, meetings]);
 
   const population = useMemo(() => standing.reduce((sum, { settlement }) => {
     const series = world.seriesFor(settlement.id).find(entry => entry.metric === 'population');
@@ -418,6 +453,15 @@ export function WorldMap({
       }
     }
 
+    if (showEarly) {
+      const near = (hover: Hover, point: Point, radius: number) => {
+        const p = place(point, scale);
+        if (p) considerMap(hover, p.x, p.y, radius);
+      };
+      for (const at of meetings) near({ kind: 'meeting', at }, at, 1.4);
+      for (const at of free) near({ kind: 'group', at }, at, 1.1);
+    }
+
     for (const { battle, x, z } of battles) consider({ kind: 'battle', battle }, x, z, 1.9);
 
     if (within.length > 0) {
@@ -471,6 +515,8 @@ export function WorldMap({
       navigate(`/${hovered.mark.house.id}`);
       return;
     }
+
+    if (hovered.kind === 'group' || hovered.kind === 'meeting') return;
 
     // Clicking bare ground focuses whoever holds it, and clicking the sea clears the focus —
     // which is the gesture people try first and otherwise does nothing at all.
@@ -553,6 +599,21 @@ export function WorldMap({
       project={project}
     />
   );
+  const groupLine = ({ group, people }: GroupAt) => {
+    const origins = originsOf(world);
+    const place = origins?.cultures.find(({ id }) => id === group.culture);
+    const skill = place && techniques[place.skill as Skill]?.[language === 'fr' ? 'fr' : 'en'];
+    return [
+      tr('groupSize', { people }),
+      place && tr('peopleSince', { years: century(place.before + year - startYear).toLocaleString(numberLocale(language)) }),
+      skill && tr('knownFor', { skill: skill.toLocaleLowerCase(language) }),
+    ].filter(Boolean).join(' · ');
+  };
+  const meetingLine = ({ meeting, held, guests }: MeetingAt) => [
+    tr(`meeting${meeting.kind}`),
+    held ? tr('groupsMeet', { groups: guests, season: tr(`season${meeting.season}`) }) : tr('nobodyComes', { year: meeting.toYear }),
+    meeting.monument && meeting.monument.year <= year && (meeting.monument.year < startYear ? tr('beforeRecord') : tr('raisedIn', { year: meeting.monument.year })),
+  ].filter(Boolean).join(' · ');
   const toggleFocus = (id: EntityId) => setFocus(id === focus ? null : id);
 
   return (
@@ -577,6 +638,7 @@ export function WorldMap({
             onSelectRealm={toggleFocus}
             towns={(view) => (
               <>
+                {view.relief && early && <CampsInRelief camps={camps} view={view.relief} onShown={setCamped} />}
                 {!solid && view.globe && waysAt(view.globe.lines, view.globe.project)}
                 {view.relief
                   ? <TownsInRelief world={world} towns={planned} ways={ways} widths={showTownPlans ? inRelief : noWidths} year={year} view={view.relief} onShown={setShown} />
@@ -601,6 +663,9 @@ export function WorldMap({
             }
             ground={lines => (
               <>
+                  {showEarly && free.length > 0 && patched(lines) > 0 && (
+                    <EarlyPatches groups={free} wide={0.55} high={1.1} colourOf={cultureHue} strength={patched(lines)} />
+                  )}
                   {showTerritory &&
                     shapes.map((realm) => (
                       <path
@@ -680,6 +745,7 @@ export function WorldMap({
           >
             {scale => (
                 <MapLayer periodic={periodic && !round}>
+                  {showEarly && early && <EarlyMarks groups={free} meetings={meetings} scale={scale} hidden={camped} colourOf={cultureHue} />}
                   {/* Ruins, under the living dots. A mark rather than a circle, so an empty place can
                       never be read as an inhabited one at a glance, and in plain ink rather than a
                       realm colour, because a ruin belongs to nobody. */}
@@ -928,6 +994,18 @@ export function WorldMap({
                     {houseHover(hovered.mark, world, language)}
                   </div>
                 </>
+              ) : hovered.kind === 'group' ? (
+                <>
+                  <div className="text-sm font-medium">{tr(`group${hovered.at.group.life}`)}</div>
+                  <div className="text-[var(--ink-faint)]">{groupLine(hovered.at)}</div>
+                </>
+              ) : hovered.kind === 'meeting' ? (
+                <>
+                  <div className="text-sm font-medium">
+                    {hovered.at.monument ? tr(`monument${hovered.at.meeting.monument!.kind}`) : tr('meetingPlace')}
+                  </div>
+                  <div className="text-[var(--ink-faint)]">{meetingLine(hovered.at)}</div>
+                </>
               ) : (
                 <>
                   <div className="text-sm font-medium">{hovered.region.name}</div>
@@ -985,6 +1063,13 @@ export function WorldMap({
                 people: population.toLocaleString(language),
               })}
             </p>
+            {early && (
+              <p className="mb-2 text-xs text-[var(--ink-soft)]">
+                {tr('freePeople', { groups: free.length.toLocaleString(numberLocale(language)), people: freePeople.toLocaleString(numberLocale(language)) })}
+                <br />
+                {tr('allPeople', { people: (population + freePeople).toLocaleString(numberLocale(language)) })}
+              </p>
+            )}
             {yearEvents.length === 0 ? (
               <p className="text-xs text-[var(--ink-faint)]">{tr('nothingRecorded')}</p>
             ) : (
@@ -1062,6 +1147,7 @@ export function WorldMap({
               <Toggle label={tr('settlements')} on={showSettlements} onChange={setShowSettlements} />
               <Toggle label={tr('townPlans')} on={showTownPlans} onChange={setShowTownPlans} />
               <Toggle label={tr('ruins')} on={showRuins} onChange={setShowRuins} />
+              {early && <Toggle label={tr('firstPeoples')} on={showEarly} onChange={setShowEarly} />}
               <Toggle label={tr('holySites')} on={showHolySites} onChange={setShowHolySites} />
               <Toggle label={tr('harbours')} on={showHarbours} onChange={setShowHarbours} />
               <Toggle label={tr('walls')} on={showWalls} onChange={setShowWalls} />

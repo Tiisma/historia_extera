@@ -4,6 +4,7 @@ import {
   CUSTOM_KINDS, customKindText, customText, describeTradition, EMPHASES, emphasisText, kinOf, languageText, settling,
   settlingText, traditionNames,
 } from './traditions.ts';
+import { monumentText, placeText } from './stoneGatherings.ts';
 import './culture-panel.css';
 
 interface Props {
@@ -283,6 +284,10 @@ export function CulturePanel({ frame, foundations, span, selected, fr, focus, mo
         return fr ? 'Fin de la tradition' : 'Tradition ends';
       case 'custom':
         return (fr ? 'Nouvelle coutume' : 'New custom') + ' · ' + customText[e.custom!][word];
+      case 'gathering':
+        return fr ? 'Premier rassemblement' : 'First gathering';
+      case 'monument':
+        return monumentText[frame.monuments?.find((one) => one.region === e.region)?.kind ?? 'stones'][word];
       case 'management':
         return fr ? 'Gestion des plantes' : 'Plant management begins';
       case 'cultivation':
@@ -311,7 +316,7 @@ export function CulturePanel({ frame, foundations, span, selected, fr, focus, mo
   };
   // Keep rare events visible even when many regions lose the same skill.
   const priority = (e: Memory) =>
-    ['cultivation', 'domestication', 'farming', 'merge', 'extinct', 'split', 'crossing', 'origin'].includes(
+    ['cultivation', 'monument', 'domestication', 'farming', 'merge', 'extinct', 'split', 'crossing', 'origin'].includes(
       e.kind,
     )
       ? 0
@@ -325,6 +330,8 @@ export function CulturePanel({ frame, foundations, span, selected, fr, focus, mo
   // Include an example of each kind before filling the remaining places.
   const examples = new Map<Memory['kind'], Memory>();
   if (selected === null) for (const e of events) if (!examples.has(e.kind)) examples.set(e.kind, e);
+  const gatherings = (frame.gatherings ?? []).filter((one) => selected === null || one.members.includes(selected))
+    .sort((a, b) => a.since - b.since);
   const recent = [...new Set([...examples.values(), ...events])]
     .slice(0, selected === null ? limit : events.length)
     .sort((a, b) => b.year - a.year || priority(a) - priority(b));
@@ -385,6 +392,26 @@ export function CulturePanel({ frame, foundations, span, selected, fr, focus, mo
               ? 'Événements'
               : 'Events'}
       </small>
+      {gatherings.length > 0 && (
+        <details className="he-ties" open={selected !== null}>
+          <summary>
+            {fr ? 'Rassemblements' : 'Gatherings'} · {fmt(gatherings.length)}
+          </summary>
+          {gatherings.slice(0, 40).map((one) => {
+            const mark = frame.monuments?.find(({ region: at }) => at === one.region);
+            const people = one.members.reduce((sum, i) => sum + (frame.bands.get(i)?.people ?? 0), 0);
+            return (
+              <button key={one.region} type="button" onClick={() => focus(one.region)}>
+                {region(one.region)} ↗{mark && ' · ' + monumentText[mark.kind][word]}
+                <small>
+                  {placeText[one.place][word]} · {one.members.length} {fr ? 'régions' : 'regions'} · {fmt(people)}{' '}
+                  {fr ? 'personnes à portée' : 'people within reach'} · {fr ? 'depuis l’an ' : 'since year '}{fmt(one.since)}
+                </small>
+              </button>
+            );
+          })}
+        </details>
+      )}
       {causes.size > 0 && (
         <div className="he-lineage-losses">
           <strong>{fr ? 'Dépeuplement' : 'Depopulation'}</strong>
