@@ -1,3 +1,4 @@
+import { joined, type Arrival } from './arrivals.ts';
 import type { Climate } from './facts.ts';
 import type { House } from './houses.ts';
 import { seedOf, type Layout } from './layout.ts';
@@ -129,9 +130,44 @@ function crown(pointed: boolean, turn: number): string {
   return `<path d="${edge}Z" stroke-width="0.16"/><path d="${leaves}" fill="none" stroke-width="0.08" stroke-opacity="0.7"/>`;
 }
 
+/** The sea from corner to corner, the line of the coast, how far its shallows reach, and the land that lies on the sea. */
+function seaside({ country: { shore }, facts }: Layout, reach: number) {
+  const out = facts.water.sea ?? 0;
+  const inland = scale({ x: Math.cos(out), y: Math.sin(out) }, -reach * 4);
+  const along = scale(norm(subtract(shore[shore.length - 1], shore[0])), reach * 4);
+  const [first, last] = [subtract(shore[0], along), add(shore[shore.length - 1], along)];
+  return {
+    coast: rounded(shore, 6),
+    depth: Math.min(30, reach * 0.35),
+    ground: rounded([first, ...shore, last, add(last, inland), add(first, inland)], 6, true),
+  };
+}
+
+const everywhere = (reach: number) => `M${n(-reach * 2)} ${n(-reach * 2)}h${n(reach * 4)}v${n(reach * 4)}h${n(-reach * 4)}Z`;
+
+function ploughed(layout: Layout, paint: Paint, fine: boolean): string {
+  return paint.fields.map((hue, turn) => {
+    const mine = layout.country.fields.filter((_, i) => (i * 7 + Math.floor(i / 3)) % paint.fields.length === turn);
+    const shapes = mine.map(({ shape }) => rounded(shape, 1.6, true)).join('');
+    const land = el(shapes, `fill="${hue}" stroke="${paint.furrow}" stroke-opacity="0.55" stroke-width="0.25"`);
+    if (!fine) return land;
+    const furrows = mine.flatMap(({ furrows: lines }) => lines.map((line) => path(line, false))).join('');
+    return land + el(furrows, stroke(paint.furrow, 0.2, ` stroke-opacity="0.75" stroke-linecap="round" stroke-dasharray="${2.6 + turn * 0.4} 0.5 1.3 0.6"`));
+  }).join('');
+}
+
+/** Every river as a line for its banks, and one for its water that runs on into the sea. */
+const flows = ({ plan }: Layout) => plan.rivers.map(({ line, widens }) => {
+  const end = line[line.length - 1];
+  const into = widens ? [...line.slice(0, -1), add(end, scale(norm(subtract(end, line[line.length - 2])), 2.5))] : line;
+  return { edge: rounded(line, 8), water: rounded(into, 8), line };
+});
+
+const woodland = ({ country }: Layout) => country.woods.map((shape) => rounded(shape, 5, true)).join('');
+
 /** Everything the years do not change: the ground, the water, the fields and the trees. */
 function backdrop(layout: Layout, paint: Paint, fine: boolean): { under: string; over: string } {
-  const { plan, country: land, facts } = layout;
+  const { country: land, facts } = layout;
   const random = randomFrom(seedOf(facts.seed, facts.id, -2));
   const reach = reachOf(layout) * 1.45;
   const id = slug(facts.id);
@@ -147,19 +183,12 @@ function backdrop(layout: Layout, paint: Paint, fine: boolean): { under: string;
   // The sea is there first, and the land lies on it.
   const shore = land.shore;
   if (shore.length > 1) {
-    const box = `M${n(-reach * 2)} ${n(-reach * 2)}h${n(reach * 4)}v${n(reach * 4)}h${n(-reach * 4)}Z`;
-    parts.push(el(box, `fill="${paint.deep}"`));
-    const coast = rounded(shore, 6);
-    const depth = Math.min(30, reach * 0.35);
+    const { coast, depth, ground } = seaside(layout, reach);
+    parts.push(el(everywhere(reach), `fill="${paint.deep}"`));
     [1, 0.66, 0.4, 0.2].forEach((far, i) => {
       const hue = [paint.deep, paint.water, paint.water, paint.shallow, paint.shallow];
       parts.push(el(coast, stroke(blend(hue[i + 1], hue[i], [0.45, 0.7, 1, 1][i]), depth * far * 2, ' stroke-linecap="round"')));
     });
-    const out = facts.water.sea ?? 0;
-    const inland = scale({ x: Math.cos(out), y: Math.sin(out) }, -reach * 4);
-    const along = scale(norm(subtract(shore[shore.length - 1], shore[0])), reach * 4);
-    const [first, last] = [subtract(shore[0], along), add(shore[shore.length - 1], along)];
-    const ground = rounded([first, ...shore, last, add(last, inland), add(first, inland)], 6, true);
     if (fine) {
       parts.push(el(rounded(beside(shore, land.seaSide * 2.2), 6), stroke(paint.wave, 0.3, ' stroke-opacity="0.9"')));
       parts.push(el(rounded(beside(shore, land.seaSide * 4.6), 6), stroke(paint.wave, 0.18, ' stroke-opacity="0.6"')));
@@ -167,7 +196,7 @@ function backdrop(layout: Layout, paint: Paint, fine: boolean): { under: string;
     parts.push(el(ground, `fill="${paint.ground}" stroke="${paint.ink}" stroke-width="0.6"`));
     parts.push(el(rounded(beside(shore, -land.seaSide * 0.85), 6), stroke(paint.bank, 1.2)));
   } else {
-    parts.push(el(`M${n(-reach * 2)} ${n(-reach * 2)}h${n(reach * 4)}v${n(reach * 4)}h${n(-reach * 4)}Z`, `fill="${paint.ground}"`));
+    parts.push(el(everywhere(reach), `fill="${paint.ground}"`));
   }
 
   const dry = (v: Point) => shore.length < 2 || !land.inSea(v);
@@ -193,22 +222,10 @@ function backdrop(layout: Layout, paint: Paint, fine: boolean): { under: string;
     parts.push(el(grass, stroke(paint.shadow, 0.13, ' stroke-opacity="0.45" stroke-linecap="round"')));
   }
 
-  for (const [turn, hue] of paint.fields.entries()) {
-    const mine = land.fields.filter((_, i) => (i * 7 + Math.floor(i / 3)) % paint.fields.length === turn);
-    const shapes = mine.map(({ shape }) => rounded(shape, 1.6, true)).join('');
-    parts.push(el(shapes, `fill="${hue}" stroke="${paint.furrow}" stroke-opacity="0.55" stroke-width="0.25"`));
-    if (fine) {
-      const furrows = mine.flatMap(({ furrows: lines }) => lines.map((line) => path(line, false))).join('');
-      parts.push(el(furrows, stroke(paint.furrow, 0.2, ` stroke-opacity="0.75" stroke-linecap="round" stroke-dasharray="${2.6 + turn * 0.4} 0.5 1.3 0.6"`)));
-    }
-  }
+  parts.push(ploughed(layout, paint, fine));
 
   // A river has two banks, a clear middle and a line of light along each side.
-  const flow = plan.rivers.map(({ line, widens }) => {
-    const end = line[line.length - 1];
-    const into = widens ? [...line.slice(0, -1), add(end, scale(norm(subtract(end, line[line.length - 2])), 2.5))] : line;
-    return { edge: rounded(line, 8), water: rounded(into, 8), line };
-  });
+  const flow = flows(layout);
   const rivers = [
     ...flow.map(({ edge }) => el(edge, stroke(paint.bank, riverWidth + 2.2))),
     ...flow.map(({ edge }) => el(edge, stroke(paint.ink, riverWidth + 0.7))),
@@ -218,7 +235,7 @@ function backdrop(layout: Layout, paint: Paint, fine: boolean): { under: string;
   ];
 
   const trees = [...land.canopy, ...land.trees, ...land.orchards].sort((a, b) => a.at.y - b.at.y);
-  const mass = land.woods.map((shape) => rounded(shape, 5, true)).join('');
+  const mass = woodland(layout);
   const over: string[] = [el(mass, `fill="${paint.wood}" stroke="${paint.wood}" stroke-width="2" stroke-linejoin="round"`)];
   if (fine) {
     const shade = trees.map(({ at, size }) =>
@@ -252,23 +269,21 @@ function slopes({ shape, ridge }: House): [Polygon, Polygon] {
   return lit(halves[0]) <= lit(halves[1]) ? halves : [halves[1], halves[0]];
 }
 
-/** The town as a painting: what stands in a year, on the ground it has always had. */
-export function paintedShapes(layout: Layout, state: TownState, fine = true): string {
-  const { plan, houses, temples, castle, lanes } = layout;
-  const paint = paintOf(layout);
-  const { under, over } = backdropOf(layout, paint, fine);
-  const parts = [under];
-
+/** The lanes, the streets, the roads and the market place of a year, and the lines that bridges carry. */
+function trodden(layout: Layout, state: TownState, paint: Paint, arrivals?: readonly Arrival[]): { shapes: string; walked: Polygon[] } {
+  const { plan, lanes } = layout;
+  const parts: string[] = [];
   const way = (d: string, width: number, more = '') =>
     el(d, stroke(paint.roadEdge, width + 0.35, ` stroke-linecap="round"${more}`)) + el(d, stroke(paint.road, width, ` stroke-linecap="round"${more}`));
-  const trodden = lanes.filter(({ from }) => from < state.most).map(({ line }) => path(line, false)).join('');
-  parts.push(way(trodden, 0.62));
+  const small = lanes.filter(({ from }) => from < state.most).map(({ line }) => path(line, false)).join('');
+  parts.push(way(small, 0.62));
 
   const walled = plan.wall !== null && state.walls === 'stand';
   const gates = plan.wall?.gates.length ?? plan.streets.length;
   const used = new Set(state.ways.flatMap((one, i) => (one === 'none' ? [] : [plan.gateOf[i]])));
   const streets = plan.streets.filter((_, i) => (i < gates ? walled || used.has(i) || i === 0 : state.citadel));
-  const roads = plan.roads.flatMap((road, i) => (road && state.ways[i] !== 'none' ? [{ road, state: state.ways[i] }] : []));
+  const own = plan.roads.flatMap((road, i) => (road && state.ways[i] !== 'none' ? [{ road, state: state.ways[i] }] : []));
+  const roads = arrivals ? joined(own, arrivals, reachOf(layout), streets.map(([gate]) => gate), plan.rivers.map(({ line }) => line)) : own;
 
   if (state.market) {
     const place = plan.wards.find((ward) => ward.kind === 'Market' && ward.turn === 0);
@@ -286,6 +301,18 @@ export function paintedShapes(layout: Layout, state: TownState, fine = true): st
     for (const { road, state: kind } of wide) line(rounded(road, 5), kind === 'paved' ? 1.7 : 1.4);
     for (const street of streets) line(rounded(street, 5), 1.5);
   }
+  return { shapes: parts.join(''), walked: [...streets, ...roads.map(({ road }) => road)] };
+}
+
+/** The town as a painting: what stands in a year, on the ground it has always had. */
+export function paintedShapes(layout: Layout, state: TownState, fine = true): string {
+  const { plan, houses, temples, castle } = layout;
+  const paint = paintOf(layout);
+  const { under, over } = backdropOf(layout, paint, fine);
+  const parts = [under];
+
+  const ways = trodden(layout, state, paint);
+  parts.push(ways.shapes);
 
   const planks = (from: Point, to: Point, width: number) => {
     const deck = path([from, to], false);
@@ -298,9 +325,8 @@ export function paintedShapes(layout: Layout, state: TownState, fine = true): st
     }
     return el(deck, stroke(paint.ink, width + 0.45)) + el(deck, stroke('#bd9675', width)) + el(boards, stroke(paint.ink, 0.1, ' stroke-opacity="0.7"'));
   };
-  const walked = [...streets, ...roads.map(({ road }) => road)];
   for (const { from, to } of plan.bridges) {
-    if (walked.some((line) => line.includes(from) && line.includes(to))) parts.push(planks(from, to, 1.7));
+    if (ways.walked.some((line) => line.includes(from) && line.includes(to))) parts.push(planks(from, to, 1.7));
   }
   if (!state.ruins) for (const [from, to] of layout.country.piers) parts.push(planks(from, to, 0.95));
 
@@ -411,4 +437,64 @@ export function townSilhouette(layout: Layout, state: TownState): string {
   if (state.citadel) parts.push(el(paths(layout.castle), `fill="${paint.stone}" stroke="${paint.ink}" stroke-width="0.5"`), line(plan.castle, !state.ruins));
   if (state.walls !== 'none') parts.push(line(plan.wall, state.walls === 'stand'));
   return parts.join('');
+}
+
+/** The colours of a painted plan, taken down to those of the ground around it as seen from space. */
+function fromAbove(paint: Paint, hue: string, sea: string | undefined): Paint {
+  const deep = sea ?? '#17365a';
+  // Trodden ground is lighter than grass and darker than sand and snow.
+  const bright = [1, 3, 5].reduce((sum, at) => sum + parseInt(hue.slice(at, at + 2), 16), 0) > 390;
+  const earth = blend(bright ? '#7d6648' : blend(paint.road, '#6b5a41', 0.45), hue, bright ? 0.5 : 0.72);
+  return {
+    ...paint, ground: hue, deep, water: blend('#3f7488', deep, 0.35), shallow: blend('#5c8f94', deep, 0.55),
+    bank: blend(blend(paint.bank, '#8a7a58', 0.5), hue, 0.55), dark: earth, road: blend(bright ? '#6f5a3e' : '#c2ae88', earth, 0.4), roadEdge: blend(earth, hue, 0.55),
+    fields: paint.fields.map((field) => blend(blend(field, '#4a4a2c', 0.62), hue, 0.6)), furrow: blend('#2f2a1c', hue, 0.55),
+    wood: blend(blend(paint.wood, '#1d2f1c', 0.45), hue, 0.8),
+  };
+}
+
+/**
+ * What lies flat on the ground of a town in a year, for solid houses to stand on: a picture `size` pixels wide of the
+ * square that `reachOf` spans. `hue` is the colour of the country around it, and `sea` that of its water.
+ */
+export function townGround(layout: Layout, state: TownState, hue: string, sea: string | undefined, size: number, arrivals?: readonly Arrival[]): string {
+  const paint = fromAbove(paintOf(layout), hue, sea);
+  const { shore, seaSide } = layout.country;
+  const reach = reachOf(layout);
+  const parts: string[] = [];
+
+  if (shore.length > 1) {
+    const { coast, depth, ground } = seaside(layout, reach);
+    parts.push(el(everywhere(reach), `fill="${paint.deep}"`));
+    // In many thin steps, as the bottom rises without an edge.
+    const steps = 10;
+    for (let i = 1; i <= steps; i++) {
+      const far = 1 - (i - 1) / steps;
+      parts.push(el(coast, stroke(blend(paint.shallow, paint.deep, (i / steps) ** 1.7), depth * far * 1.5, ' stroke-linecap="round"')));
+    }
+    parts.push(el(ground, `fill="${hue}"`), el(rounded(beside(shore, -seaSide * 0.6), 6), stroke(paint.bank, 1.4)));
+  } else {
+    parts.push(el(everywhere(reach), `fill="${hue}"`));
+  }
+
+  parts.push(el(woodland(layout), `fill="${paint.wood}" stroke="${paint.wood}" stroke-width="2" stroke-linejoin="round"`));
+  parts.push(ploughed(layout, paint, true));
+
+  const flow = flows(layout);
+  for (const { edge } of flow) parts.push(el(edge, stroke(paint.bank, riverWidth + 1.8, ' stroke-opacity="0.8"')));
+  for (const { water } of flow) parts.push(el(water, stroke(shore.length > 1 ? paint.shallow : paint.water, riverWidth)));
+  for (const { edge } of flow) parts.push(el(edge, stroke(paint.deep, riverWidth * 0.5, ' stroke-opacity="0.45"')));
+
+  // Where people live the grass is worn away. One path, so that neighbours do not add up.
+  const yards = layout.houses.slice(0, state.most).map(({ shape }) => {
+    const { x, y } = middle(shape);
+    return `M${n(x)} ${n(y)}h0.01`;
+  }).join('');
+  for (const [width, share] of [[8.4, 0.06], [7.6, 0.07], [6.8, 0.08], [6, 0.09], [5.2, 0.1], [4.4, 0.11], [3.6, 0.12]]) {
+    parts.push(el(yards, stroke(paint.dark, width, ` stroke-linecap="round" stroke-opacity="${share}"`)));
+  }
+  parts.push(trodden(layout, state, paint, arrivals).shapes);
+
+  const box = [-reach, -reach, 2 * reach, 2 * reach].map(n).join(' ');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" width="${size}" height="${size}">${parts.join('')}</svg>`;
 }

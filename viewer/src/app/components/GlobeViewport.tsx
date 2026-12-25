@@ -7,6 +7,7 @@ import { mapScale, type Point } from '../mapView';
 import type { Projection, Surface } from '../planetMap';
 import { layoutRealmNames, realmNamesOpacity } from '../realmLabels';
 import { onGlobe } from '../town/onMap.ts';
+import type { LevelPlace, StandingTown } from './TownsInRelief';
 import { useSharedView, type SteeredGlobe } from './globeSession';
 import { MapControls, MapLabels, RealmLabels, type ViewportProps } from './MapViewport';
 
@@ -16,6 +17,8 @@ interface Camera {
   zoom: number;
   /** In pixels. */
   project: Projection['project'];
+  /** Only the relief has it: how many pixels something so many kilometres wide has at a place, if it is in sight. */
+  across?(point: Point, km: number): number | null;
 }
 
 interface Globe extends SteeredGlobe {
@@ -25,6 +28,8 @@ interface Globe extends SteeredGlobe {
   /** Only the relief has it. */
   raise?(times: number): void;
   light?(hour: number, clouds: boolean): void;
+  level?(places: LevelPlace[]): void;
+  towns?(towns: StandingTown[]): void;
 }
 
 export interface Relief {
@@ -194,6 +199,15 @@ export function GlobeViewport({
         <svg viewBox={`0 0 ${camera.width / unit} ${camera.height / unit}`}
           className="pointer-events-none absolute inset-0 h-full w-full">
           {towns?.({
+            relief: camera.across && {
+              across: (point, km) => {
+                const pixels = camera.across!(point, km);
+                return pixels === null ? null : { pixels, units: pixels / unit };
+              },
+              level: places => globe!.level!(places),
+              show: list => globe!.towns!(list),
+              land: base.land,
+            },
             // Painted on the ball itself, a road seen from near is a blur as wide as a town.
             globe: { project: scale.projection!.project, lines: Math.min(1.2, 0.4 * Math.max(1, camera.zoom) ** 0.45) },
             lay: (point, width) => {

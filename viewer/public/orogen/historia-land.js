@@ -3,7 +3,9 @@
 // holds it speaks to it as it does to the globe of historia-map.js. Lengths are in kilometres, and places in fractions of
 // the map from its north-west corner.
 import * as THREE from 'three';
-import { AIR, CLOUD, HIGHEST, SHADOWS, skyOver } from './historia-sky.js';
+import { AIR, CLOUD, HIGHEST, skyOver, SUNLIT } from './historia-sky.js';
+import { levelled } from './historia-level.js';
+import { townsOver } from './historia-towns.js';
 
 const RADIUS = 6371, TILE = 256, PAINTED = 512, CELLS = 64, FIRST = 2, LAST = 12, KEEP = 260, MOST = 130;
 const NEAREST = 4, FARTHEST = 7000, FOV = 45;
@@ -31,7 +33,10 @@ function mount(renderer) {
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;     // the pictures are shown as they were painted
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 1, 1000);
     const shared = { uTall: { value: 6 }, uSteep: { value: 6 }, uHaze: { value: 1000 } };
-    const sky = skyOver(renderer, camera, shared, RADIUS);
+    const sky = skyOver(renderer, camera, shared, RADIUS), towns = townsOver(scene, shared, RADIUS, frameAt);
+    camera.layers.enable(1);        // what is seen and casts no shadow
+    /** Where the ground is level for a town, and whether that has changed. */
+    let sites = [], sited = '';
     const tiles = new Map(), indices = tileIndices();
     let picture, version = 0, dirty = true, clock = 0, finest = FIRST, ordered = '', built = 0;
 
@@ -95,33 +100,38 @@ function mount(renderer) {
         frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
         // The sizes of a texel of the first level, seen from a kilometre off, in pixels.
         const pixels = innerHeight * Math.min(devicePixelRatio || 1, 1.5) / (2 * Math.tan(FOV * Math.PI / 360));
-        const wanted = [], shown = [];
-        let count = 0;
-        const visit = (L, tx, ty, away) => {
-            const texel = 2 * Math.PI * RADIUS / ((1 << L) * TILE), tile = tiles.get(keyOf(L, tx, ty));
+        const wanted = [], shown = [], waiting = [], leaves = [];
+        const leaf = (L, tx, ty) => {
+            const away = sight(L, tx, ty, horizon);
+            return away === null ? null : { L, tx, ty, away, coarse: 2 * Math.PI * RADIUS / ((1 << L) * TILE) / away * pixels, inside: null };
+        };
+        const n = 1 << FIRST;
+        for (let ty = 0; ty < n / 2; ty++) for (let tx = 0; tx < n; tx++) { const one = leaf(FIRST, tx, ty); if (one) leaves.push(one); }
+        // The ground that is coarsest to the eye is parted first, so that where there are too many tiles the far ones stay whole.
+        const part = one => { if (one.L < LAST && one.coarse > 1.7) waiting.push(one); };
+        leaves.forEach(part);
+        for (let count = leaves.length; waiting.length && count < MOST;) {
+            let at = 0;
+            for (let i = 1; i < waiting.length; i++) if (waiting[i].coarse > waiting[at].coarse) at = i;
+            const [one] = waiting.splice(at, 1);
+            one.inside = [0, 1, 2, 3].map(q => leaf(one.L + 1, 2 * one.tx + (q & 1), 2 * one.ty + (q >> 1))).filter(Boolean);
+            count += one.inside.length;
+            one.inside.forEach(part);
+        }
+        const visit = ({ L, tx, ty, away, inside }) => {
+            const tile = tiles.get(keyOf(L, tx, ty)), ready = Boolean(tile?.mesh);
             if (tile) tile.used = ++clock;
             wanted.push({ L, tx, ty, order: 1000 * L + away / RADIUS * 100 });
-            const ready = Boolean(tile?.mesh);
-            if (L < LAST && texel / away * pixels > 1.7 && count < MOST) {
-                const inside = [];
-                for (let q = 0; q < 4; q++) {
-                    const x = 2 * tx + (q & 1), y = 2 * ty + (q >> 1), near = sight(L + 1, x, y, horizon);
-                    if (near !== null) inside.push([x, y, near]);
-                }
-                count += inside.length;
+            if (inside) {
                 const from = shown.length;
                 // A tile gives way only once everything finer that is in view is there.
-                if (inside.map(([x, y, near]) => visit(L + 1, x, y, near)).every(Boolean)) return true;
+                if (inside.map(visit).every(Boolean)) return true;
                 shown.length = from;
             }
             if (ready) shown.push(tile);
             return ready;
         };
-        const n = 1 << FIRST;
-        for (let ty = 0; ty < n / 2; ty++) for (let tx = 0; tx < n; tx++) {
-            const near = sight(FIRST, tx, ty, horizon);
-            if (near !== null) visit(FIRST, tx, ty, near);
-        }
+        leaves.forEach(visit);
         return { wanted, shown };
     }
 
@@ -152,12 +162,14 @@ function mount(renderer) {
             const tile = { L, tx, ty, win, stop: new AbortController(), ticket: { order }, used: ++clock, version: -1 };
             const { land } = picture.base;
             tiles.set(key, tile);
-            land.dig(win, tile.stop.signal, tile.ticket).then(data => {
+            land.dig(win, tile.stop.signal, tile.ticket).then(async data => {
+                // Two cells of a town at least, or the ground cannot follow.
+                const level = await levelled(data, win, sites, RADIUS, 2 * TILE / CELLS);
                 if (tiles.get(key) !== tile) return;
                 tile.data = data;
                 tile.stop = tile.ticket = undefined;
-                tile.high = heightsOf(data);
-                tile.slopes = slopesOf(data, win);
+                tile.high = heightsOf(level);
+                tile.slopes = slopesOf(level, win);
                 finest = Math.max(finest, L);
                 dirty = true;
             }, cause => {
@@ -181,6 +193,13 @@ function mount(renderer) {
         tile.mesh.material.uniforms.uGround.value.dispose();
         tile.mesh.material.uniforms.uSlopes.value.dispose();
         tile.mesh.material.dispose();
+    }
+
+    function dropAll() {
+        for (const tile of tiles.values()) drop(tile);
+        tiles.clear();
+        finest = FIRST;
+        dirty = true;
     }
 
     const sheet = Object.assign(document.createElement('canvas'), { width: PAINTED, height: PAINTED }), ctx = sheet.getContext('2d');
@@ -247,6 +266,17 @@ function mount(renderer) {
             if (above(step) < -0.004 * away * (t < 0.1 ? 1 : 0.2) || step.length() < Math.min(up, RADIUS) - 0.01 * away) return null;
         }
         return { x: (spot.x + 1) / 2 * innerWidth, y: (1 - spot.y) / 2 * innerHeight };
+    }
+
+    /** How many pixels something `km` wide has at a place, or null out of sight. */
+    function across({ x, y }, km) {
+        const u = x / 100, v = y / 100;
+        ball.center.copy(frameAt(u, v).up).multiplyScalar(RADIUS + tall() * heightAt(u, v));
+        ball.radius = km / 2;
+        const away = camera.position.distanceTo(ball.center), over = Math.max(0.1, camera.position.length() - RADIUS);
+        frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        if (away > Math.sqrt(over * (2 * RADIUS + over)) + 3 * km || !frustum.intersectsSphere(ball)) return null;
+        return km / Math.max(away, km / 2) * innerHeight / (2 * Math.tan(FOV * Math.PI / 360));
     }
 
     // ------------------------------------------------------------------------------------------------ steering
@@ -359,15 +389,19 @@ function mount(renderer) {
         /** `picture`: { base, lines }, the surface with its `land` and the image of the lines over it. */
         draw(next) {
             // The same ground under another layer's colours keeps its shape.
-            if (picture?.base.land !== next.base.land) {
-                for (const tile of tiles.values()) drop(tile);
-                tiles.clear();
-                finest = FIRST;
-            }
+            if (picture?.base.land !== next.base.land) dropAll();
             picture = next;
             version++;
             dirty = true;
         },
+        /** Level ground for towns: { x, y, reach, level() }, in hundredths of the map and kilometres. */
+        level(places) {
+            sites = places.map(({ x, y, reach, level }) => ({ u: wrap(x / 100), v: y / 100, reach, level }));
+            const next = sites.map(({ u, v, reach }) => [u, v, reach].join()).join(';');
+            if (next !== sited) dropAll();
+            sited = next;
+        },
+        towns(list) { towns.show(list); dirty = true; },
         point(x, y) {
             const place = pick(x, y);
             return place && { x: place.u * 100, y: place.v * 100 };
@@ -400,17 +434,18 @@ function mount(renderer) {
                 }
                 for (const tile of tiles.values()) tile.shown = false;
                 for (const tile of shown) tile.shown = true;
-                sky.shade(scene, middle, up, 2.4 * eye.far, casters, built + ':' + shown.length);
+                const settled = towns.settle((u, v) => tall() * heightAt(u, v));
+                sky.shade(scene, middle, up, 2.4 * eye.far, casters, [built, shown.length, settled].join(':'));
                 for (const tile of tiles.values()) if (tile.mesh) tile.mesh.visible = tile.shown;
             }
             renderer.clear();
             sky.behind();
             renderer.render(scene, camera);
             sky.before();
-            return { width: innerWidth, height: innerHeight, zoom: Math.max(0.5, WHOLE / eye.far * FROM_GLOBE), project };
+            return { width: innerWidth, height: innerHeight, zoom: Math.max(0.5, WHOLE / eye.far * FROM_GLOBE), project, across };
         },
         /** For tests and curious readers. */
-        state: () => ({ ...eye, ...sky.state(), tiles: tiles.size, shown: [...tiles.values()].filter(tile => tile.mesh?.visible).length,
+        state: () => ({ ...eye, ...sky.state(), tiles: tiles.size, towns: towns.count, shown: [...tiles.values()].filter(tile => tile.mesh?.visible).length,
             waiting: [...tiles.values()].filter(tile => tile.stop).length, finest }),
     });
     window.historiaMap = steered;
@@ -502,35 +537,15 @@ function meshOf({ L, tx, ty, high, slopes }, indices, shared, texture) {
                 vPlace = uv; vUp = up; vAt = at.xyz; vRay = (vec4(seen.xyz, 0.0) * viewMatrix).xyz;
                 gl_Position = projectionMatrix * seen;
             }`,
-        fragmentShader: `${AIR} ${CLOUD}
-            uniform sampler2D uGround, uSlopes, uShade; uniform mat4 uShadeAt; uniform float uTall, uSteep, uHaze, uShadeTexel, uShaded;
+        fragmentShader: `${AIR} ${CLOUD} ${SUNLIT}
+            uniform sampler2D uGround, uSlopes; uniform float uTall, uSteep, uHaze;
             varying vec2 vPlace; varying vec3 vUp, vRay, vAt;
-            /** How much of the sun gets past the ground, from 0 to 1. */
-            float sunAt(vec3 normal) {
-                if (uShaded <= 0.0) return 1.0;
-                vec3 at = (uShadeAt * vec4(vAt + (2.2 * normal + uSun) * uShadeTexel, 1.0)).xyz;
-                vec2 edge = min(at.xy, 1.0 - at.xy);
-                if (min(edge.x, edge.y) <= 0.0) return 1.0;
-                vec2 spot = at.xy * ${SHADOWS.toFixed(1)} - 0.5, part = fract(spot), corner = floor(spot) + 0.5;
-                float lit = 0.0;
-                // Sixteen dots, the outer ones by how far the place lies towards them.
-                for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) {
-                    float wide = (i == -1 ? 1.0 - part.x : i == 2 ? part.x : 1.0) * (j == -1 ? 1.0 - part.y : j == 2 ? part.y : 1.0);
-                    lit += wide * step(at.z, textureLod(uShade, (corner + vec2(i, j)) / ${SHADOWS.toFixed(1)}, 0.0).r);
-                }
-                return mix(1.0, lit / 9.0, uShaded * smoothstep(0.0, 0.08, min(edge.x, edge.y)));
-            }
             void main() {
                 vec3 up = normalize(vUp), ray = normalize(vRay), east = normalize(vec3(up.z, 0.0, -up.x)), north = cross(up, east);
                 vec4 lie = texture2D(uSlopes, vPlace);
                 vec3 tilt = east * lie.x + north * lie.y, normal = normalize(up - uSteep * tilt);
-                float high = dot(up, uSun), far = length(vRay), day = dayAt(up);
-                float sun = smoothstep(-0.02, 0.07, high) * sunAt(normalize(up - uTall * tilt));
-                if (uCloudy > 0.0) sun *= 1.0 - 0.5 * uCloudy * smoothstep(CLEAR, FULL, cloudOver(normalize(vAt + uSun * uCloudHigh / max(0.25, high))));
-                // The eye gets used to a low sun, so the ground does not go dark with it at once.
-                float lit = sun * max(0.0, dot(normal, uSun)) / (0.36 + 0.64 * max(0.0, high));
-                vec3 light = mix(vec3(0.17, 0.19, 0.29), vec3(0.34, 0.37, 0.43), day) * (0.6 + 0.4 * dot(normal, up)) + 0.76 * sunlight(high) * lit;
-                vec3 colour = texture2D(uGround, vPlace).rgb * light;
+                float high = dot(up, uSun), far = length(vRay), sun;
+                vec3 colour = texture2D(uGround, vPlace).rgb * lightOn(vAt, up, normal, normalize(up - uTall * tilt), sun);
                 if (lie.z > 0.01) {
                     // The sun in the water, and the sky where it is seen from low.
                     float glint = max(0.0, dot(up, normalize(uSun - ray)));

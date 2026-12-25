@@ -521,16 +521,35 @@ function join(pieces: readonly Point[][], period: number): Point[] {
   return out;
 }
 
-/** The stretches as public/orogen/historia-ways.js takes them: in fractions of the world, the oldest first, and the towns. */
-export function linesOf(world: World, { stretches }: Ways) {
+/**
+ * The stretches as public/orogen/historia-ways.js takes them: in fractions of the world, the oldest first, and the towns.
+ * `moved` has the towns that are seen elsewhere than the ways found them, by their place in the export.
+ */
+export function linesOf(world: World, { stretches }: Ways, moved: ReadonlyMap<string, Point> = new Map()) {
   const { settlements, world: { minX, minZ, width, height } } = world.export;
   const born = (stretch: Stretch) => Math.min(...stretch.uses.map(({ from }) => from));
   const order = stretches.map((_, i) => i).sort((a, b) => born(stretches[a]) - born(stretches[b]) || a - b);
   const flat = (points: readonly Point[]) => Float32Array.from(points.flatMap(({ x, z }) => [(x - minX) / width, (z - minZ) / height]));
+  const name = (at: Point, turn: number) => `${(at.x - turn * width).toFixed(3)},${at.z.toFixed(3)}`;
+  const now = new Map(settlements.flatMap((town) => {
+    const to = moved.get(`${town.x},${town.z}`);
+    return to ? [[name(drawnAt(world, town), 0), to] as const] : [];
+  }));
+  // An end goes with its town, also when it lies a turn further round.
+  const end = (at: Point) => {
+    for (const turn of [0, 1, -1]) {
+      const to = now.get(name(at, turn));
+      if (to) return { x: to.x + turn * width, z: to.z };
+    }
+    return at;
+  };
   return {
     order,
-    lines: order.map((i) => ({ kind: stretches[i].kind, points: flat(stretches[i].line) })),
-    towns: flat(settlements.map((town) => drawnAt(world, town))),
+    lines: order.map((i) => {
+      const { kind, line } = stretches[i];
+      return { kind, points: flat(line.map((at, k) => (k === 0 || k === line.length - 1 ? end(at) : at))) };
+    }),
+    towns: flat(settlements.map((town) => moved.get(`${town.x},${town.z}`) ?? drawnAt(world, town))),
   };
 }
 
