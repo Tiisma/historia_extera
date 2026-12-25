@@ -51,6 +51,19 @@ test('farming begins somewhere, spreads to the neighbours and feeds more people'
   assert.deepEqual(stone.bands, bands, 'the Stone Age keeps its last frame');
 });
 
+test('those whom fields feed leave the wild alone', () => {
+  const cells = habitats(planet(), true);
+  const stone = found(emergence(cells, 5));
+  for (let i = 0; i < 100; i++) century(cells, stone, 5);
+  const [region] = stone.bands.keys();
+  const game = (grown: number) => {
+    const frame = structuredClone(stone);
+    century(cells, frame, 5, { agriculture: false, grown: () => grown });
+    return frame.stocks.get(region)!.game;
+  };
+  assert.ok(game(100_000) > game(0));
+});
+
 test('the first people appear inside the window and every culture has its ancestors', () => {
   const window = { west: 40 / COLUMNS, north: 26 / ROWS, width: 5 / COLUMNS, height: 10 / ROWS, turned: false };
   const origins = findOrigins(planet(), window, 9, 'p', 200);

@@ -1,10 +1,12 @@
-import { describe, type Frame, type Memory, type Shock } from './stoneAgeModel.ts';
+import { describe, type Frame, type Memory, type Motive, type Shock } from './stoneAgeModel.ts';
+import { CHARACTER, characters, type Trait } from './stoneCharacter.ts';
 import { SKILLS, techniques } from './stoneSkills.ts';
 import {
   CUSTOM_KINDS, customKindText, customText, describeTradition, EMPHASES, emphasisText, kinOf, languageText, settling,
   settlingText, traditionNames,
 } from './traditions.ts';
 import { monumentText, placeText } from './stoneGatherings.ts';
+import { STRAIT_KM } from './stoneRoutes.ts';
 import './culture-panel.css';
 
 interface Props {
@@ -18,7 +20,18 @@ interface Props {
   colour: (id: number) => string;
 }
 
-const losses: Record<Shock | 'scarcity', [string, string]> = {
+// French agreement: « fort partage », but « forte piété ».
+const MASCULINE = new Set<Trait>(['wanderlust', 'trade', 'learning', 'sharing']);
+const motives: Record<Motive, [string, string]> = {
+  growth: ['Growing numbers', 'Croissance'],
+  depletion: ['Depleted land', 'Terres épuisées'],
+  climate: ['Ice age', 'Glaciation'],
+  disaster: ['Disaster', 'Catastrophe'],
+  explore: ['Exploration', 'Exploration'],
+};
+const losses: Record<Shock | 'scarcity' | 'moved' | 'ice', [string, string]> = {
+  moved: ['Everyone moved on', 'Tous sont partis'],
+  ice: ['Deep cold', 'Froid extrême'],
   cold: ['Cold snap', 'Vague de froid'],
   prey: ['Prey shortage', 'Manque de gibier'],
   drought: ['Drought', 'Sécheresse'],
@@ -76,6 +89,33 @@ export function CulturePanel({ frame, foundations, span, selected, fr, focus, mo
         stack.push({ id: descendants[k], depth: item.depth + 1 });
     }
     const ties = frame.contacts.filter((e) => selected === null || e.from === selected || e.to === selected);
+    // The strongest leanings, in either direction, make a people recognizable.
+    const temperament = (character: ArrayLike<number>) =>
+      CHARACTER.map((key, i) => ({ key, value: character[i] }))
+        .filter((c) => Math.abs(c.value - 0.5) >= 0.12)
+        .sort((a, b) => Math.abs(b.value - 0.5) - Math.abs(a.value - 0.5))
+        .slice(0, 2)
+        .map(({ key, value }) => {
+          const name = characters[key].name[fr ? 1 : 0].toLowerCase();
+          const high = !fr ? 'high ' : MASCULINE.has(key) ? 'fort ' : 'forte ';
+          return (value > 0.5 ? high : fr ? 'faible ' : 'low ') + name;
+        })
+        .join(', ');
+    const nature = (character: ArrayLike<number>) =>
+      CHARACTER.map((key, i) => (
+        <div key={key} className="he-nature" title={characters[key].effect[fr ? 1 : 0]}>
+          <span>{characters[key].name[fr ? 1 : 0]}</span>
+          <span className="he-nature-bar" aria-hidden="true">
+            <span
+              style={{
+                left: 100 * Math.min(0.5, character[i]) + '%',
+                width: 100 * Math.abs(character[i] - 0.5) + '%',
+              }}
+            />
+          </span>
+          <span>{pct(character[i])}</span>
+        </div>
+      ));
     // What each people does most today, by head. Its name keeps what it did when it first stood apart.
     const works = new Map<number, number[]>();
     for (const b of frame.bands.values()) {
@@ -127,6 +167,7 @@ export function CulturePanel({ frame, foundations, span, selected, fr, focus, mo
                     · {fmt(regions.get(id) ?? 0)} {fr ? 'rég.' : 'reg.'}
                   </>
                 )}
+                {temperament(c.character) && <> · {temperament(c.character)}</>}
               </span>
             </summary>
             {living.has(id) && works.has(id) && (
@@ -162,6 +203,12 @@ export function CulturePanel({ frame, foundations, span, selected, fr, focus, mo
                 )}
               </div>
             )}
+            {!local && (
+              <div className="he-natures">
+                <b>{fr ? 'Caractère à la fondation' : 'Founding character'}</b>
+                {nature(c.character)}
+              </div>
+            )}
             <div className="he-founding">
               <b>{fr ? 'Savoir-faire à la fondation' : 'Founding skills'}</b>
               {Array.from(c.founding, (score, i) => ({ i, score }))
@@ -191,6 +238,12 @@ export function CulturePanel({ frame, foundations, span, selected, fr, focus, mo
     };
     return (
       <div className="he-lineages">
+        {local && (
+          <>
+            <strong>{fr ? 'Caractère' : 'Character'}</strong>
+            <div className="he-natures">{nature(local.character)}</div>
+          </>
+        )}
         {local?.traits && (
           <>
             <strong>{fr ? 'Spécialités de la région' : 'What this region does most'}</strong>
@@ -254,6 +307,10 @@ export function CulturePanel({ frame, foundations, span, selected, fr, focus, mo
   );
   const causes = new Map<keyof typeof losses, number>();
   for (const e of events) if (abandonment(e.kind)) causes.set(e.kind, (causes.get(e.kind) ?? 0) + 1);
+  const reasons = new Map<Motive, number>();
+  for (const e of events)
+    if (e.why && e.migrants && e.from !== undefined && (selected === null || e.from === selected))
+      reasons.set(e.why, (reasons.get(e.why) ?? 0) + e.migrants);
   const title = (e: Memory) => {
     if (abandonment(e.kind))
       return (fr ? 'Dépeuplement' : 'Depopulation') + ' · ' + losses[e.kind][fr ? 1 : 0];
@@ -266,9 +323,12 @@ export function CulturePanel({ frame, foundations, span, selected, fr, focus, mo
         return fr ? 'Premier foyer' : 'First homeland';
       case 'migration':
         return fr ? 'Nouveau foyer' : 'New settlement';
+      case 'raid':
+        return fr ? 'Terres prises de force' : 'Land taken by force';
       case 'arrival':
         return fr ? 'Arrivée' : 'Arrival';
       case 'failed':
+        if (e.reason === 'repelled') return fr ? 'Assaut repoussé' : 'Attack driven off';
         return e.reason === 'shortage'
           ? fr
             ? 'Échec · nourriture insuffisante'
@@ -303,6 +363,7 @@ export function CulturePanel({ frame, foundations, span, selected, fr, focus, mo
       case 'canoe':
         return fr ? 'Début de la pêche en pirogue' : 'Canoe fishing begins';
       case 'crossing':
+        if (e.route && e.route.hop > STRAIT_KM) return fr ? 'Traversée de la haute mer' : 'Open sea crossed';
         return fr ? 'Traversée du détroit' : 'Strait crossed';
       case 'return':
         return fr ? 'Repeuplement' : 'Resettlement';
@@ -316,7 +377,7 @@ export function CulturePanel({ frame, foundations, span, selected, fr, focus, mo
   };
   // Keep rare events visible even when many regions lose the same skill.
   const priority = (e: Memory) =>
-    ['cultivation', 'monument', 'domestication', 'farming', 'merge', 'extinct', 'split', 'crossing', 'origin'].includes(
+    ['cultivation', 'monument', 'domestication', 'farming', 'merge', 'extinct', 'split', 'raid', 'crossing', 'origin'].includes(
       e.kind,
     )
       ? 0
@@ -340,7 +401,13 @@ export function CulturePanel({ frame, foundations, span, selected, fr, focus, mo
       <small>
         {region(e.from!)} → {region(e.region)} · {fmt(e.route.km)} km ·{' '}
         {e.route.sea
-          ? fmt(e.route.sea) + (fr ? ' km en mer' : ' km at sea')
+          ? fmt(e.route.sea) +
+            (fr ? ' km en mer' : ' km at sea') +
+            (e.route.hop < e.route.sea
+              ? fr
+                ? ` (${fmt(e.route.hop)} km au plus d’une traite)`
+                : ` (${fmt(e.route.hop)} km longest hop)`
+              : '')
           : e.route.coastal
             ? fr
               ? 'littoral'
@@ -355,6 +422,7 @@ export function CulturePanel({ frame, foundations, span, selected, fr, focus, mo
         {fr ? (e.returned === 1 ? 'retour' : 'retours') : 'returned'} · {fmt(e.deaths!)}{' '}
         {fr ? 'décès' : 'died'} · {fmt(e.stops!)}{' '}
         {fr ? (e.stops === 1 ? 'halte' : 'haltes') : e.stops === 1 ? 'stop' : 'stops'}
+        {e.why && ' · ' + motives[e.why][fr ? 1 : 0]}
       </small>
     );
   return (
@@ -411,6 +479,18 @@ export function CulturePanel({ frame, foundations, span, selected, fr, focus, mo
             );
           })}
         </details>
+      )}
+      {reasons.size > 0 && (
+        <div className="he-lineage-motives">
+          <strong>{fr ? 'Pourquoi on part' : 'Why people left'}</strong>
+          {[...reasons]
+            .sort((a, b) => b[1] - a[1])
+            .map(([why, n]) => (
+              <span key={why}>
+                {motives[why][fr ? 1 : 0]} {fmt(n)}
+              </span>
+            ))}
+        </div>
       )}
       {causes.size > 0 && (
         <div className="he-lineage-losses">

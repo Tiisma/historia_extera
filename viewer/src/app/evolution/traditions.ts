@@ -1,4 +1,4 @@
-import { hasFish, index, type Skill } from './stoneSkills.ts';
+import { hasFish, index, SKILLS, type Skill } from './stoneSkills.ts';
 import type { Band, Culture, Habitat } from './stoneAgeModel.ts';
 
 // What tells one Stone Age tradition from another: the work it leans towards, and customs it was
@@ -61,14 +61,15 @@ const taught: Record<Emphasis, Skill[]> = {
   seafaring: ['watercraft', 'navigation'],
   healing: ['herbalism'],
 };
-const teacher: number[] = [];
-EMPHASES.forEach((emphasis, k) => taught[emphasis].forEach((skill) => { teacher[index[skill]] = k; }));
+// By name, not by index: these modules import each other, and the skills may not have been numbered yet.
+const teacher = {} as Record<Skill, number>;
+EMPHASES.forEach((emphasis, k) => taught[emphasis].forEach((skill) => { teacher[skill] = k; }));
 
 /** The young learn first what their elders do most. The time comes from everything else, so the mean stays 1. */
 export function attention(traits: readonly number[] | undefined, skill: number) {
   if (!traits || traits.length !== EMPHASES.length) return 1;
   const mean = traits.reduce((sum, x) => sum + x, 0) / traits.length;
-  return Math.max(0.75, Math.min(1.35, 1 + 0.6 * (traits[teacher[skill]] - mean)));
+  return Math.max(0.75, Math.min(1.35, 1 + 0.6 * (traits[teacher[SKILLS[skill]]] - mean)));
 }
 
 /** Neighbours who live unalike marry and winter together less. 0 for the same life, 1 for the most unlike. */

@@ -72,7 +72,7 @@ export function lifeOf(cells: Habitat[], age: FarmingAge, region: number, seed: 
   const band = age.frame.bands.get(region);
   if (!band) return 'gathering';
   const { crops, herds } = fed(cells[region], age.husbandry.get(region));
-  const wild = foodSupply(cells[region], band.skills, age.frame.year, seed).total;
+  const wild = foodSupply(cells[region], band.skills, age.frame.year, seed, age.frame.stocks.get(region)).total;
   if (crops >= herds && crops > wild) return 'farming';
   return herds > wild ? 'herding' : 'gathering';
 }
@@ -134,7 +134,8 @@ export function farmingCentury(cells: Habitat[], age: FarmingAge, seed: number) 
         continue;
       }
       // Nobody to learn it from: crowded, skilled gatherers on good ground sometimes begin alone.
-      const crowding = band.people / Math.max(1, foodSupply(cell, band.skills, frame.year, seed).total);
+      const wild = foodSupply(cell, band.skills, frame.year, seed, frame.stocks.get(region)).total;
+      const crowding = band.people / Math.max(1, wild);
       const ground = Math.min(1, potential(cell)[practice] / (practice === 'crops' ? 40 : 2));
       if (chance < 0.0015 * ground * band.skills[skill.foraging] * Math.min(1, crowding)) {
         now[practice] = 0.05;

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import test from 'node:test';
+import { promisify } from 'node:util';
 import { found, stoneAge, type Frame, type Habitat } from './evolution/stoneAgeModel.ts';
 import { evolveCultures } from './evolution/stoneCulture.ts';
 import { index, practice, SKILLS } from './evolution/stoneSkills.ts';
@@ -33,7 +36,7 @@ test('people learn faster what they do most, and slower the rest', () => {
   assert.equal(attention([0.9, 0, 0, 0], index.fishing), 1, 'an older census teaches everybody alike');
   const learn = (skill: number) => {
     const skills = new Float32Array(SKILLS.length).fill(0.4);
-    practice(cell({ coast: true }), skills, 100, 0, -1, () => 1, (k) => attention(traits, k));
+    practice(cell({ coast: true }), skills, 100, 0, -1, () => 1, undefined, 1, undefined, undefined, (k) => attention(traits, k));
     return skills[skill];
   };
   const alike = new Float32Array(SKILLS.length).fill(0.4);
@@ -116,10 +119,18 @@ test('a tradition is named by its people and described by its work, and an old c
 });
 
 test('looking back shows the customs of that time', () => {
-  const cells = [cell({ neighbors: [1] }), cell({ neighbors: [0] })];
+  const cells = [cell({ neighbors: [1], wild: 1, fish: 0.5 }), cell({ neighbors: [0], wild: 1, fish: 0.5 })];
   const age = stoneAge(cells, { origin: 0, seed: 3, learning: [0, 1] });
   const before = structuredClone(age(1).cultures);
   age(100);
   assert.deepEqual(age(1).cultures, before);
   assert.notDeepEqual(age(100).cultures[0].customs, before[0].customs);
+});
+
+test('the Stone Age modules import each other, and any of them can be loaded first', async () => {
+  const folder = new URL('./evolution/', import.meta.url);
+  const modules = readdirSync(folder).filter((name) => /^(stone\w+|traditions)\.ts$/.test(name));
+  assert.ok(modules.length > 8);
+  await Promise.all(modules.map((name) =>
+    promisify(execFile)(process.execPath, ['--input-type=module', '-e', `await import('${new URL(name, folder)}')`])));
 });

@@ -23,6 +23,7 @@ import {
   IconMap,
   IconPeople,
   IconPerson,
+  IconPlanet,
   IconRoute,
   IconStar,
   IconSwords,
@@ -51,7 +52,10 @@ const KIND_NAV: Partial<Record<EntityKind, string>> = {
 const NAV_GROUPS = [
   {
     label: 'System',
-    items: [{ path: '/cosmology', label: 'Cosmology', Icon: IconStar }],
+    items: [
+      { path: '/cosmology', label: 'Cosmology', Icon: IconStar },
+      { path: '/formation', label: 'Formation', Icon: IconPlanet },
+    ],
   },
   {
     label: 'Chronicle',
