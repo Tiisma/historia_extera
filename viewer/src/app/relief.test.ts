@@ -3,7 +3,7 @@ import test from 'node:test';
 import { levelled } from '../../public/orogen/historia-level.js';
 import { berth } from './mooring.ts';
 import { arrivalsOf, joined } from './town/arrivals.ts';
-import { chooseInRelief, mostWhole, widthsInRelief } from './town/onMap.ts';
+import { chooseInRelief, mostInRelief, mostWhole, widthsInRelief } from './town/onMap.ts';
 
 const RADIUS = 6371;
 
@@ -50,6 +50,8 @@ test('towns in the relief have room, and few are drawn whole', () => {
   const chosen = chooseInRelief(Array.from({ length: 60 }, (_, i) => ({ pixels: i * 10 })));
   assert.ok(chosen.every(({ town }, i) => town.pixels >= 30 && (!i || town.pixels <= chosen[i - 1].town.pixels)));
   assert.equal(chosen.filter(({ detail }) => detail === 'whole').length, mostWhole);
+  // A small computer is given fewer.
+  assert.ok(chooseInRelief(chosen.map(({ town }) => town), true).length < mostInRelief / 2);
 });
 
 test('a road of the world goes on as the nearest road of the plan', () => {

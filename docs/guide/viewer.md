@@ -277,6 +277,13 @@ them off.
 
 **3D** opens the ground itself. Fly low to see towns with their walls and roofs, and choose the hour for the light.
 
+**Picture quality**, under the terrain, sets how much the globe and the 3D view ask of your computer. Automatic starts from
+your graphics card and goes down a level when the picture does not keep up. While the view moves, Medium and Light draw
+fewer pixels, and all of them again once it rests. Light also has harder shadows, plainer clouds and fewer towns in 3D.
+
+The line below names the graphics card in use. A laptop often gives browsers the slower of its two. A page cannot change
+that: choose the faster one for your browser in the graphics settings of the system, then restart the browser.
+
 In a world with written peoples and origins, **First peoples** shows who lived on land no realm held, from the first year on.
 Patches of colour show how the land was peopled, and kin have colours near each other. Zoom in to tell gatherers (tents),
 herders (horns) and farmers (huts) apart, and find the places where they met. In 3D they are camps with their fires.

@@ -278,6 +278,8 @@ export interface ExportMeta {
     initialCivilizations: number;
     /** Present when journeys and marches followed the ground. */
     realWays?: boolean;
+    /** Present when the engine followed the people outside the realms year by year. */
+    earlyCenturies?: boolean;
     terrainSource: string;
     unsupportedReason?: string;
   };

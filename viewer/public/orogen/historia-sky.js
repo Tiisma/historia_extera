@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 
 const DEGREE = Math.PI / 180, CLOUDS = 2048;
-/** The dots of the shadows' picture, a side. */
-export const SHADOWS = 2048;
+/** Shadows are drawn again once the view has gone so many of their dots, and `WAIT_MS` after the last time for new ground. */
+const STRIDE = 48, WAIT_MS = 150;
 /** The highest ground, and how high the clouds are for each time the ground is raised. */
 export const HIGHEST = 9;
 const cloudsAt = tall => 2 + 3.2 * tall;
@@ -45,19 +45,26 @@ export const CLOUD = `
 
 /** The light on a place at `at`, whose up is given: from the sky, and from the sun where neither ground nor cloud is before it. */
 export const SUNLIT = `
-    uniform sampler2D uShade; uniform mat4 uShadeAt; uniform float uShadeTexel, uShaded;
+    uniform sampler2D uShade; uniform mat4 uShadeAt; uniform float uShadeTexel, uShaded, uShades; uniform bool uSoft;
     /** How much of the sun gets past the ground, from 0 to 1. */
     float sunAt(vec3 at, vec3 normal) {
         if (uShaded <= 0.0) return 1.0;
         vec3 spotAt = (uShadeAt * vec4(at + (2.2 * normal + uSun) * uShadeTexel, 1.0)).xyz;
         vec2 edge = min(spotAt.xy, 1.0 - spotAt.xy);
         if (min(edge.x, edge.y) <= 0.0) return 1.0;
-        vec2 spot = spotAt.xy * ${SHADOWS.toFixed(1)} - 0.5, part = fract(spot), corner = floor(spot) + 0.5;
+        vec2 spot = spotAt.xy * uShades - 0.5, part = fract(spot), corner = floor(spot) + 0.5;
         float lit = 0.0;
+        if (!uSoft) {
+            for (int j = 0; j <= 1; j++) for (int i = 0; i <= 1; i++) {
+                float wide = (i == 0 ? 1.0 - part.x : part.x) * (j == 0 ? 1.0 - part.y : part.y);
+                lit += wide * step(spotAt.z, textureLod(uShade, (corner + vec2(i, j)) / uShades, 0.0).r);
+            }
+            return mix(1.0, lit, uShaded * smoothstep(0.0, 0.08, min(edge.x, edge.y)));
+        }
         // Sixteen dots, the outer ones by how far the place lies towards them.
         for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) {
             float wide = (i == -1 ? 1.0 - part.x : i == 2 ? part.x : 1.0) * (j == -1 ? 1.0 - part.y : j == 2 ? part.y : 1.0);
-            lit += wide * step(spotAt.z, textureLod(uShade, (corner + vec2(i, j)) / ${SHADOWS.toFixed(1)}, 0.0).r);
+            lit += wide * step(spotAt.z, textureLod(uShade, (corner + vec2(i, j)) / uShades, 0.0).r);
         }
         return mix(1.0, lit / 9.0, uShaded * smoothstep(0.0, 0.08, min(edge.x, edge.y)));
     }
@@ -114,11 +121,16 @@ const screen = (vertexShader, fragmentShader, uniforms, more) => {
  */
 export function skyOver(renderer, camera, shared, radius) {
     const flat = new THREE.Camera(), sun = new THREE.Vector3(0, 1, 0);
-    const target = new THREE.WebGLRenderTarget(SHADOWS, SHADOWS, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    target.depthTexture = new THREE.DepthTexture(SHADOWS, SHADOWS, THREE.UnsignedIntType);
+    const targetOf = dots => {
+        const made = new THREE.WebGLRenderTarget(dots, dots, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+        made.depthTexture = new THREE.DepthTexture(dots, dots, THREE.UnsignedIntType);
+        return made;
+    };
+    let dots = 1024, target = targetOf(dots);
     Object.assign(shared, {
         uSun: { value: sun }, uClouds: { value: null }, uDrift: { value: 0 }, uCloudy: { value: 0 }, uCloudHigh: { value: 1 },
         uShade: { value: target.depthTexture }, uShadeAt: { value: new THREE.Matrix4() }, uShadeTexel: { value: 1 }, uShaded: { value: 0 },
+        uShades: { value: dots }, uSoft: { value: true },
     });
     const seen = {
         uBack: { value: camera.projectionMatrixInverse }, uTurn: { value: camera.matrixWorld }, uFrom: { value: camera.position },
@@ -158,9 +170,9 @@ export function skyOver(renderer, camera, shared, radius) {
         return map.texture;
     };
 
-    const shell = { uShell: { value: 0 }, uNear: { value: new THREE.Vector2() }, uBehind: { value: new THREE.Vector3() } };
+    const shell = { uFolds: { value: 6 }, uShell: { value: 0 }, uNear: { value: new THREE.Vector2() }, uBehind: { value: new THREE.Vector3() } };
     const clouds = screen(alongRays, `${AIR} ${CLOUD} ${NOISE}
-        uniform vec3 uFrom, uBehind; uniform vec2 uNear; uniform float uShell, uHaze; varying vec3 vRay;
+        uniform vec3 uFrom, uBehind; uniform vec2 uNear; uniform float uShell, uHaze; uniform int uFolds; varying vec3 vRay;
         void main() {
             vec3 ray = normalize(vRay); float b = dot(uFrom, ray), inside = b * b - uShell;
             if (inside < 0.0) discard;
@@ -170,7 +182,7 @@ export function skyOver(renderer, camera, shared, radius) {
             float cover = cloudOver(up), fine = 1.0 - smoothstep(500.0, 2600.0, t);
             if (cover < 0.15) discard;
             // Ragged from near, where the weather map is a blur.
-            if (fine > 0.0) cover += fine * 0.62 * (cloth(up * ${(radius / 26).toFixed(1)}, t < 160.0 ? 6 : 4) - 0.5);
+            if (fine > 0.0 && uFolds > 0) cover += fine * 0.62 * (cloth(up * ${(radius / 26).toFixed(1)}, t < 160.0 ? uFolds : min(uFolds, 4)) - 0.5);
             float thick = smoothstep(CLEAR, FULL, cover), high = dot(up, uSun);
             // A side turned from the sun is darker: there is more cloud between them.
             float before = cloudOver(normalize(up + (uSun - up * high) * 0.006));
@@ -191,7 +203,7 @@ export function skyOver(renderer, camera, shared, radius) {
             void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position + up * (tall.x * uTall - tall.y), 1.0); }`,
         fragmentShader: 'void main() {}',
     });
-    let cast = '', hour = 10;
+    let cast = '', casted = '', castAt = -Infinity, hour = 10;
 
     return {
         /** The hour from 0 to 24, and whether there are clouds. */
@@ -199,6 +211,19 @@ export function skyOver(renderer, camera, shared, radius) {
             hour = next;
             shared.uCloudy.value = cloudy ? 1 : 0;
             shared.uDrift.value = hour / 24 * 0.06;
+        },
+        /** What a level of historia-quality.js gives shadows and clouds. */
+        quality({ shades, soft, folds }) {
+            shared.uSoft.value = soft;
+            shell.uFolds.value = folds;
+            if (shades === dots) return;
+            dots = shades;
+            target.depthTexture.dispose();
+            target.dispose();
+            target = targetOf(dots);
+            shared.uShade.value = target.depthTexture;
+            shared.uShades.value = dots;
+            cast = '';
         },
         /** Points the sun, once the camera and what it looks at are in place. */
         aim(frame, latitude) {
@@ -213,19 +238,25 @@ export function skyOver(renderer, camera, shared, radius) {
          * The shadows of the ground within `reach` of a place.
          * @param casters shows the tiles for which it is given true, and no others
          * @param stamp changes with the tiles there are
+         * @returns whether they are to be drawn again, a little later
          */
         shade(scene, place, up, reach, casters, stamp) {
             const high = sun.dot(up);
             shared.uShaded.value = high > 0 ? 1 - THREE.MathUtils.smoothstep(reach, 3500, 7000) : 0;
-            if (shared.uShaded.value === 0) return;
-            // In steps of its own dots, so that the edges of the shadows stay as the reader travels.
-            const wide = 2 ** (Math.ceil(2 * Math.log2(reach)) / 2), texel = 2 * wide / SHADOWS;
+            if (shared.uShaded.value === 0) return false;
+            // In steps of its own dots, so that the edges of the shadows stay as the reader travels, and of many, as they are costly.
+            const wide = 2 ** (Math.ceil(2 * Math.log2(reach)) / 2), texel = 2 * wide / dots, step = STRIDE * texel;
             side.crossVectors(Math.abs(sun.y) < 0.9 ? over.set(0, 1, 0) : over.set(1, 0, 0), sun).normalize();
             over.crossVectors(sun, side);
-            const x = Math.round(place.dot(side) / texel) * texel, y = Math.round(place.dot(over) / texel) * texel, z = place.dot(sun);
-            const key = [x, y, Math.round(z / wide * 8), wide, shared.uTall.value, stamp, ...sun.toArray().map(c => c.toFixed(5))].join();
-            if (key === cast) return;
+            const x = Math.round(place.dot(side) / step) * step, y = Math.round(place.dot(over) / step) * step, z = place.dot(sun);
+            const key = [x, y, Math.round(z / wide * 8), wide, shared.uTall.value, ...sun.toArray().map(c => c.toFixed(3))].join();
+            if (key === cast && stamp === casted) return false;
+            // Finer ground changes them little, and comes in many small parts.
+            const now = performance.now();
+            if (key === cast && now - castAt < WAIT_MS) return true;
             cast = key;
+            casted = stamp;
+            castAt = now;
             const back = 2 * wide + shared.uTall.value * HIGHEST / Math.max(0.08, high);
             middle.set(0, 0, 0).addScaledVector(side, x).addScaledVector(over, y).addScaledVector(sun, z);
             lamp.position.copy(middle).addScaledVector(sun, back);
@@ -247,6 +278,7 @@ export function skyOver(renderer, camera, shared, radius) {
             renderer.render(scene, lamp);
             renderer.setRenderTarget(null);
             scene.overrideMaterial = null;
+            return false;
         },
         behind() { renderer.render(air, flat); },
         before() {

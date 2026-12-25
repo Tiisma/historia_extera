@@ -4,11 +4,14 @@
 // the map from its north-west corner.
 import * as THREE from 'three';
 import { AIR, CLOUD, HIGHEST, skyOver, SUNLIT } from './historia-sky.js';
+import { qualityFor } from './historia-quality.js';
 import { levelled } from './historia-level.js';
 import { campsOver } from './historia-camps.js';
 import { townsOver } from './historia-towns.js';
 
-const RADIUS = 6371, TILE = 256, PAINTED = 512, CELLS = 64, FIRST = 2, LAST = 12, KEEP = 260, MOST = 130;
+const RADIUS = 6371, TILE = 256, CELLS = 64, FIRST = 2, LAST = 12;
+/** How long after it moved the view counts as at rest, and is drawn in full. */
+const REST_MS = 170;
 const NEAREST = 4, FARTHEST = 7000, FOV = 45;
 /** How far off the globe shows the same width of country, and how far out it starts, to agree with it on both. */
 const FROM_GLOBE = 0.55, WHOLE = 3.2 * RADIUS;
@@ -31,6 +34,7 @@ const placeOf = p => ({ u: Math.atan2(-p.z, p.x) / (2 * Math.PI) + 0.5, v: 0.5 -
 
 function mount(renderer) {
     renderer.autoClear = false;
+    const quality = qualityFor(renderer);
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;     // the pictures are shown as they were painted
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 1, 1000);
     const shared = { uTall: { value: 6 }, uSteep: { value: 6 }, uHaze: { value: 1000 } };
@@ -39,7 +43,7 @@ function mount(renderer) {
     /** Where the ground is level for a town, and whether that has changed. */
     let sites = [], sited = '';
     const tiles = new Map(), indices = tileIndices();
-    let picture, version = 0, dirty = true, clock = 0, finest = FIRST, ordered = '', built = 0;
+    let picture, version = 0, dirty = true, clock = 0, finest = FIRST, ordered = '', built = 0, seenFrom = '', movedAt = -Infinity;
 
     // ------------------------------------------------------------------------------------------------ the camera
     /** What the camera turns about, how far off it is, its bearing, and its height above the ground as an angle. */
@@ -100,7 +104,7 @@ function mount(renderer) {
     function choose(horizon) {
         frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
         // The sizes of a texel of the first level, seen from a kilometre off, in pixels.
-        const pixels = innerHeight * Math.min(devicePixelRatio || 1, 1.5) / (2 * Math.tan(FOV * Math.PI / 360));
+        const pixels = innerHeight * Math.min(devicePixelRatio || 1, quality.now.pixels) / (2 * Math.tan(FOV * Math.PI / 360));
         const wanted = [], shown = [], waiting = [], leaves = [];
         const leaf = (L, tx, ty) => {
             const away = sight(L, tx, ty, horizon);
@@ -111,7 +115,7 @@ function mount(renderer) {
         // The ground that is coarsest to the eye is parted first, so that where there are too many tiles the far ones stay whole.
         const part = one => { if (one.L < LAST && one.coarse > 1.7) waiting.push(one); };
         leaves.forEach(part);
-        for (let count = leaves.length; waiting.length && count < MOST;) {
+        for (let count = leaves.length; waiting.length && count < quality.now.tiles;) {
             let at = 0;
             for (let i = 1; i < waiting.length; i++) if (waiting[i].coarse > waiting[at].coarse) at = i;
             const [one] = waiting.splice(at, 1);
@@ -180,9 +184,10 @@ function mount(renderer) {
                 console.error(cause);
             });
         }
-        if (tiles.size > KEEP) {
+        const { keep } = quality.now;
+        if (tiles.size > keep) {
             const old = [...tiles].filter(([key, tile]) => !keys.has(key) && tile.L > FIRST).sort((a, b) => a[1].used - b[1].used);
-            for (const [key, tile] of old.slice(0, tiles.size - KEEP)) { drop(tile); tiles.delete(key); }
+            for (const [key, tile] of old.slice(0, tiles.size - keep)) { drop(tile); tiles.delete(key); }
         }
     }
 
@@ -203,22 +208,28 @@ function mount(renderer) {
         dirty = true;
     }
 
-    const sheet = Object.assign(document.createElement('canvas'), { width: PAINTED, height: PAINTED }), ctx = sheet.getContext('2d');
+    const sheets = new Map();
+    const sheetOf = size => {
+        if (!sheets.has(size)) sheets.set(size, Object.assign(document.createElement('canvas'), { width: size, height: size }).getContext('2d'));
+        return sheets.get(size);
+    };
     /** The ground of a tile, and the borders, rivers and roads that cross it. */
     function paint(tile) {
         const { base, lines } = picture, n = 1 << tile.L;
+        // A tile keeps the size it was first painted at.
+        const size = tile.painted ??= quality.now.painted, ctx = sheetOf(size);
         if (tile.data) {
             tile.ground = base.land.paint?.(tile.data, tile.win);
             tile.data = undefined;
         }
-        const part = (image, w, h) => ctx.drawImage(image, tile.tx / n * w, 2 * tile.ty / n * h, w / n, 2 * h / n, 0, 0, PAINTED, PAINTED);
+        const part = (image, w, h) => ctx.drawImage(image, tile.tx / n * w, 2 * tile.ty / n * h, w / n, 2 * h / n, 0, 0, size, size);
         ctx.imageSmoothingQuality = 'high';
-        if (tile.ground) ctx.drawImage(tile.ground, 2, 2, TILE, TILE, 0, 0, PAINTED, PAINTED);
+        if (tile.ground) ctx.drawImage(tile.ground, 2, 2, TILE, TILE, 0, 0, size, size);
         else part(base.surface, base.surface.width, base.surface.height);
         if (lines) part(lines, lines.width, lines.height);
         tile.version = version;
         if (!tile.mesh) {
-            const texture = new THREE.CanvasTexture(sheet);
+            const texture = new THREE.CanvasTexture(ctx.canvas);
             texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
             tile.mesh = meshOf(tile, indices, shared, texture);
             tile.slopes = undefined;
@@ -226,7 +237,7 @@ function mount(renderer) {
             tile.mesh.visible = false;
             scene.add(tile.mesh);
         }
-        // Every tile is painted on the same sheet, so its picture goes to the graphics card at once.
+        // Tiles are painted on the same sheet, so its picture goes to the graphics card at once.
         const texture = tile.mesh.material.uniforms.uGround.value;
         texture.needsUpdate = true;
         renderer.initTexture(texture);
@@ -255,28 +266,34 @@ function mount(renderer) {
     }
 
     const spot = new THREE.Vector3(), step = new THREE.Vector3();
-    function project({ x, y }) {
+    /** What the camera sees now, to ask of later, when it may have moved on. */
+    function seenNow() {
+        const from = camera.position.clone(), lens = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        const field = new THREE.Frustum().setFromProjectionMatrix(lens);
+        return { project: place => project(place, from, lens), across: (place, km) => across(place, km, from, field) };
+    }
+
+    function project({ x, y }, from, lens) {
         const u = x / 100, v = y / 100;
         const ground = frameAt(u, v).up.multiplyScalar(RADIUS + tall() * heightAt(u, v));
-        spot.copy(ground).project(camera);
+        spot.copy(ground).applyMatrix4(lens);
         if (spot.z > 1 || spot.z < -1 || Math.abs(spot.x) > 1.6 || Math.abs(spot.y) > 1.6) return null;
         // Behind a mountain, or beyond the horizon.
-        const away = ground.distanceTo(camera.position), up = ground.length();
+        const away = ground.distanceTo(from), up = ground.length();
         for (let t = 0.02; t < 0.95; t *= 1.35) {
-            step.copy(ground).lerp(camera.position, t);
+            step.copy(ground).lerp(from, t);
             if (above(step) < -0.004 * away * (t < 0.1 ? 1 : 0.2) || step.length() < Math.min(up, RADIUS) - 0.01 * away) return null;
         }
         return { x: (spot.x + 1) / 2 * innerWidth, y: (1 - spot.y) / 2 * innerHeight };
     }
 
     /** How many pixels something `km` wide has at a place, or null out of sight. */
-    function across({ x, y }, km) {
+    function across({ x, y }, km, from, field) {
         const u = x / 100, v = y / 100;
         ball.center.copy(frameAt(u, v).up).multiplyScalar(RADIUS + tall() * heightAt(u, v));
         ball.radius = km / 2;
-        const away = camera.position.distanceTo(ball.center), over = Math.max(0.1, camera.position.length() - RADIUS);
-        frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-        if (away > Math.sqrt(over * (2 * RADIUS + over)) + 3 * km || !frustum.intersectsSphere(ball)) return null;
+        const away = from.distanceTo(ball.center), over = Math.max(0.1, from.length() - RADIUS);
+        if (away > Math.sqrt(over * (2 * RADIUS + over)) + 3 * km || !field.intersectsSphere(ball)) return null;
         return km / Math.max(away, km / 2) * innerHeight / (2 * Math.tan(FOV * Math.PI / 360));
     }
 
@@ -411,22 +428,30 @@ function mount(renderer) {
         },
         render() {
             if (!innerWidth || !innerHeight) return null;
-            const size = [innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 1.5)].join();
+            const now = performance.now();
+            fly(now);
+            const at = [eye.u, eye.v, eye.far, eye.bearing, eye.tilt].join(), moves = at !== seenFrom;
+            if (moves) movedAt = now;
+            seenFrom = at;
+            // While the view moves it has fewer pixels, and all of them again as soon as it rests.
+            const { pixels, moving } = quality.now, ratio = Math.min(devicePixelRatio || 1, pixels) * (now - movedAt < REST_MS ? moving : 1);
+            const size = [innerWidth, innerHeight, ratio].join();
             if (size !== ordered) {
                 ordered = size;
-                renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+                renderer.setPixelRatio(ratio);
                 renderer.setSize(innerWidth, innerHeight, false);
                 dirty = true;
             }
-            fly(performance.now());
-            if (!dirty) return null;
+            const drawn = dirty;
+            if (quality.frame(now, moves && drawn)) sky.quality(quality.now);
+            if (!drawn) return null;
             dirty = false;
             const { horizon, up, middle } = aim();
             if (picture?.base.land) {
                 const { wanted, shown } = choose(horizon);
                 fetchTiles(wanted);
                 // A few pictures a frame. What is already drawn keeps its old lines until its turn comes.
-                const until = performance.now() + 14, due = wanted
+                const until = performance.now() + quality.now.paintMs, due = wanted
                     .map(({ L, tx, ty, order }) => [tiles.get(keyOf(L, tx, ty)), order])
                     .filter(([tile]) => tile?.high && tile.version !== version)
                     .sort(([a, x], [b, y]) => Number(Boolean(a.mesh)) - Number(Boolean(b.mesh)) || x - y);
@@ -439,19 +464,23 @@ function mount(renderer) {
                 for (const tile of shown) tile.shown = true;
                 const settled = towns.settle((u, v) => tall() * heightAt(u, v));
                 camps.settle((u, v) => tall() * heightAt(u, v), `${built}:${shown.length}:${tall()}`);
-                sky.shade(scene, middle, up, 2.4 * eye.far, casters, [built, shown.length, settled].join(':'));
+                if (sky.shade(scene, middle, up, 2.4 * eye.far, casters, [built, shown.length, settled].join(':'))) dirty = true;
                 for (const tile of tiles.values()) if (tile.mesh) tile.mesh.visible = tile.shown;
             }
             renderer.clear();
             sky.behind();
             renderer.render(scene, camera);
             sky.before();
-            return { width: innerWidth, height: innerHeight, zoom: Math.max(0.5, WHOLE / eye.far * FROM_GLOBE), project, across };
+            return { width: innerWidth, height: innerHeight, zoom: Math.max(0.5, WHOLE / eye.far * FROM_GLOBE), ...seenNow() };
         },
+        /** 'auto', 'high', 'medium' or 'low'. */
+        quality(level) { quality.choose(level); sky.quality(quality.now); dirty = true; },
+        drawing: () => ({ level: quality.level, card: quality.card, weak: quality.weak }),
         /** For tests and curious readers. */
-        state: () => ({ ...eye, ...sky.state(), tiles: tiles.size, towns: towns.count, camps: camps.count, shown: [...tiles.values()].filter(tile => tile.mesh?.visible).length,
+        state: () => ({ ...eye, ...sky.state(), quality: quality.level, pixels: renderer.getPixelRatio(), tiles: tiles.size, towns: towns.count, camps: camps.count, shown: [...tiles.values()].filter(tile => tile.mesh?.visible).length,
             waiting: [...tiles.values()].filter(tile => tile.stop).length, finest }),
     });
+    sky.quality(quality.now);
     window.historiaMap = steered;
 }
 
@@ -510,28 +539,36 @@ const rimOf = () => {
 function meshOf({ L, tx, ty, high, slopes }, indices, shared, texture) {
     const n = 1 << L, side = CELLS + 1, count = side * side + 4 * side, centre = frameAt((tx + 0.5) / n, (ty + 0.5) * 2 / n).up.multiplyScalar(RADIUS);
     const position = new Float32Array(3 * count), up = new Float32Array(3 * count), uv = new Float32Array(2 * count), tall = new Float32Array(2 * count);
+    // Every column has one longitude and every row one latitude.
+    const cosines = turn => { const angles = Array.from({ length: side }, (_, k) => turn(k)); return [angles.map(Math.cos), angles.map(Math.sin)]; };
+    const [cl, sl] = cosines(i => (2 * (tx + i / CELLS) / n - 1) * Math.PI), [cp, sp] = cosines(j => (0.5 - (ty + j / CELLS) * 2 / n) * Math.PI);
     const put = (at, i, j, down) => {
-        const { up: d } = frameAt((tx + i / CELLS) / n, (ty + j / CELLS) * 2 / n);
+        const x = cp[j] * cl[i], y = sp[j], z = -cp[j] * sl[i], a = 3 * at, b = 2 * at;
         // From the middle of the tile, as the graphics card's numbers are too short for metres on a planet.
-        position.set([d.x * RADIUS - centre.x, d.y * RADIUS - centre.y, d.z * RADIUS - centre.z], 3 * at);
-        up.set([d.x, d.y, d.z], 3 * at);
-        uv.set([i / CELLS, 1 - j / CELLS], 2 * at);
-        tall.set([high[j * side + i], down], 2 * at);
+        position[a] = x * RADIUS - centre.x; position[a + 1] = y * RADIUS - centre.y; position[a + 2] = z * RADIUS - centre.z;
+        up[a] = x; up[a + 1] = y; up[a + 2] = z;
+        uv[b] = i / CELLS; uv[b + 1] = 1 - j / CELLS;
+        tall[b] = high[j * side + i]; tall[b + 1] = down;
     };
     for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) put(j * side + i, i, j, 0);
     let at = side * side;
     const down = 0.02 * 2 * Math.PI * RADIUS / n;
     for (const corner of rimOf()) for (let k = 0; k < side; k++) { const c = corner(k); put(at++, c % side, Math.floor(c / side), down); }
 
+    // The graphics card has them from the first picture on, and the page needs them no more.
+    const sent = (array, size) => new THREE.BufferAttribute(array, size).onUpload(function () { this.array = null; });
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-    geometry.setAttribute('up', new THREE.BufferAttribute(up, 3));
-    geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    geometry.setAttribute('tall', new THREE.BufferAttribute(tall, 2));
+    geometry.setAttribute('position', sent(position, 3));
+    geometry.setAttribute('up', sent(up, 3));
+    geometry.setAttribute('uv', sent(uv, 2));
+    geometry.setAttribute('tall', sent(tall, 2));
     geometry.setIndex(indices);
+    // three.js sorts by it, and would look for the places that are gone.
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Math.PI * RADIUS / n * Math.SQRT2);
     const lie = new THREE.DataTexture(slopes, TILE, TILE, THREE.RGBAFormat, THREE.HalfFloatType);
     lie.minFilter = lie.magFilter = THREE.LinearFilter;
     lie.needsUpdate = true;
+    lie.onUpdate = () => { lie.image.data = null; lie.onUpdate = null; };
     const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
         uniforms: { ...shared, uGround: { value: texture }, uSlopes: { value: lie } },
         side: THREE.DoubleSide,

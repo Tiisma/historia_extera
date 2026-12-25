@@ -26,7 +26,7 @@ export function chooseCamps(camps: readonly CampOnMap[], view: ReliefView): { ca
   return camps.flatMap((camp) => {
     const seen = view.across(camp, WIDTH);
     return seen && seen.pixels >= FROM ? [{ camp, ...seen }] : [];
-  }).sort((a, b) => b.pixels - a.pixels).slice(0, MOST);
+  }).sort((a, b) => b.pixels - a.pixels).slice(0, view.few ? 18 : MOST);
 }
 
 export default function CampsInRelief({ camps, view, onShown }: {

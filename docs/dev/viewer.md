@@ -187,6 +187,17 @@ light: `historia-detail.js` adds the sun of the flat map and the globe. In 3D ev
 shadows mountains cast, the air, and the clouds, which only the Satellite terrain has. The maps and the 3D view each
 remember their own terrain.
 
+### Keeping up on small computers
+
+- `followCamera.ts` holds the camera the marks over a globe are drawn for. React draws hundreds of SVG marks slower than
+  the globe turns, so they are drawn as often as the computer can bear, and in between their sheet follows with one CSS
+  transform (`follow.ts`). A globe's `render()` must therefore give a `project` that stays as it was in that frame.
+- `historia-quality.js` has the levels and lowers Automatic by the time between frames.
+- `calm.ts` keeps heavy work back until the view rests. `planTown` plans towns in `town/layoutWorker.ts`.
+- Shadows are cast again only once the view has gone 48 of their dots, or for new ground.
+- Tiles drop their arrays once the graphics card has them. three.js must never need them again, hence the given
+  `boundingSphere`.
+
 Realms are held by squares of the world grid. `historia-borders.js` gives each square the shape its ground
 suggests, once per world and in a worker, and `borders.ts` joins the lines of the selected year into realms.
 The squares show only when the ground cannot be drawn. Pointing at the map finds the region by its shape. "Planet evolution" keeps the colours by height. On the globe,

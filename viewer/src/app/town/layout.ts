@@ -1,7 +1,7 @@
 import type { World } from '../store.ts';
 import type { EntityId, Settlement } from '../types.ts';
 import { factsOf, type TownFacts } from './facts.ts';
-import { countryside, type Countryside } from './countryside.ts';
+import { countryside, inSeaOf, type Countryside } from './countryside.ts';
 import { buildHouses, homesFor, keepOn, type House } from './houses.ts';
 import { between, distance, least, middle, type Point, type Polygon } from './watabou/geometry.ts';
 import { plan, type Front, type Plan, type PlanInput } from './watabou/plan.ts';
@@ -150,6 +150,72 @@ export function townLayout(world: World, town: Settlement): Layout {
   let layout = known.get(town.id);
   if (!layout) known.set(town.id, layout = layoutOf(factsOf(world, town)));
   return layout;
+}
+
+/** Facts as they can be sent to a worker: with the inhabitants of every year instead of a function. */
+export type SentFacts = Omit<TownFacts, 'population'> & { people: number[] };
+
+export function sendable({ population, ...facts }: TownFacts): SentFacts {
+  return { ...facts, people: Array.from({ length: Math.max(1, facts.lastYear - facts.founded + 1) }, (_, i) => population(facts.founded + i)) };
+}
+
+/** A plan as a worker can send it, which is without functions, and without the facts the page has already. */
+export type SentLayout = Omit<Layout, 'facts' | 'country'> & { country: Omit<Countryside, 'inSea'> };
+
+/** What the worker makes of them. */
+export function layoutSent({ people, ...sent }: SentFacts): SentLayout {
+  const population = (year: number) => people[Math.min(people.length - 1, Math.max(0, year - sent.founded))];
+  const { facts: _, country: { inSea: __, ...country }, ...layout } = layoutOf({ ...sent, population });
+  return { ...layout, country };
+}
+
+export const received = (sent: SentLayout, facts: TownFacts): Layout =>
+  ({ ...sent, facts, country: { ...sent.country, inSea: inSeaOf(sent.plan) } });
+
+let worker: Worker | undefined, asked = 0;
+const waiting = new Map<number, { resolve: (layout: SentLayout) => void; reject: (cause: Error) => void }>();
+const pending = new WeakMap<World['export'], Map<EntityId, Promise<Layout>>>();
+
+function inWorker(facts: SentFacts): Promise<SentLayout> {
+  if (!worker) {
+    worker = new Worker(new URL('./layoutWorker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data: { id, layout, error } }) => {
+      const one = waiting.get(id);
+      waiting.delete(id);
+      if (layout) one?.resolve(layout);
+      else one?.reject(new Error(error));
+    };
+    worker.onerror = (event) => {
+      for (const { reject } of waiting.values()) reject(new Error(event.message || 'The planner of towns stopped'));
+      waiting.clear();
+      worker?.terminate();
+      worker = undefined;
+    };
+  }
+  return new Promise((resolve, reject) => {
+    waiting.set(++asked, { resolve, reject });
+    worker!.postMessage({ id: asked, facts });
+  });
+}
+
+/** The same plan as `townLayout` gives, without holding up the page. */
+export function planTown(world: World, town: Settlement): Promise<Layout> {
+  const known = knownLayout(world, town.id);
+  if (known) return Promise.resolve(known);
+  const mine = pending.get(world.export) ?? pending.set(world.export, new Map()).get(world.export)!;
+  let plan = mine.get(town.id);
+  if (!plan) {
+    const facts = factsOf(world, town);
+    mine.set(town.id, plan = inWorker(sendable(facts)).then((layout) => {
+      // It may have been planned here in the meantime, and there is one plan of a town.
+      const same = knownLayout(world, town.id);
+      if (same) return same;
+      const made = received(layout, facts);
+      (kept.get(world.export) ?? kept.set(world.export, new Map()).get(world.export)!).set(town.id, made);
+      return made;
+    }).finally(() => mine.delete(town.id)));
+  }
+  return plan;
 }
 
 /** The plan of a town if it was asked for before. */

@@ -8614,8 +8614,38 @@ same.
 **Nothing is made up about an author's people.** Groups have no names, and nothing is told of a country reserved for a
 people that has not appeared yet.
 
+**A written ending ends them too.** In the year a pack's `ending` falls, every group left dies and every meeting place is
+left, so that nobody camps beside the ruins of a world that is over. No event tells it: the ending is its author's.
+
 **Schema 77 stays.** The new fields are optional and appear only with the option, as with real ways.
 
 Measured on one world of 900 years with 712 groups at the start: 846 events, 289 of them in the first 310 years, of which 26
 are Notable. 37 meeting places and 30 monuments. 216 groups joined a realm, 61 merged, 38 split, 1 died out and 558 were
 still living at the end. The file grew by about 1.2 MB before compression.
+
+## Small computers (25 December 2026)
+
+Measured at 948 × 998 pixels on the world of 900 years with 45 towns, in the development server, with the view moving all
+the time. The laptop has two graphics cards, and its browser uses the slow one unless told otherwise.
+
+| Frames a second | Intel UHD 630, before | after | GTX 1050 Ti, before | after |
+|---|---:|---:|---:|---:|
+| Globe, near | 6 | 29 | 17 | 55 |
+| Globe, whole | 22 | 58 | 31 | 59 |
+| 3D, 300 km off | 10 | 51 | 13 | 52 |
+| 3D, 40 km off | 14 | 44 | 19 | 43 |
+
+The memory of the graphics process in 3D went from 1250 MB to between 510 and 650 MB, the latter at the lowest level. With the processor
+slowed four times, at the lowest level, flying near towns went from 49 to 162 frames in six seconds, and the longest
+stop from 2.2 to 0.9 seconds.
+
+**The marks were the cost, not the ground.** Hiding the SVG over the globe took it from 7 to 36 frames a second. No single
+layer was to blame. Drawing the marks on a canvas would have meant a second copy of every symbol, so they stay SVG and
+their sheet follows the ground between drawings. An affine transform is fitted to nine places of the ground. It is exact
+enough for the tenths of a second it stands in, and the marks are drawn anew as soon as the view rests.
+
+**Automatic only goes down.** The time between frames never falls below that of the screen, so it cannot show that there is
+room to spare. The level found is kept for that graphics card, and the reader can always choose another.
+
+**A page cannot choose the graphics card on Windows.** `powerPreference` was tried and had no effect in Edge 159. The page
+names the card instead and says where to change it.

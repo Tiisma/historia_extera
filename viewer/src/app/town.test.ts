@@ -3,7 +3,7 @@ import test from 'node:test';
 import { translationTree } from './i18n/translations.ts';
 import { wayState, type TownFacts } from './town/facts.ts';
 import { homesFor, isSquare, squared } from './town/houses.ts';
-import { layoutOf } from './town/layout.ts';
+import { layoutOf, layoutSent, received, sendable } from './town/layout.ts';
 import { chooseTowns, onGlobe, townWidths } from './town/onMap.ts';
 import { fileName, planFile } from './town/saveSvg.ts';
 import { changesIn, stateAt } from './town/state.ts';
@@ -40,6 +40,17 @@ const middleOf = (shape: Polygon) => middle(shape);
 test('the same town gives the same plan', () => {
   assert.deepEqual(layoutOf(facts()).plan, layoutOf(facts()).plan);
   assert.notDeepEqual(layoutOf(facts()).plan, layoutOf(facts({ id: 'set:2' })).plan);
+});
+
+test('a plan drawn by the worker is the one the page draws', () => {
+  for (const change of [{}, { peak: 4000, population: (year: number) => Math.min(4000, 40 * year) }]) {
+    const given = facts(change);
+    const away = received(structuredClone(layoutSent(structuredClone(sendable(given)))), given);
+    const here = layoutOf(given), written = (layout: unknown) => JSON.parse(JSON.stringify(layout));
+    assert.deepEqual(written(away), written(here));
+    assert.equal(townShapes(away, stateAt(away, 200), engraved('file')), townShapes(here, stateAt(here, 200), engraved('file')));
+    assert.equal(away.country.inSea(away.heart), false);
+  }
 });
 
 test('every size, wall, citadel and water finds a plan in few tries', () => {
