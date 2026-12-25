@@ -6,6 +6,7 @@ import type { World } from '../store';
 import { kindOf, WORLD_KIND_LABELS, type EntityKind } from '../types';
 import {
   IconBolt,
+  IconBook,
   IconChevronLeft,
   IconChevronRight,
   IconCity,
@@ -39,6 +40,7 @@ const KIND_NAV: Partial<Record<EntityKind, string>> = {
   fig: '/fig',
   rel: '/rel',
   hol: '/hol',
+  lib: '/lib',
   art: '/art',
   war: '/war',
   bat: '/war',
@@ -57,6 +59,7 @@ const NAV_GROUPS = [
       { path: '/', label: 'Overview', Icon: IconGlobe },
       { path: '/map', label: 'Map', Icon: IconMap },
       { path: '/timeline', label: 'Timeline', Icon: IconTimeline },
+      { path: '/authored', label: 'Written history', Icon: IconBook },
     ],
   },
   {
@@ -75,6 +78,7 @@ const NAV_GROUPS = [
       { path: '/reg', label: 'Regions', Icon: IconHex },
       { path: '/rte', label: 'Trade', Icon: IconRoute },
       { path: '/hol', label: 'Holy sites', Icon: IconLandmark },
+      { path: '/lib', label: 'Libraries', Icon: IconBook },
     ],
   },
   {
@@ -206,7 +210,7 @@ export function WorldNav({ world, activePath }: { world: World; activePath: stri
           <div key={group.label} className={collapsed ? 'px-1' : 'px-2'}>
             {!collapsed && <div className="he-label px-2 pt-3 pb-1">{tr(group.label)}</div>}
             <ul className="space-y-0.5">
-              {group.items.map((item) => {
+              {group.items.filter((item) => item.path !== '/authored' || world.export.authored).map((item) => {
                 const active = navIsActive(item.path, activePath);
                 return (
                   <li key={item.path}>

@@ -1,5 +1,6 @@
 using HistoryEngine.Core;
 using HistoryEngine.Entities;
+using HistoryEngine.Peoples;
 using HistoryEngine.World;
 
 namespace HistoryEngine.Systems;
@@ -393,6 +394,13 @@ public sealed class Simulator
             // was written in without every recording call having to name one. See OpenStep.
             world.Chronicle.OpenStep(now);
 
+            // A people written down as appearing this year is here before anything acts on it. Not a
+            // system: a world without authored peoples has none to declare in its order.
+            if (season == 0 && year > world.StartYear) world.Peoples?.Open(world, year);
+
+            // Then what is written of this year, so the systems act on a world where it is true.
+            if (season == 0) world.History?.Open(world, year);
+
             // Work that fell due since the last step is resolved before this one's systems run.
             // It already happened — the docket only hands back what is owed at or before now — so
             // the systems should see a world it has been applied to rather than one it is about to
@@ -405,6 +413,12 @@ public sealed class Simulator
 
                 world.Chronicle.EnterSystem(i);
                 _systems[i].Tick(world, now);
+            }
+
+            if (season == calendar.SeasonsPerYear - 1 && LastDay.Falls(world, year))
+            {
+                world.Chronicle.EnterSystem(_systems.Count);
+                LastDay.Fall(world, year);
             }
 
             // Before the next step opens, so the log is settled while it is still this step's.
@@ -475,6 +489,11 @@ public sealed class Simulator
             series.Record(id, Measures.Calamity, year, fortunes.Calamity);
             series.Record(id, Measures.Triumph, year, fortunes.Triumph);
             series.Record(id, Measures.Grievance, year, fortunes.Grievance);
+
+            if (settlement.Literacy is double literacy)
+            {
+                series.Record(id, Measures.Literacy, year, literacy);
+            }
         }
 
         foreach (TradeRoute route in world.ActiveTradeRoutes())
@@ -497,6 +516,9 @@ public static class Measures
     public static readonly Measure Population = new("population", "", MeasureUnit.Count);
 
     public static readonly Measure Traffic = new("traffic", "", MeasureUnit.Fraction);
+
+    /// <summary>Share of a town that could read (#237).</summary>
+    public static readonly Measure Literacy = new("literacy", "", MeasureUnit.Fraction);
 
     public static readonly Measure Weariness = new("weariness", "fortunes", MeasureUnit.Fraction);
     public static readonly Measure Calamity = new("calamity", "fortunes", MeasureUnit.Fraction);

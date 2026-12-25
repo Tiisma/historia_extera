@@ -5,6 +5,7 @@ using System.Text.Json;
 using HistoryEngine.Core;
 using HistoryEngine.Entities;
 using HistoryEngine.Events;
+using HistoryEngine.Peoples;
 using HistoryEngine.Naming;
 using HistoryEngine.Systems;
 using HistoryEngine.Terrain;
@@ -96,12 +97,14 @@ public static class WorldExporter
             Battles: BuildBattles(world),
             Religions: BuildReligions(world),
             HolySites: BuildHolySites(world),
+            Houses: BuildHouses(world),
             Artifacts: BuildArtifacts(world),
             Events: events,
             ClaimTransitions: BuildClaimTransitions(world),
             ClaimStandings: BuildClaimStandings(world),
             Series: BuildSeries(world),
             Narration: narration,
+            Authored: Origins.Of(world),
             Prehistory: world.Config.Prehistory is not { } census ? null : JsonSerializer.SerializeToElement(new
             {
                 census = census.Snapshot,
@@ -711,7 +714,30 @@ public static class WorldExporter
                 Site: settlement.Site,
                 Fortunes: Snapshot(settlement.Fortunes),
                 Support: SupportOf(world, settlement, traffic, hinterland, routes),
-                CraftSupplyChanges: settlement.CraftSupplyChanges?.ToArray()));
+                CraftSupplyChanges: settlement.CraftSupplyChanges?.ToArray(),
+                Practices: BuildPractices(settlement)));
+        }
+
+        return list;
+    }
+
+    /// <summary>The settlement's learned crafts in order of arrival, or null if it never held one.</summary>
+    private static List<ExportPractice>? BuildPractices(Settlement settlement)
+    {
+        if (settlement.Practices.Count == 0) return null;
+
+        var list = new List<ExportPractice>(settlement.Practices.Count);
+
+        foreach (PracticeHolding holding in settlement.Practices)
+        {
+            list.Add(new ExportPractice(
+                Craft: holding.Craft,
+                SinceYear: holding.Since,
+                Origin: holding.Origin,
+                CarrierId: OrNull(holding.CarrierId),
+                FromSettlementId: OrNull(holding.FromSettlementId),
+                LostYear: holding.LostYear,
+                Loss: holding.IsHeld ? null : holding.Loss));
         }
 
         return list;
@@ -824,7 +850,8 @@ public static class WorldExporter
                 Fervour: religion.Fervour,
                 Character: ExportCharacter(religion.Character),
                 PeakSettlements: religion.PeakSettlements,
-                SettlementIds: religion.SettlementIds.ToArray()));
+                SettlementIds: religion.SettlementIds.ToArray(),
+                Canon: religion.Canon));
         }
 
         return list;
@@ -878,7 +905,32 @@ public static class WorldExporter
                     FocalPoint: d.FocalPoint,
                     Offering: d.Offering,
                     DedicateeId: OrNull(d.DedicateeId),
-                    DedicateeEventId: d.DedicateeEventId)));
+                    DedicateeEventId: d.DedicateeEventId,
+                    ByAuthor: d.ByAuthor)));
+        }
+
+        return list;
+    }
+
+    private static List<ExportHouse> BuildHouses(WorldState world)
+    {
+        var list = new List<ExportHouse>(world.HousesOfLetters.Count);
+        foreach (HouseOfLetters house in world.HousesOfLetters)
+        {
+            list.Add(new ExportHouse(
+                Id: house.Id,
+                Name: house.Name,
+                Kind: house.Kind,
+                SettlementId: house.SettlementId,
+                RegionId: house.RegionId,
+                PatronId: house.PatronId,
+                HolySiteId: OrNull(house.HolySiteId),
+                FormerId: OrNull(house.FormerId),
+                FoundedYear: house.FoundedYear,
+                EndYear: house.EndYear,
+                Ending: house.Ending,
+                EndCause: house.EndCause,
+                Description: house.Description));
         }
 
         return list;
@@ -887,6 +939,7 @@ public static class WorldExporter
     private static List<ExportArtifact> BuildArtifacts(WorldState world)
     {
         var list = new List<ExportArtifact>(world.Artifacts.Count);
+        Shelves shelves = Shelves.Count(world);
 
         foreach (Artifact artifact in world.Artifacts)
         {
@@ -897,7 +950,9 @@ public static class WorldExporter
                     Year: holding.Year,
                     SettlementId: OrNull(holding.SettlementId),
                     OwnerId: OrNull(holding.OwnerId),
-                    How: holding.How));
+                    How: holding.How,
+                    Fate: holding.Fate,
+                    HouseId: OrNull(holding.LostWithId)));
             }
 
             list.Add(new ExportArtifact(
@@ -908,19 +963,22 @@ public static class WorldExporter
                 PatronId: OrNull(artifact.PatronId),
                 OriginSettlementId: artifact.OriginSettlementId,
                 ReligionId: OrNull(artifact.ReligionId),
-                TomeContents: BuildTomeContents(artifact.TomeContents),
+                TomeContents: BuildTomeContents(world, artifact.TomeContents, shelves),
                 CreatedYear: artifact.CreatedYear,
                 HolderId: OrNull(artifact.HolderId),
                 OwnerId: OrNull(artifact.OwnerId),
                 LostYear: artifact.LostYear,
                 Provenance: provenance,
-                Dyed: artifact.Dyed ? true : null));
+                Dyed: artifact.Dyed ? true : null,
+                HouseId: artifact.TomeContents is not null && world.Settlements.Contains(artifact.HolderId)
+                    ? shelves.HouseAt(artifact.HolderId)?.Id
+                    : null));
         }
 
         return list;
     }
 
-    private static ExportTomeContents? BuildTomeContents(TomeContents? contents)
+    private static ExportTomeContents? BuildTomeContents(WorldState world, TomeContents? contents, Shelves shelves)
     {
         if (contents is null) return null;
 
@@ -933,7 +991,10 @@ public static class WorldExporter
                 SourceSettlementId: copy.SourceSettlementId,
                 LostYear: copy.LostYear,
                 LostCause: copy.LostHow,
-                Illuminated: copy.Illuminated ? true : null));
+                Illuminated: copy.Illuminated ? true : null,
+                LostFate: copy.LostFate,
+                Recovered: copy.Recovered ? true : null,
+                HouseId: copy.IsExtant ? shelves.HouseAt(copy.SettlementId)?.Id : OrNull(copy.LostWithId)));
         }
 
         var sections = new List<ExportTomeSection>(contents.Sections.Count);
@@ -959,8 +1020,24 @@ public static class WorldExporter
             CopyLimit: contents.CopyLimit,
             Carries: carries,
             Copies: copies,
-            Sections: sections);
+            Sections: sections,
+            Basis: contents.Basis,
+            Teaches: contents.Teaches is { } teaching
+                ? new ExportTomeTeaching(teaching.Craft, teaching.Grounds.ToArray())
+                : null,
+            AuthorTitle: contents.Author?.Title,
+            AuthorHouseId: contents.Author is { } author ? OrNull(author.HouseId) : null,
+            Told: contents.Told is { } told ? BuildTold(world.Figures[contents.SubjectId], told) : null,
+            Sources: contents.Sources.Count > 0 ? contents.Sources.ToArray() : null);
     }
+
+    /// <summary>Whole sentences the books themselves use, so a viewer has one way to read both.</summary>
+    private static ExportLifeTold BuildTold(Figure subject, LifeTold told) => new(
+        TurnYear: told.Turn?.Year,
+        Turn: Legends.TurnSentence(told),
+        Motive: told.Motive is { } motive ? Pronouns.Of(subject).Subject + " wanted " + motive.Text + "." : null,
+        CompanionId: OrNull(told.CompanionId),
+        Ending: told.Ending?.Text);
 
     private static ExportFigure BuildFigure(WorldState world, Figure figure)
     {
@@ -994,6 +1071,7 @@ public static class WorldExporter
             DeathYear: figure.DeathYear,
             DeathCause: figure.DeathCause,
             DeathDetail: figure.DeathDetail,
+            Fate: figure.Fate,
             Epithet: figure.Epithet,
             BirthSettlementId: OrNull(figure.BirthSettlementId),
             ResidenceSettlementId: OrNull(figure.ResidenceSettlementId),
@@ -1014,6 +1092,7 @@ public static class WorldExporter
                 figure.Disposition.Independence),
             Titles: titles,
             Service: BuildService(figure),
+            Letters: BuildLetters(figure),
             Campaigns: BuildCampaigns(figure),
             Journeys: BuildJourneys(figure),
             Bonds: BuildBonds(figure),
@@ -1056,6 +1135,19 @@ public static class WorldExporter
             RankStep step = figure.Service[i];
             steps[i] = new ExportRankStep(
                 step.Rank, step.Title, step.CivilizationId, step.Year, step.Claim);
+        }
+
+        return steps;
+    }
+
+    private static IReadOnlyList<ExportLettersStep> BuildLetters(Figure figure)
+    {
+        var steps = new ExportLettersStep[figure.Letters.Count];
+        for (int i = 0; i < figure.Letters.Count; i++)
+        {
+            LettersStep step = figure.Letters[i];
+            steps[i] = new ExportLettersStep(
+                step.Rung, step.Title, OrNull(step.HouseId), step.FromYear, step.ToYear ?? figure.DeathYear, step.Cause);
         }
 
         return steps;
@@ -1163,15 +1255,9 @@ public static class WorldExporter
         var list = new List<ExportBond>(figure.Bonds.Count);
         foreach (FigureBond bond in figure.Bonds)
         {
-            var kinds = new List<BondKind>();
-            foreach (BondKind kind in Enum.GetValues<BondKind>())
-            {
-                if (kind != BondKind.None && bond.Kinds.HasFlag(kind)) kinds.Add(kind);
-            }
-
             list.Add(new ExportBond(
                 bond.OtherId,
-                kinds,
+                KindsOf(bond.Kinds),
                 bond.SinceYear,
                 bond.LastChangedYear,
                 bond.LastCause,
@@ -1185,11 +1271,49 @@ public static class WorldExporter
                 bond.Trust,
                 bond.Obligation,
                 bond.Fear,
-                bond.Grievance));
+                bond.Grievance,
+                BuildEarlier(bond)));
         }
 
         return list;
     }
+
+    private static List<BondKind> KindsOf(BondKind flags)
+    {
+        var kinds = new List<BondKind>();
+        foreach (BondKind kind in Enum.GetValues<BondKind>())
+        {
+            if (kind != BondKind.None && flags.HasFlag(kind)) kinds.Add(kind);
+        }
+
+        return kinds;
+    }
+
+    /// <summary>The bond's past states, or null if it never changed after its first year.</summary>
+    private static List<ExportBondState>? BuildEarlier(FigureBond bond)
+    {
+        if (bond.Earlier.Count == 0) return null;
+
+        var list = new List<ExportBondState>(bond.Earlier.Count);
+        foreach (BondState state in bond.Earlier)
+        {
+            list.Add(new ExportBondState(
+                state.Year,
+                KindsOf(state.Kinds),
+                state.Cause,
+                state.EventKind,
+                OrNull(state.EntityId),
+                OrNullIfZero(state.Affection),
+                OrNullIfZero(state.Trust),
+                OrNullIfZero(state.Obligation),
+                OrNullIfZero(state.Fear),
+                OrNullIfZero(state.Grievance)));
+        }
+
+        return list;
+    }
+
+    private static double? OrNullIfZero(double reading) => reading == 0 ? null : reading;
 
     private static List<ExportResidence> BuildResidences(Figure figure)
     {
@@ -1567,7 +1691,9 @@ public static class WorldExporter
                     step.SourceKind,
                     OrNull(step.PlaceId),
                     OrNull(step.SubjectId),
-                    step.Outcome));
+                    step.Outcome,
+                    step.Leg,
+                    OrNull(step.LeadId)));
             }
 
             list.Add(new ExportUndertaking(
@@ -1591,7 +1717,8 @@ public static class WorldExporter
                 OrNull(undertaking.SponsorId),
                 undertaking.RequiredOffice,
                 undertaking.ParticipantIds.ToArray(),
-                steps));
+                steps,
+                OrNull(undertaking.ProductId)));
         }
 
         return list;

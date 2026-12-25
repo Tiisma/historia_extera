@@ -59,7 +59,8 @@ public sealed class StoneAgeCensus
             Require(id == born.Count && Date(birth) && Region(c.GetProperty("region").GetInt32()) &&
                     Vector(c.GetProperty("founding"), Skills.Length) &&
                     (uint)c.GetProperty("specialty").GetInt32() < Skills.Length &&
-                    (id == 0 ? parent.ValueKind == JsonValueKind.Null && birth == 0 :
+                    // A people may have begun in several homelands, all of them at the outset.
+                    (parent.ValueKind == JsonValueKind.Null ? birth == 0 :
                         (uint)parent.GetInt32() < id && born[parent.GetInt32()] <= birth));
             born.Add(birth);
         }

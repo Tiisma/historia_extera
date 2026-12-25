@@ -72,13 +72,23 @@ export async function openPlanet(bridge: PlanetBridge, name: string, signal: Abo
   return bridge.ready;
 }
 
-// The binary envelope is fixed-size except for the trailing original .orogen file.
+// Plain ASCII, so its length is the same in characters and in bytes.
+const riverBytes = (lines: number[][]) => JSON.stringify({ lines });
+
+/** The optional layers this planet has, as the upload's address announces them. */
+export const planetLayers = (terrain: PlanetTerrain): Record<string, string> => ({
+  ...(terrain.ore ? { ore: 'true' } : {}),
+  ...(terrain.rivers ? { rivers: String(riverBytes(terrain.rivers).length) } : {}),
+});
+
+// The binary envelope is fixed-size except for the optional layers that planetLayers
+// announces and the trailing original .orogen file.
 // Typed arrays may come from an iframe, so avoid cross-realm instanceof checks.
 export function planetBody(terrain: PlanetTerrain, archive: Blob) {
-  const { width, height, heightM, temperatureC, rainfallMm, lake } = terrain;
+  const { width, height, heightM, temperatureC, rainfallMm, lake, ore, rivers } = terrain;
   if (width !== 1024 || height !== 512 || !archive.size) throw new Error('Incomplete planet');
-  const layers = [heightM, temperatureC, rainfallMm, lake];
-  const sizes = [2, 4, 4, 1];
+  const layers = [heightM, temperatureC, rainfallMm, lake, ...(ore ? [ore] : [])];
+  const sizes = [2, 4, 4, 1, 1];
   const parts = layers.map((layer, i) => {
     if (layer.byteLength !== width * height * sizes[i] || layer.length !== width * height)
       throw new Error('Incomplete terrain layer');
@@ -89,7 +99,7 @@ export function planetBody(terrain: PlanetTerrain, archive: Blob) {
     for (let j = 0; j < le.length; j += sizes[i]) le.subarray(j, j + sizes[i]).reverse();
     return le;
   });
-  return new Blob([...parts, archive], { type: 'application/octet-stream' });
+  return new Blob([...parts, ...(rivers ? [riverBytes(rivers)] : []), archive], { type: 'application/octet-stream' });
 }
 
 export async function startPlanetRun(
@@ -98,10 +108,12 @@ export async function startPlanetRun(
   signal: AbortSignal,
   confirmReplace: () => boolean,
   snapshot?: StoneInheritance,
+  layers: Record<string, string> = {},
 ): Promise<Run | null> {
   const query = new URLSearchParams();
   for (const key of ['seed', 'years', 'civs', 'size', 'eastWestPeriodic'] as const)
     query.set(key, String(params[key]));
+  for (const [key, value] of Object.entries(layers)) query.set(key, value);
   if (snapshot) {
     const census = new Blob([JSON.stringify(snapshot)]);
     query.set('civs', String(new Set(snapshot.communities.map(c => c.culture)).size));

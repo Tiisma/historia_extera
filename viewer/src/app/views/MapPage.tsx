@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FormationStory } from '../components/Formation';
 import { SharedGlobe } from '../components/globeSession';
+import { homesOf } from '../evolution/cradles';
 import { Evolution } from '../evolution/Evolution';
 import { evolutionText } from '../evolution/labels';
 import { archiveParams } from '../evolution/planet';
@@ -30,6 +31,7 @@ export function MapPage({ era: asked, ...map }: Props) {
   const kind = era === 'prehistory' ? 'planet' : era;
   const showing = { ...opened, [kind]: true };
   useEffect(() => setOpened(was => was[kind] ? was : { ...was, [kind]: true }), [kind]);
+  const homes = useMemo(() => homesOf(map.world.export), [map.world]);
   const { world, meta } = map.world.export;
   const sky = useMemo(() => {
     // Exports from before the cosmology have no sky to show.
@@ -63,6 +65,7 @@ export function MapPage({ era: asked, ...map }: Props) {
           sky={sky}
           show={era === 'planet' || era === 'prehistory' ? era : undefined}
           note={prehistoryNote(map.world, language)}
+          homes={homes}
           paused={Boolean(start)}
           onStartHistory={(snapshot, terrain) => setStart({ snapshot, terrain })}
         />

@@ -1,0 +1,66 @@
+import { homesFor } from './houses.ts';
+import type { Point } from '../mapView.ts';
+
+/** On a screen, in pixels across: less than the first is a dot, less than the second a silhouette. */
+export const silhouetteFrom = 14;
+export const planFrom = 60;
+
+/** At most so many towns are drawn at once, and so many of them in full. */
+export const mostTowns = 40;
+export const mostPlans = 10;
+
+export type Detail = 'dot' | 'silhouette' | 'plan';
+
+/** How wide a town is drawn, on a map 100 wide. Far more than life, or nobody would see it. */
+export function widthFor(peak: number, nearest: number): number {
+  const wide = 1.5 + 3.1 * Math.min(1, Math.max(0, (Math.sqrt(homesFor(peak)) - 4) / 55));
+  return Math.min(wide, nearest * 0.8);
+}
+
+export interface Placed { id: string; x: number; y: number; peak: number }
+
+/** The width of every town. Two neighbours never lie on one another. */
+export function townWidths(towns: readonly Placed[], periodic: boolean): Map<string, number> {
+  return new Map(towns.map((town) => {
+    let nearest = Infinity;
+    for (const other of towns) {
+      if (other === town) continue;
+      let dx = other.x - town.x;
+      if (periodic) dx -= 100 * Math.round(dx / 100);
+      nearest = Math.min(nearest, Math.hypot(dx, other.y - town.y));
+    }
+    return [town.id, widthFor(town.peak, nearest)];
+  }));
+}
+
+export const detailFor = (pixels: number): Detail =>
+  (pixels < silhouetteFrom ? 'dot' : pixels < planFrom ? 'silhouette' : 'plan');
+
+/** What to draw of each town in view, the widest first. */
+export function chooseTowns<T extends { pixels: number }>(inView: readonly T[]): { town: T; detail: Detail }[] {
+  let plans = 0;
+  return inView.filter(({ pixels }) => pixels >= silhouetteFrom)
+    .sort((a, b) => b.pixels - a.pixels)
+    .slice(0, mostTowns)
+    .map((town) => {
+      const full = detailFor(town.pixels) === 'plan' && plans < mostPlans;
+      if (full) plans++;
+      return { town, detail: full ? 'plan' : 'silhouette' };
+    });
+}
+
+/**
+ * How a plan lies on the globe: where one step east and one step south on the ground go on the screen.
+ * The world is 360 degrees by 180 on a square map, so a step east is shorter the nearer it is to a pole.
+ */
+export function onGlobe(at: Point, project: (point: Point) => Point | null): { matrix: number[]; pixels: number } | null {
+  const centre = project(at);
+  const step = 0.2;
+  const across = (step * 0.5) / Math.max(0.05, Math.cos((0.5 - at.y / 100) * Math.PI));
+  const [east, south] = [project({ x: at.x + across, y: at.y }), project({ x: at.x, y: at.y + step })];
+  if (!centre || !east || !south) return null;
+  const [a, b, c, d] = [(east.x - centre.x) / step, (east.y - centre.y) / step, (south.x - centre.x) / step, (south.y - centre.y) / step];
+  // Too close to the edge, a town is only a line.
+  const [long, short] = [Math.max(Math.hypot(a, b), Math.hypot(c, d)), Math.abs(a * d - b * c)];
+  return short < 0.3 * long * long ? null : { matrix: [a, b, c, d, centre.x, centre.y], pixels: Math.sqrt(short) };
+}

@@ -14,8 +14,10 @@ import {
   describe,
   emergence,
   habitats,
+  homelands,
   mixed,
   stoneAge,
+  startAt,
   type Frame,
   type Habitat,
 } from './stoneAgeModel.ts';
@@ -24,11 +26,14 @@ import { Farming } from './Farming';
 import { Subsistence } from './Subsistence';
 import { SkillTree } from './SkillTree';
 import { CulturePanel, lossName } from './CulturePanel';
+import { distantHomes, regionsOf, type Homes } from './cradles.ts';
 import type { PlanetTerrain } from './terrain.ts';
 import './prehistory.css';
 
 const layers = ['density', 'routes', 'culture', 'mixing', 'food', 'farming', 'skills'] as const;
 type Layer = (typeof layers)[number];
+/** Where the first people appear. */
+type Start = 'recorded' | 'best' | 'lands' | 'own';
 type Panel = 'farming' | 'food' | 'skills' | 'culture' | 'events';
 function rgb(id: number) {
   const angle = id * 2.39996 - 0.45;
@@ -137,6 +142,18 @@ const en = {
   time: 'Elapsed time',
   layer: 'Map layer',
   place: 'Inspect location',
+  homes: 'First people',
+  placing: 'Add or remove a homeland',
+  recorded: 'Where this world places them',
+  best: 'In the best habitat',
+  lands: 'On each distant land',
+  own: 'Where I place them',
+  'own-hint': 'Select a region to add a homeland there, or a homeland to remove it.',
+  'origin-many': 'The rings mark the ancestral homelands.',
+  'evolution-many':
+    'The species evolves in several homelands. Here, each population learns by itself to pass complex skills to its young.',
+  'ready-many':
+    'Each group can pass complex skills to its young. Play the Stone Age to see their descendants spread, and perhaps meet.',
 };
 const french: typeof en = {
   learning: 'Apprentissage entre générations',
@@ -196,6 +213,18 @@ const french: typeof en = {
   time: 'Temps écoulé',
   layer: 'Couche de la carte',
   place: 'Examiner un lieu',
+  homes: 'Premiers habitants',
+  placing: 'Ajouter ou retirer un foyer',
+  recorded: 'Là où ce monde les place',
+  best: 'Dans le meilleur habitat',
+  lands: 'Sur chaque terre éloignée',
+  own: 'Là où je les place',
+  'own-hint': 'Choisissez une région pour y ajouter un foyer, ou un foyer pour le retirer.',
+  'origin-many': 'Les cercles marquent les foyers ancestraux.',
+  'evolution-many':
+    'L’espèce évolue dans plusieurs foyers. Chaque population apprend de son côté à transmettre des techniques complexes à ses petits.',
+  'ready-many':
+    'Chaque groupe transmet désormais des techniques complexes à ses petits. Lancez l’âge de pierre pour voir leurs descendants se répandre, et peut-être se rencontrer.',
 };
 
 const moves = () =>
@@ -210,16 +239,29 @@ interface Props {
   eastWestPeriodic: boolean;
   /** How this simulation relates to the history already recorded on the planet. */
   note?: string;
+  /** Where the recorded history says the first people lived. */
+  homes?: Homes;
   onStartHistory?: (snapshot: StoneInheritance) => void;
 }
 
-export function Prehistory({ terrain, seed, eastWestPeriodic, note, onStartHistory, visible, settled = false }: Props) {
+export function Prehistory({ terrain, seed, eastWestPeriodic, note, homes, onStartHistory, visible, settled = false }: Props) {
   const { language } = useLanguage();
   const l = language === 'fr' ? french : en;
   const fmt = new Intl.NumberFormat(language, { maximumFractionDigits: 0 }).format;
   const percent = new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 }).format;
   const cells = useMemo(() => habitats(terrain, eastWestPeriodic), [terrain, eastWestPeriodic]);
-  const life = useMemo(() => emergence(cells, seed), [cells, seed]);
+  const recorded = useMemo(() => regionsOf(cells, homes), [cells, homes]);
+  const [start, setStart] = useState<Start>(recorded.length ? 'recorded' : 'best');
+  const [own, setOwn] = useState<number[]>([]);
+  const life = useMemo(() => {
+    if (start === 'recorded') return startAt(cells, seed, recorded);
+    if (start === 'own') return startAt(cells, seed, own);
+    if (start === 'lands') {
+      return startAt(cells, seed, distantHomes(cells, terrain, eastWestPeriodic, seed, recorded));
+    }
+    return emergence(cells, seed);
+  }, [cells, terrain, eastWestPeriodic, seed, start, recorded, own]);
+  const cradles = homelands(life);
   const age = useMemo(() => stoneAge(cells, life), [cells, life]);
   const { round, setRound } = useGlobeSession();
   const [stone, setStone] = useState(settled && life.origin >= 0);
@@ -280,6 +322,7 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, onStartHisto
   const show = selected === null ? null : cells[selected];
   const local = selected === null ? null : frame.bands.get(selected);
   const loss = selected === null ? undefined : frame.lastLoss.get(selected);
+  const placing = start === 'own' && !stone;
   const last = extinct ? [...frame.lastLoss.values()].sort((a, b) => b.year - a.year)[0] : undefined;
   const markers: (PlanetMarker & { index: number })[] = [];
   const inspect = (i: number) => {
@@ -287,12 +330,30 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, onStartHisto
     setSelected(i);
     setFocus({ ...cells[i] });
   };
+  // Another beginning is another prehistory: both parts are played again from their first step.
+  const restart = (next: Start) => {
+    if (next === 'own') {
+      setOwn(cradles);
+      setStone(false);
+    }
+    setStart(next);
+    setTimes({ dawn: 0, stone: 0 });
+    setSelected(null);
+    setPlaying(false);
+  };
+  const place = (i: number) => {
+    const rest = own.filter((home) => home !== i);
+    if (!rest.length) return;
+    setOwn(rest.length < own.length ? rest : [...own, i]);
+    setTimes({ dawn: 0, stone: 0 });
+    setPlaying(false);
+  };
   if (stone || showHabitats) {
     cells.forEach(({ x, y }, i) => {
       const b = frame.bands.get(i);
-      if (!b && !frame.lastLoss.has(i) && selected !== i && layer !== 'food' && layer !== 'routes') return;
+      if (!b && !frame.lastLoss.has(i) && selected !== i && !placing && layer !== 'food' && layer !== 'routes') return;
       const origin = layer === 'farming' ? origins.get(i) : undefined;
-      const home = i === life.origin;
+      const home = cradles.includes(i);
       markers.push({
         x,
         y,
@@ -372,7 +433,7 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, onStartHisto
           ' ' +
           (layer === 'mixing' ? l.mixed : l.inspect)
         : showHabitats
-          ? l.origin
+          ? placing ? l['own-hint'] : cradles.length > 1 ? l['origin-many'] : l.origin
           : undefined;
   const playback = empty ? undefined : (
     <div className="he-map-scrubber space-y-1.5">
@@ -430,6 +491,7 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, onStartHisto
           active={visible}
           timeControls={playback}
           onPick={(i) => {
+            if (placing) return place(markers[i].index);
             setPlaying(false);
             setSelected(markers[i].index);
           }}
@@ -444,6 +506,21 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, onStartHisto
                 </button>
               ))}
             </div>
+          )}
+          {!empty && (
+            <>
+              <div className="he-label">{l.homes}</div>
+              <select
+                className="he-prehistory-place"
+                aria-label={l.homes}
+                value={start}
+                onChange={(e) => restart(e.target.value as Start)}
+              >
+                {(['recorded', 'best', 'lands', 'own'] as const)
+                  .filter((k) => k !== 'recorded' || recorded.length)
+                  .map((k) => <option key={k} value={k}>{l[k]}</option>)}
+              </select>
+            </>
           )}
           {!empty && <div className="he-label">{l.layer}</div>}
           {!empty && (
@@ -485,13 +562,13 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, onStartHisto
             <select
               className="he-prehistory-place"
               value={-1}
-              aria-label={l.place}
+              aria-label={placing ? l.placing : l.place}
               onChange={(e) => {
                 const i = Number(e.target.value);
-                if (i >= 0) inspect(markers[i].index);
+                if (i >= 0) (placing ? place : inspect)(markers[i].index);
               }}
             >
-              <option value={-1}>{l.place}</option>
+              <option value={-1}>{placing ? l.placing : l.place}</option>
               {markers.map((m, i) => (
                 <option key={m.index} value={i}>
                   {m.label}
@@ -514,7 +591,7 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, onStartHisto
                     {l.all} ×
                   </button>
                   <b>
-                    {l.region} {selected + 1} {life.origin === selected ? ' · ' + l.habitats : ''}
+                    {l.region} {selected + 1} {cradles.includes(selected) ? ' · ' + l.habitats : ''}
                   </b>
                   <p>
                     {fmt(show.temperature)} °C · {fmt(show.rain)} {l.perYear}
@@ -558,7 +635,7 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, onStartHisto
                   ))}
                 </dl>
               ) : (
-                <p>{done ? l.ready : l.evolution}</p>
+                <p>{l[`${done ? 'ready' : 'evolution'}${cradles.length > 1 ? '-many' : ''}` as const]}</p>
               )}
               {stone ? (
                 <>
@@ -629,7 +706,7 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, onStartHisto
                 <>
                   {meter(l.learning, life.learning[time])}
                   <small>
-                    {elapsed} · {l.region} {life.origin + 1}
+                    {elapsed} · {l.region} {cradles.map((home) => home + 1).join(', ')}
                   </small>
                 </>
               )}

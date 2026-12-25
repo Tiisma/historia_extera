@@ -15,6 +15,7 @@ public sealed class EntityIdTests
     [InlineData(EntityKind.Region, 99, "reg:99")]
     [InlineData(EntityKind.TradeRoute, 12, "rte:12")]
     [InlineData(EntityKind.HolySite, 4, "hol:4")]
+    [InlineData(EntityKind.HouseOfLetters, 2, "lib:2")]
     public void FormatsAndParses(EntityKind kind, int index, string expected)
     {
         var id = new EntityId(kind, index);
@@ -300,6 +301,15 @@ public sealed class ConfigTests
             // Contributes only when it is set: an empty source means the procedural backend,
             // whose own inputs are hashed below. See WorldConfig.ConfigHash.
             nameof(WorldConfig.TerrainSource),
+
+            // The same bargain: empty when every people is rolled.
+            nameof(WorldConfig.PeoplesSource),
+
+            // Silent when the sky is rolled from the world's own seed.
+            nameof(WorldConfig.AstraSeed),
+
+            // And again: silent when the map runs pole to pole.
+            nameof(WorldConfig.Latitudes),
 
             // One field carrying two numbers, and contributing only when it is not the standard
             // year — again, see WorldConfig.ConfigHash.

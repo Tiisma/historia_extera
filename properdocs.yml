@@ -58,6 +58,7 @@ nav:
       - Viewer: guide/viewer.md
       - Stone Age evidence: stone-age-evidence.md
       - CLI: guide/cli.md
+      - Your own peoples: guide/peoples.md
   - Reference:
       - Configuration: reference/configuration.md
       - Export format: reference/export.md

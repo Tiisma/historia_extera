@@ -425,7 +425,10 @@ function generatorEndpoint() {
         let upload;
         if (query) {
           try {
-            staged = upload = await stageTerrain(req, worldDir, params.size, handoff);
+            staged = upload = await stageTerrain(req, worldDir, params.size, {
+              ore: query.get('ore') === 'true',
+              rivers: Number(query.get('rivers') ?? 0),
+            }, handoff);
           } catch (cause) {
             req.resume();
             return send(res, cause instanceof RangeError ? 413 : 400, { error: message(cause) });

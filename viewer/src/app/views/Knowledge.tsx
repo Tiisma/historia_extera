@@ -16,7 +16,9 @@
 
 import type React from 'react';
 import { useLanguage } from '../i18n/LanguageProvider';
-import { translateIn } from '../i18n/translations.ts';
+import { numberLocale, translateIn } from '../i18n/translations.ts';
+import { capital, phrase } from '../i18n/french.ts';
+import { loreLabel } from '../i18n/lore.ts';
 import { href } from '../router';
 import {
   carrierOf,
@@ -29,6 +31,7 @@ import {
   type KnowledgeCell,
   type KnowledgeColumn,
 } from '../knowledge';
+import { overviewColumns, readPractices } from '../practices';
 import { figureOf, type World } from '../store';
 import {
   type Claim,
@@ -46,9 +49,13 @@ import {
   type Column,
   type Facet,
 } from '../components/common';
+import { PracticeCell, PracticeSilence } from './Practices';
 
 /** Route prefix for the section, so a claim is linkable without knowing whose life to open. */
 export const KNOWLEDGE_PATH = '/knowledge';
+
+/** The schema that first carried claims. */
+const CLAIMS_SINCE = 37;
 
 export function claimHref(record: ClaimRecord): string {
   return href(`${KNOWLEDGE_PATH}/${record.key}`);
@@ -58,8 +65,8 @@ export function claimHref(record: ClaimRecord): string {
  * The section index: what the world has claims about, and every one of them.
  *
  * The matrix is not a tech tree and carries no levels. Its columns say what could settle a
- * thing, and only the rows and columns this export populates appear — at the first slice that
- * is one row and two cells, and that is the honest picture.
+ * thing, and only the rows and columns this export populates appear. The crafts row fills the
+ * Practice column alone, and a world where nobody read the sky still has it.
  */
 export function KnowledgePage({ world }: { world: World }) {
   const { language } = useLanguage();
@@ -71,9 +78,10 @@ export function KnowledgePage({ world }: { world: World }) {
     return (
       <div className="space-y-5">
         <PageTitle eyebrow={tr('index')} title={tr('title')} />
+        <Coverage world={world} />
         <Panel title={tr('claims')}>
-          {world.schema.state === 'older' ? (
-            <NotInThisExport what="claims" since={37} version={world.schema.version} />
+          {(world.schema.version ?? 0) < CLAIMS_SINCE ? (
+            <NotInThisExport what="claims" since={CLAIMS_SINCE} version={world.schema.version} />
           ) : (
             <p className="text-sm text-[var(--ink-soft)]">
               {tr('emptyWorld')}
@@ -103,7 +111,7 @@ export function KnowledgePage({ world }: { world: World }) {
         <Stat label={tr('readings')} value={index.claims.length} hint={tr('everyClaim')} />
         <Stat
           label={tr('sightings')}
-          value={index.observations.toLocaleString()}
+          value={index.observations.toLocaleString(numberLocale(language))}
           hint={tr('sightingsHint')}
         />
         <Stat
@@ -126,18 +134,7 @@ export function KnowledgePage({ world }: { world: World }) {
         </p>
       )}
 
-      <Panel title={tr('recordCoverage')}>
-        <KnowledgeMatrix world={world} />
-        <p className="mt-4 text-xs text-[var(--ink-faint)]">
-          {tr('columnExplanation')}
-          {!index.columns.includes('Practice') && (
-            <>
-              {' '}
-              {tr('practiceNotRecorded')}
-            </>
-          )}
-        </p>
-      </Panel>
+      <Coverage world={world} />
 
       <Panel title={tr('readings')}>
         <ClaimTable world={world} records={index.claims} travels={index.hasTransitions} />
@@ -153,7 +150,28 @@ export function KnowledgePage({ world }: { world: World }) {
   );
 }
 
-function KnowledgeMatrix({ world }: { world: World }) {
+/** The overview, and what its columns do and do not say. */
+function Coverage({ world }: { world: World }) {
+  const { language } = useLanguage();
+  const columns = overviewColumns(readKnowledge(world), readPractices(world));
+  const crafts = readPractices(world).crafts.length;
+
+  return (
+    <Panel title={translateIn(language, 'knowledge', 'recordCoverage')}>
+      {columns.length > 0 && (
+        <>
+          <KnowledgeMatrix world={world} columns={columns} />
+          <p className="my-4 text-xs text-[var(--ink-faint)]">
+            {translateIn(language, 'knowledge', 'columnExplanation')}
+          </p>
+        </>
+      )}
+      <PracticeSilence world={world} known={crafts} none="worldNone" />
+    </Panel>
+  );
+}
+
+function KnowledgeMatrix({ world, columns }: { world: World; columns: KnowledgeColumn[] }) {
   const { language } = useLanguage();
   const index = readKnowledge(world);
 
@@ -163,7 +181,7 @@ function KnowledgeMatrix({ world }: { world: World }) {
         <thead>
           <tr className="border-b border-[var(--rule)] text-left">
             <th className="he-label w-32 py-2 pr-4 font-normal" />
-            {index.columns.map((column) => (
+            {columns.map((column) => (
               <th key={column} className="py-2 pr-4 align-bottom">
                 <div className="he-label">
                   {translateIn(language, 'knowledge', `column.${column}`)}
@@ -181,13 +199,29 @@ function KnowledgeMatrix({ world }: { world: World }) {
               <th className="py-3 pr-4 text-left font-medium">
                 {translateIn(language, 'knowledge', `domain.${domain}`)}
               </th>
-              {index.columns.map((column) => (
+              {columns.map((column) => (
                 <td key={column} className="py-3 pr-4">
                   <MatrixCell world={world} cell={index.cellAt(domain, column)} column={column} />
                 </td>
               ))}
             </tr>
           ))}
+          {columns.includes('Practice') && (
+            <tr className="border-b border-[var(--rule)] last:border-0 align-top">
+              <th className="py-3 pr-4 text-left font-medium">
+                {translateIn(language, 'practices', 'rowTitle')}
+              </th>
+              {columns.map((column) => (
+                <td key={column} className="py-3 pr-4">
+                  {column === 'Practice' ? (
+                    <PracticeCell world={world} />
+                  ) : (
+                    <span className="text-[var(--ink-faint)]">—</span>
+                  )}
+                </td>
+              ))}
+            </tr>
+          )}
         </tbody>
       </table>
     </div>
@@ -221,7 +255,7 @@ function MatrixCell({
         {column === 'Observation' && cell.observations > 0 && (
           <span className="text-[var(--ink-faint)]">
             {' '}
-            {tr('sightingsFrom', { count: cell.observations.toLocaleString() })}
+            {tr('sightingsFrom', { count: cell.observations.toLocaleString(numberLocale(language)) })}
           </span>
         )}
       </p>
@@ -232,7 +266,7 @@ function MatrixCell({
       </p>
       <p className="text-sm">
         <a href={claimHref(earliest)} className="text-[var(--accent)] underline">
-          {earliest.claim.reading}
+          {phrase(language, 'reading', earliest.claim.reading)}
         </a>
         {world.nameOf(earliest.claimantId) && (
           <span className="text-[var(--ink-faint)]">
@@ -286,10 +320,10 @@ function ClaimTable({
       header: tr('reading.label'),
       cell: (record) => (
         <a href={claimHref(record)} className="text-[var(--accent)] underline">
-          {record.claim.reading}
+          {phrase(language, 'reading', record.claim.reading)}
         </a>
       ),
-      sort: (record) => record.claim.reading,
+      sort: (record) => phrase(language, 'reading', record.claim.reading),
     },
     {
       key: 'claimant',
@@ -395,9 +429,9 @@ function ClaimTable({
       columns={columns}
       facets={facets}
       searchText={(record) =>
-        `${record.claim.reading} ${world.nameOf(record.claimantId)} ${
+        `${phrase(language, 'reading', record.claim.reading)} ${world.nameOf(record.claimantId)} ${
           record.claim.realmId ? world.nameOf(record.claim.realmId) : ''
-        } ${subjectLabel(record.claim)}`
+        } ${subjectLabel(record.claim, language)}`
       }
       placeholder={tr('search')}
       initialSort={{ key: 'year' }}
@@ -426,7 +460,7 @@ function SettledPanel({ records, world }: { records: ClaimRecord[]; world: World
             <li key={record.key} className="border-l border-[var(--line)] pl-3">
               <p>
                 <a href={claimHref(record)} className="text-[var(--accent)] underline">
-                  {record.claim.reading}
+                  {phrase(language, 'reading', record.claim.reading)}
                 </a>
                 <span className="text-[var(--ink-faint)]">
                   {' '}
@@ -472,7 +506,7 @@ function LostPanel({ records, world }: { records: ClaimRecord[]; world: World })
           <li key={record.key} className="border-l border-[var(--line)] pl-3">
             <p>
               <a href={claimHref(record)} className="text-[var(--accent)] underline">
-                {record.claim.reading}
+                {phrase(language, 'reading', record.claim.reading)}
               </a>
               <span className="text-[var(--ink-faint)]"> — {last.toYear}</span>
             </p>
@@ -484,7 +518,7 @@ function LostPanel({ records, world }: { records: ClaimRecord[]; world: World })
               ) : (
                 tr('stoppedBeingHeld')
               )}
-              {last.lost?.cause ?? tr('causeNotRecorded')}
+              {last.lost?.cause ? phrase(language, 'cause', last.lost.cause) : tr('causeNotRecorded')}
               {record.heldNow.length > 0 &&
                 ` · ${tr(record.heldNow.length === 1 ? 'stillHeldIn.one' : 'stillHeldIn.other', {
                   count: record.heldNow.length,
@@ -553,14 +587,14 @@ export function ClaimPage({ world, claimKey }: { world: World; claimKey: string 
     <div className="space-y-5">
       <PageTitle
         eyebrow={`${tr('title')} · ${tr(`domain.${record.domain}`)}`}
-        title={claim.reading.replace(/^that /, '')}
+        title={statement(language, claim.reading)}
         meta={
           <>
             <Badge tone={record.column === 'Observation' ? 'accent' : 'neutral'}>
               {tr(`column.${record.column}`)}
             </Badge>
             <span className="text-[var(--ink-faint)]">
-              {subjectLabel(claim)} · {tr('setOutIn', { year: claim.year })}
+              {subjectLabel(claim, language)} · {tr('setOutIn', { year: claim.year })}
               {claim.realmId && (
                 <>
                   {` ${tr('in')} `}
@@ -681,12 +715,12 @@ export function ClaimPage({ world, claimKey }: { world: World; claimKey: string 
                       <ul className="mt-1 space-y-0.5 text-xs text-[var(--ink-faint)]">
                         {text.tomeContents!.copies!.map((copy, position) => (
                           <li key={`${copy.year}:${copy.settlementId}:${position}`}>
-                            {copy.year} · {tr('copiedTo')}{' '}
-                            <EntityLink world={world} id={copy.settlementId} /> from{' '}
+                            {copy.year} · {tr(copy.recovered ? 'broughtTo' : 'copiedTo')}{' '}
+                            <EntityLink world={world} id={copy.settlementId} />{` ${tr('copiedFrom')} `}
                             <EntityLink world={world} id={copy.sourceSettlementId} />
                             {copy.illuminated && ` · ${tr('illuminatedCopy')}`}
                             {copy.lostYear !== undefined &&
-                              ` · ${tr('lostIn', { year: copy.lostYear })}${copy.lostCause ? `, ${copy.lostCause}` : ''}`}
+                              ` · ${tr('lostIn', { year: copy.lostYear })}${copy.lostCause ? `, ${phrase(language, 'cause', copy.lostCause)}` : ''}`}
                           </li>
                         ))}
                       </ul>
@@ -759,12 +793,12 @@ export function ClaimPage({ world, claimKey }: { world: World; claimKey: string 
           </Panel>
 
           {rivals.length > 0 && (
-            <Panel title={tr('alsoSaidOf', { subject: subjectLabel(claim) })}>
+            <Panel title={tr('alsoSaidOf', { subject: subjectLabel(claim, language) })}>
               <ul className="space-y-2 text-sm">
                 {rivals.slice(0, 10).map((other) => (
                   <li key={other.key}>
                     <a href={claimHref(other)} className="text-[var(--accent)] underline">
-                      {other.claim.reading}
+                      {phrase(language, 'reading', other.claim.reading)}
                     </a>
                     <span className="text-[var(--ink-faint)]">
                       {' '}
@@ -881,7 +915,7 @@ function TransitionLine({
       ) : (
         <span className="text-[var(--ink-faint)]">
           {transition.kind === 'Acquired'
-            ? `${tr('carriedBy')}${carrier.label}`
+            ? `${tr('carriedBy')}${carrier.id ? carrier.label : loreLabel(language, carrier.label)}`
             : `${tr('with')}${carried}`}
         </span>
       )}
@@ -892,8 +926,15 @@ function TransitionLine({
         </span>
       )}
       <span className="text-[var(--ink-faint)]">
-        {' · '}{transition.cause ?? tr('causeNotRecorded')}
+        {' · '}{transition.cause ? phrase(language, 'cause', transition.cause) : tr('causeNotRecorded')}
       </span>
     </>
   );
+}
+
+/** A reading as a statement of its own: the "that" which introduces it is dropped. */
+function statement(language: string, reading: string): string {
+  const found = phrase(language, 'reading', reading);
+  const bare = found.replace(/^(?:that |que |qu’)/, '');
+  return found === reading ? bare : capital(bare);
 }

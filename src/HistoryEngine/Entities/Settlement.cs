@@ -103,6 +103,9 @@ public sealed class Settlement
 
     public int? AbandonedYear { get; set; }
 
+    /// <summary>Whether it stood until the day its author ended the world.</summary>
+    public bool EndedWithWorld { get; internal set; }
+
     public bool IsActive => AbandonedYear is null;
 
     /// <summary>
@@ -238,6 +241,12 @@ public sealed class Settlement
     /// town's own years rather than only its owner's.
     /// </remarks>
     public RealmFortunes Fortunes { get; } = new();
+
+    /// <summary>
+    /// Share of its people who can read, or null until its first year is counted. Only
+    /// <see cref="World.Literacy"/> moves it.
+    /// </summary>
+    public double? Literacy { get; internal set; }
 
     /// <summary>
     /// What the ground it stands on was chosen for.

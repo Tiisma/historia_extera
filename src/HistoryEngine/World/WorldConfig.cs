@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using HistoryEngine.Core;
+using HistoryEngine.Peoples;
 using HistoryEngine.Terrain;
 
 namespace HistoryEngine.World;
@@ -101,11 +102,42 @@ public sealed record WorldConfig
     /// </remarks>
     public string TerrainSource { get; init; } = string.Empty;
 
+    /// <summary>
+    /// Identity of the authored peoples this world was given, empty when every people is rolled.
+    /// </summary>
+    /// <remarks>
+    /// A content digest, for the reason <see cref="TerrainSource"/> is one: a folder path is not
+    /// what is written in it. Set it with <see cref="WithPeoples"/>.
+    /// </remarks>
+    public string PeoplesSource { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The seed of a Vintage Story save whose Astra Extera sky this world stands under; null to roll
+    /// a sky from <see cref="Seed"/>.
+    /// </summary>
+    /// <remarks>See <see cref="AstraSky"/>. The history still comes from <see cref="Seed"/>, so many
+    /// histories can be tried under the one sky.</remarks>
+    public long? AstraSeed { get; init; }
+
+    /// <summary>
+    /// Which latitudes the map covers. Pole to pole unless it is a cut from a larger planet.
+    /// </summary>
+    /// <remarks>Set by <see cref="WithTerrain"/> from the manifest's <c>latitudes</c>.</remarks>
+    public LatitudeSpan Latitudes { get; init; } = LatitudeSpan.PoleToPole;
+
+    /// <summary>Points this config at a pack of peoples, recording its identity and its head count.</summary>
+    public WorldConfig WithPeoples(PeoplePack pack) => this with
+    {
+        InitialCivilizations = pack.Peoples.Count + pack.Others,
+        PeoplesSource = pack.Provenance,
+    };
+
     /// <summary>Points this config at a raster backend, recording both its extent and its identity.</summary>
     public WorldConfig WithTerrain(RasterTerrainSampler sampler) => this with
     {
         WorldSize = sampler.Bounds.Width,
         TerrainSource = sampler.Provenance,
+        Latitudes = sampler.Latitudes,
     };
 
     /// <summary>Resolution per axis of the map raster written to the export.</summary>
@@ -157,6 +189,19 @@ public sealed record WorldConfig
             // golden test exists to discourage.
             if (TerrainSource.Length > 0) Append(nameof(TerrainSource), TerrainSource);
 
+            // Likewise: a world of rolled peoples hashes as it always has.
+            if (PeoplesSource.Length > 0) Append(nameof(PeoplesSource), PeoplesSource);
+
+            // Likewise: every earlier world rolled its own sky.
+            if (AstraSeed is { } astra) Append(nameof(AstraSeed), astra);
+
+            // Likewise: a map running pole to pole is what every earlier world was.
+            if (!Latitudes.IsPoleToPole)
+            {
+                Append(nameof(LatitudeSpan.North), Latitudes.North);
+                Append(nameof(LatitudeSpan.South), Latitudes.South);
+            }
+
             // Appended only when the world does not keep the standard year, for the same reason as
             // the two conditionals above. Every world written before there was a calendar kept one
             // implicitly — the year was the atom and nothing divided it — so hashing 360 days and
@@ -192,14 +237,16 @@ public sealed record WorldConfig
     /// </summary>
     /// <remarks>
     /// <para>A ceiling rather than a count: <see cref="TerrainSource"/> contributes only when a
-    /// foreign terrain backend is in play, <see cref="EastWestPeriodic"/> only when enabled, and
+    /// foreign terrain backend is in play, <see cref="PeoplesSource"/> only when a pack of peoples
+    /// is, <see cref="EastWestPeriodic"/> only when enabled, <see cref="Latitudes"/> only when the
+    /// map is part of a planet, and
     /// <see cref="Calendar"/> only when the world does not keep the standard year — preserving
     /// hashes from worlds generated before any of those options existed.</para>
     ///
     /// <para>Fields, not appended keys: <see cref="Calendar"/> is one field carrying two numbers,
     /// and both go in when it goes in.</para>
     /// </remarks>
-    public const int HashedFieldCount = 24;
+    public const int HashedFieldCount = 27;
 
     public void Validate()
     {
@@ -208,6 +255,12 @@ public sealed record WorldConfig
 
         if (Years < 0) throw new InvalidOperationException("Years cannot be negative.");
         if (WorldSize <= 0) throw new InvalidOperationException("WorldSize must be positive.");
+
+        if (!Latitudes.IsValid)
+        {
+            throw new InvalidOperationException(
+                "Latitudes run from the north edge to the south edge, between 90 and -90.");
+        }
         if (RegionSize <= 0) throw new InvalidOperationException("RegionSize must be positive.");
         if (RegionSize > WorldSize)
         {

@@ -27,6 +27,9 @@ Use `--help` for the usage text compiled into the current checkout.
 | `--controlled` | off | For programs: report progress as JSON lines and accept `stop` on standard input. |
 | `--birth` | off | Print the seed's world and how it formed as JSON and simulate nothing. |
 | `--fingerprint` | off | Print only the export SHA-256 digest and write no world file. |
+| `--peoples <dir>` | none | Seat the peoples of a [pack](peoples.md). It sets the number of founding civilizations. |
+| `--tries <n>` | `1` | Seeds to try, from `--seed` up, until a world agrees with the [histories](peoples.md#a-history-of-your-own) of the pack. |
+| `--astra-seed <n>` | none | Use the sky [Astra Extera](https://github.com/lalmei/astra_extera) gives the Vintage Story save with this seed, instead of rolling one. The history still comes from `--seed`. |
 | `--terrain <path>` | none | Load a raster manifest instead of procedural terrain. |
 | `--emit-terrain <dir>` | none | Bake procedural terrain to a manifest and PGM layers, then exit. |
 | `--terrain-res <n>` | `512` | Resolution per axis for `--emit-terrain`; must be at least 2. |
@@ -74,6 +77,10 @@ A state file is only valid for the engine build that wrote it and the world it w
 If it cannot be used, the engine can still run the seed again from year 1, but only when `--out`
 names a different file, so that a history is never replaced by one that may differ from it.
 
+A world made from a [pack of peoples](peoples.md) has no state file and cannot be continued: its
+histories are dated up to its last year. Run the pack again with more `--years` instead. `--peoples`
+and `--prehistory` cannot be combined, because each founds the first realms.
+
 With `--controlled`, progress is written as lines of `progress` followed by one JSON object. Its
 `phase` is `terrain`, `restoring`, `land`, `history`, `saving` or `saved`. The one `land` line holds
 the map raster in the export's encoding. A `history` line carries the year, a small census, the
@@ -96,7 +103,7 @@ the program that started it.
 ```
 
 Layers may have different pixel dimensions; each is sampled over the same extent. The format describes one square world
-starting at `(0, 0)`; it does not declare wrapping topology. `worldSize` is the simulation
+starting at `(0, 0)`. `worldSize` is the simulation
 extent, not the pixel count.
 
 `height` is required and must provide `min`, `max`, and a normalized `seaLevel` in the range
@@ -104,6 +111,32 @@ extent, not the pixel count.
 forest, and shrub layers are optional and use a 0–1 range when no range is declared.
 The optional water layer uses raw normalized pixels, ignoring `min` and `max`. A value
 above 0.5 marks an inland lake; height below sea level marks ocean.
+
+The optional `ore` layer says how rich the deposits are, from 0 for none to 1 for the richest.
+Realms then send miners there, and nowhere else. A region counts as ore country when a tenth of
+its land reaches 0.35. Without the layer, active ground stands in for ore. The layer changes
+neither eruptions nor earthquakes, which follow `geology`.
+
+`"rivers": "rivers.json"` names a file of river lines. The history then has the rivers of the map
+instead of rivers derived from its heights:
+
+```json
+{ "lines": [[12000, 300, 900, 12400, 700, 1100, 12500, 1300, 1200]] }
+```
+
+Each line lists its points in the direction of the water, three whole numbers from 0 to 65535 for
+each point: position from west to east, position from north to south, and width. The width is
+relative to the widest river and grows as the square root of the discharge. Rivers that meet share
+a point exactly. The widest rivers count, on at most the wettest 4% of the land.
+
+`"eastWestPeriodic": true` says that the east edge continues at the west edge. The loader refuses a
+map whose edges do not meet. `false` says that the map is flat, and `--east-west-periodic` is then
+refused. Say nothing and the history may be run either way.
+
+A map of part of a planet should say which part, with `"latitudes": [59, 20]`: the north edge
+first, then the south edge, in degrees, negative south of the equator. Seasons and any modeled
+climate follow it. Without it the map is read as running from pole to pole, which gives the
+southern half of a northern continent its winter in summer.
 
 When climate or ecology layers are absent, the sampler models temperature and rainfall from
 map row and elevation, then derives geology, forest, and shrub density. Modeled fields are
@@ -114,9 +147,9 @@ every height depression into a lake.
 note. The manifest bytes and every named PGM contribute to terrain provenance, so changing
 the pixels changes the configuration hash even when the paths stay the same.
 
-The format does not currently accept a separate ocean mask, a measured river-flow plane, or
-a topology declaration. Hydrology derives rivers from height using a depression-filled
-drainage surface; the exported elevation itself is not changed. The
+The format does not currently accept a separate ocean mask. Without river lines, hydrology
+derives rivers from height using a depression-filled drainage surface; the exported elevation
+itself is not changed. The
 [terrain trial](../dev/terrain-trial.md) explains the known interchange limits.
 
 ## Output modes
@@ -152,3 +185,17 @@ make terrain-generate TERRAIN=build/terrain
 make terrain-worldengine
 make terrain-generate TERRAIN=build/terrain-worldengine
 ```
+
+## Maps for a Vintage Story world
+
+A planet, or the part of it a history was run on, can be drawn as the pictures that the converter WorldWeaver reads:
+
+```sh
+cd viewer
+node dev/grow-planet.mjs 1234 my.planet --terrain 2500000 --source my.source
+node dev/export-game.mjs my.source my-map --window 300,120,110,110 --world my-world.json.gz
+```
+
+The folder gets the heights, the rain, the biomes, a file in the layout of Azgaar's generator, the place of every town in
+blocks, and `settings.txt` with what to type in the converter. Try a small piece first: `--cut 6000,4000,2048,2048` keeps
+2,048 pixels of the map at its true scale. All the options are in `docs/dev/design-game-maps.md`.

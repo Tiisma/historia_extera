@@ -8,7 +8,7 @@ mutable `WorldState`: resuming a simulation needs the engine's own `.state.gz` f
 export, which is not part of this contract and is tied to one engine build. The export also does not contain a complete
 generation recipe: retain the original configuration and external terrain for reproduction.
 
-The current engine writes schema 69. The current viewer reads schemas 28 through 69. There is
+The current engine writes schema 76. The current viewer reads schemas 28 through 76. There is
 no checked-in JSON Schema file: the authoritative writer shape is
 `src/HistoryEngine/Serialization/WorldExport.cs`, and the matching consumer shape is
 `viewer/src/app/types.ts` plus `viewer/src/app/compat.ts`.
@@ -23,10 +23,11 @@ no checked-in JSON Schema file: the authoritative writer shape is
 | `regions`, `cultures` | Static geography and cultural records. |
 | `civilizations`, `dynasties`, `settlements` | Political, family, and settlement state at the end of the run, with dated fields where supplied. |
 | `tradeRoutes`, `figures`, `wars`, `battles` | Durable entities and their recorded histories. |
-| `religions`, `holySites`, `artifacts` | Religious and material records. |
+| `religions`, `holySites`, `houses`, `artifacts` | Religious, learned and material records. `houses` are libraries and universities; ruling houses are `dynasties`. |
 | `events` | Flat chronological facts carrying typed references and optional structured data. |
 | `series` | One value per year for changing metrics. |
 | `narration` | Event templates used to turn facts into linked prose. |
+| `authored` | What an author wrote or asked for. Absent from a world made without a pack of peoples. |
 | `prehistory` | Optional Stone Age census and links to historical cultures and settlements. |
 
 Schema 57 removed the `indices` section, which held denormalized event lookups by entity,
@@ -42,6 +43,40 @@ list entries from events. Consumers must not invent durable ids for them.
 The terrain timing fields are estimates, calculated from sample counts at a fixed 1.5 ms per
 sample. They are planning figures for the future game adapter, not measured runtime in a
 current Vintage Story integration.
+
+## Written faiths and the last day (schema 76)
+
+`religions[].canon` holds what an author wrote of a faith: `gods` (`name`, `title`, `text`), `beliefs` (`title`,
+`text`), `places`, and the flags `only`, `priests` and `rulerLeads`. It is absent from a faith the engine made up.
+When a holy site's `description.byAuthor` is true, `dedication` is the author's text, possibly empty, and the
+other fields of the description say nothing.
+
+`authored.ending` has the `name`, `text` and `year` of the day the author ends the world. On that day:
+
+- every standing town gets that `abandonedYear`, with a `SettlementAbandoned` event of voice `ended`;
+- whoever dies has `deathCause` `WorldEnded`, and the day's name in `deathDetail`;
+- whoever does not has a `fate` (`AtSea`, `Unknown` or `Survived`), no `deathYear`, and a `FigureOutlived` event;
+- things, books, libraries and trade routes end without an event of their own.
+
+`WorldEnded` is the one event for the day. Realms are not marked as ended. Populations and series hold the last
+count before it.
+
+## What the author wrote (schema 70)
+
+A world made from a [pack of peoples](../guide/peoples.md) carries `authored`. It says which
+parts of the world come from the author, so that a reader never takes generated material for
+the history the author wrote.
+
+| Field | Contents |
+|---|---|
+| `name` | The pack's name. |
+| `peoples` | Each people with its civilization, culture, eras and facts. A fact carries its verdict: `Kept`, `Shown`, `OutsideTheRun` or `Contradicted`. |
+| `schedule` | Each instruction, whether it was carried out, and its outcome in words. |
+| `canon`, `canonEvents` | Entities the author named, and events that state a written fact. |
+| `scheduled`, `scheduledEvents` | Entities and events that exist because an instruction was carried out. |
+
+An entity or event in none of these lists was made up by the engine. Event entries are event
+ids, not positions in `events`. The section is derived after the run and changes nothing in it.
 
 ## Formation
 
@@ -107,6 +142,173 @@ omitted if there were no recorded changes. Abandoned settlements can retain thes
   `tradeSupportWithoutChange` uses the same year’s harvest, routes, and other conditions with
   the previous craft supply, or full craft supply for an initial shortage. These values describe
   one capacity component. The population can still move in either direction.
+
+## Settlement crafts (schema 72)
+
+`settlements[].practices` lists the learned crafts a settlement held, in the order they arrived:
+goldsmith, glassblower, shipwright, dyer, apothecary and bookbinder. The list is omitted for a
+settlement that never held one. A craft lost and learned again is two entries.
+
+- `craft` and `sinceYear` say what arrived and when. `origin` says how: `Founding` for a craft the
+  town’s founders had, `Carried` for one a named person brought, `Followed` for one that came along
+  a trade route, `Arose` for one that grew up in the town itself.
+- `carrierId` is the person who brought it, and `fromSettlementId` the town it came from. Each is
+  omitted where nobody is named or the record does not know.
+- `lostYear` and `loss` (`Abandoned`, `Sacked` or `Decline`) are omitted while the craft is held.
+
+A holding is the knowing alone. Working a craft in a given year also took materials and a market,
+which this list does not record. Nothing is written on a civilization: a realm holds no craft, and
+a town that changes hands keeps its own without a new entry. A reader who wants to know what a
+realm’s towns knew crosses these years with whoever held the town’s region.
+
+## Relationship history (schema 72)
+
+A relationship in `figures[].bonds` carries its latest state in its own fields, and how it stood
+before that in `earlier`: one entry for the end of each earlier year that changed it, in year order.
+The list is omitted for a relationship that only one year ever wrote to.
+
+- `year` is when the state began. It held until the `year` of the next entry, and the last entry held
+  until the relationship’s `lastChangedYear`. Before `sinceYear` there was no relationship.
+- `kinds`, `cause`, `sourceKind` and `sourceEntityId` are the roles held then and the event behind the
+  state. An event can be recorded that moved no reading, such as a guardianship that ended.
+- `affection`, `trust`, `obligation`, `fear` and `grievance` are whole readings, not differences.
+  **Inside `earlier`, a reading left out is zero.** On the relationship itself every reading is
+  written. Empty `kinds` are omitted in both.
+
+Several changes in one year leave one state, the one the year ended on.
+
+## Works begun and finished (schema 72)
+
+`figures[].undertakings[]` holds three kinds of work beside the journeys and the revenges:
+
+- `Commission`: a master craftsman making one object. `targetId` is whoever ordered it and
+  `sponsorId` whoever holds the order now, which differs once an heir has kept it going. The step
+  of that year has `sourceKind` `FigureDied` and names the heir; it is not a year of work.
+- `Composition`: a scribe writing a book. `targetId` is the person or the lost artifact it is about.
+- `Masterpiece`: the piece a journeyman shows the company of the town in `destinationId`.
+
+`motiveSourceKind` and `motiveEntityId` point at the event that gave the reason: a wedding, a
+battle, an office, the origin of a friendship. `productId` is the finished artifact and is absent
+until there is one. A masterpiece never has one: success is the mastery in `grades[]`.
+
+The three `Undertaking*` events carry the voice `work`, or `book` for a composition. A completed one
+lists the finished artifact in `extra`.
+
+## Libraries and universities (schema 73)
+
+`houses[]` holds every library and university, with ids such as `lib:3`. `kind` is `MonasteryLibrary`,
+`Library` or `University`. `settlementId` is the town and `patronId` whoever founded it. `holySiteId` is the
+monastery of a monastery library, and `formerId` the lesser house a greater one took in. The sentences in
+`description` hold no names, so a reader can translate them whole.
+
+While a house stands it has no `endYear`, `ending` or `endCause`. `ending` is `Destroyed`, `Abandoned` with its
+town, or `Raised` when a greater house took it in. A town has one standing house at a time.
+
+`houseId` says which house keeps a work: on the artifact for the original and on an entry of `copies[]` for a
+copy. On a lost copy, and on the `provenance[]` entry of a loss, it is the house the work was lost with.
+
+`HouseOfLettersFounded` has the founder in `object`, and in `extra` the former house or the monastery. Its voice
+is `raised` when there was a former house. `HouseOfLettersLost` is one line for the whole loss: `extra` lists
+every work lost, `data.lost` counts them when there are several, and `data.saved` counts those saved. No other
+event is written for those works.
+
+A person who sets out to found one has an undertaking of kind `Founding`, whose `productId` is the house.
+
+## Careers in letters (schema 74)
+
+`figures[].letters` holds each stage of a scribe's career, oldest first: `rung`, `title`, `fromYear`, `toYear`.
+`rung` is `Copyist`, `Secretary`, `Keeper`, `Master` or `Rector`, and `title` what the realm called it. The last
+three are posts and have a `houseId`.
+
+A stage ends when the next begins, or at a death. `cause` is there only when a post was lost: the house was
+destroyed or abandoned, the town changed hands, or the holder moved away or left letters. The stage after it is
+then `Secretary`. So the last stage is where somebody stood, and the highest one may come before it.
+
+`artifacts[].tomeContents.authorTitle` is where the scribe who wrote a book stood that year, and `authorHouseId`
+the house they had a post in. Both are absent on a book no scribe wrote.
+
+`LettersPostGranted` and `LettersPostLost` have the person as subject and the house in `object`, with the title in
+`data.post`. The two lower rungs write no event.
+
+## Lost things (schema 72)
+
+The `provenance[]` entry that records a loss carries `fate`, and a lost copy of a book carries
+`lostFate`:
+
+- `Destroyed`: burned or broken. The event is `ArtifactDestroyed`.
+- `LeftBehind`: still lying in the last town that kept it, which is the `settlementId` of the entry
+  before the loss, or the copy's own. That town may be abandoned, and another may stand on its spot.
+- `Taken`: carried off on the road, to a place the record does not know.
+
+The last two give `ArtifactLost`. A copy gives `ArtifactCopyLost`, with the voice `left` when it was
+left behind. A copy found again is a new entry in `copies[]` with `recovered`; its source is the town
+that had lost it, and the lost entry stays as it was. An object found again has a provenance entry
+after the loss and no `lostYear`.
+
+`ArtifactFound` says that the people of the town in `location` came on the thing under their own
+streets; the town keeps it. `ArtifactRecovered` says that the person in `object` went for it and took
+it home; `location` is where it lay and `extra` begins with where it went. Both carry the voice `copy`
+when what came back is a copy.
+
+A person who goes looking has an undertaking of kind `Quest`. `targetId` is the lost artifact and
+`destinationId` the furthest place known when they set out. Each of its `steps[]` carries `leg`:
+
+| `leg` | `subjectId` | `placeId` |
+|---|---|---|
+| `Start` | the owner, the faith, the book or the earlier seeker that the knowledge came from | the place it concerned |
+| `Ask` | the person asked | where they live |
+| `Read` | the book read | where it was read |
+| `Go` | absent | a town that once kept the thing |
+| `Search` | absent | the town where the trail ends, even when another now stands there |
+
+`leadId` is the place the step points on to. It is absent when the step taught nothing, as after a
+robbery on the road. Every step but `Start` is one journey of kind `Quest`, with the artifact in
+`viaId`. How far a trail has been followed is not stored: it is the furthest `leadId` among all the
+quests for that artifact since it was last lost.
+
+## What a written life rests on (schema 72)
+
+`artifacts[].tomeContents.basis` says how the writer of a `Biography` came by it:
+
+- `Witness`: the writer knew the person, wrote about themselves, or took the life down from the
+  person's own mouth.
+- `Record`: the writer did not know them, and the town kept a book that names them.
+- `Hearsay`: neither.
+
+It is absent on every other kind of book. It says what the writer had to go on, and nothing about
+whether a line is true: a witness can still give a wrong year.
+
+## Legends, and what an account says (schema 75)
+
+A `Legend` is a tale about somebody dead for 50 years or more. **It is what people told and not what happened**:
+its years, motives and companions can differ from the chronicle, and a consumer must not read facts out of it.
+No field says whether an account is right.
+
+`artifacts[].tomeContents.sources` lists the works a legend was made from, oldest first. At least one was kept in
+the town of the scribe who wrote it. The scribe's undertaking has the objective `the legend of somebody long
+dead`, and its motive is the `ArtifactCreated` event of the book they read.
+
+`artifacts[].tomeContents.told` is on a `Biography` and a `Legend` only, so accounts can be set side by side. Each
+field is absent when the account does not say:
+
+- `turn`: the weightiest turn of the life, as a sentence, and `turnYear`, the year this account gives.
+- `motive` and `ending`: sentences.
+- `companionId`: who it sets beside the person.
+
+Whether only retellings remain is not stored. Follow `sources` back and ask whether any work that is neither a
+legend nor a `Hearsay` life is still kept in a town.
+
+## What a manual teaches (schema 72)
+
+Three kinds of book hold what somebody knew how to do: `SiegeManual`, `CraftManual` and `RouteBook`.
+Their `subjectId` is the person whose knowledge it is, and `artifacts[].tomeContents.teaches` says:
+
+- `craft`: the craft, on a `CraftManual` only.
+- `grounds`: the sieges they stood at, the works they made or the trade routes they opened. A master
+  who made nothing the record kept has the town that admitted them.
+
+It is absent on every other kind of book. A manual carries no claim and has no verdict, and it gives
+no settlement a craft.
 
 ## Entity references
 
@@ -203,7 +405,7 @@ byte-identical canonical output.
 
 ## Compatibility rules
 
-The viewer refuses exports below schema 28, above schema 69, or without a numeric schema
+The viewer refuses exports below schema 28, above schema 76, or without a numeric schema
 version. For readable versions, compatibility code fills missing containers with empty
 containers but never invents missing facts. A banner lists the later additions the export
 predates.

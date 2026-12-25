@@ -155,7 +155,7 @@ public sealed class SiteSelectionTests
                     // ore that ends up sited off the deposit is recorded as ordinary ground.
                     case SiteCharacter.Mine:
                         Assert.True(
-                            world.Terrain.SampleExact(s.X, s.Z).GeologicActivity
+                            world.Terrain.SampleExact(s.X, s.Z).Ore
                                 >= Specializations.OreThreshold,
                             $"{where} is recorded as a mine site on ground with no ore under it.");
                         break;
