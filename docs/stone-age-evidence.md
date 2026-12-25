@@ -47,6 +47,10 @@ then mostly inherited. The likeness of two languages uses the old rule of thumb 
 basic words in a thousand years. Linguists dispute that such a rate is constant, so read the three
 grades as a story and not as a measure.
 
+Gatherings are an assumption too. Bands that live near each other are taken to come together for a season where food or
+borders make it worthwhile, and to visit each other more for it. How many come, how much more they visit and how long
+it takes before a place is marked for good are guesses, chosen so that the number of people hardly changes.
+
 ## What counts as an agricultural origin?
 
 [Fuller and colleagues](https://pmc.ncbi.nlm.nih.gov/articles/PMC4035951/)

@@ -6,6 +6,7 @@ export { foodSupply, foodPotential } from './stoneEcology.ts';
 import { routes, type Route } from './stoneRoutes.ts';
 import { canoeFishing, SKILLS, index as skill, practice, PREREQUISITE } from './stoneSkills.ts';
 import { attention, countryOf, customsOf, leading, selfName, type Country, type Customs } from './traditions.ts';
+import type { Gathering, Monument } from './stoneGatherings.ts';
 import type { PlanetTerrain } from './terrain.ts';
 
 // One sample per cell of an equirectangular grid. The coast and travel paths
@@ -273,6 +274,8 @@ export type EventKind =
   | 'extinct'
   | 'merge'
   | 'custom'
+  | 'gathering'
+  | 'monument'
   | 'failed'
   | 'scout'
   | 'arrival'
@@ -329,6 +332,8 @@ export interface Options {
   exploration?: number;
   exchange?: number;
   experimentation?: number;
+  /** Whether bands come together for a season. */
+  gatherings?: boolean;
   // Perturb random draws independently of the homeland and climatic forcing.
   trial?: number;
   /** What a later age feeds beyond gathering in a region, in people. */
@@ -337,6 +342,8 @@ export interface Options {
 export interface Frame {
   contacts: Contact[];
   stocks: Map<number, Stocks>;
+  gatherings?: Gathering[];
+  monuments?: Monument[];
   origins: { region: number; year: number; culture: number }[];
   // Cumulative net natural changes, with losses in transit and below viability separate.
   ledger: {
@@ -599,7 +606,7 @@ export function century(cells: Habitat[], frame: Frame, seed: number, options: O
     next.set(i, b);
   }
   frame.bands = next;
-  evolveCultures(cells, frame, moves, randomStream(tick + 2), options.exchange ?? 1);
+  evolveCultures(cells, frame, moves, randomStream(tick + 2), options.exchange ?? 1, options.gatherings !== false);
   for (const [i, b] of next) {
     const old = bands.get(i);
     const log = (kind: EventKind, skill?: number) =>

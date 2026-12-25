@@ -24,10 +24,10 @@ export interface Solid {
 }
 
 type Vec = readonly [number, number, number];
-type Colour = readonly [number, number, number];
+export type Colour = readonly [number, number, number];
 
-const parse = (hex: string): Colour => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as unknown as Colour;
-const shaded = ([r, g, b]: Colour, by: number): Colour => [r, g, b].map((c) => Math.min(255, Math.round(c * by))) as unknown as Colour;
+export const parse = (hex: string): Colour => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as unknown as Colour;
+export const shaded = ([r, g, b]: Colour, by: number): Colour => [r, g, b].map((c) => Math.min(255, Math.round(c * by))) as unknown as Colour;
 const mixed = (a: Colour, b: Colour, share: number): Colour => a.map((c, i) => Math.round(c * share + b[i] * (1 - share))) as unknown as Colour;
 
 /** What houses are built of. */
@@ -48,13 +48,16 @@ const rich: ReadonlySet<WardKind> = new Set(['Market', 'Merchants', 'Patricians'
 const mostTrees = 1500;
 
 /** Numbers that grow as they are written. */
-class Shape {
+export class Shape {
   private position: Float32Array;
   private normal: Int8Array;
   private colour: Uint8Array;
   private along: Float32Array;
   private index: Uint32Array;
-  private vertices = 0;
+  /** How many there are. */
+  vertices = 0;
+  /** What the last number of a colour is where nothing else is asked for. */
+  kind = 0;
   private corners = 0;
 
   /** `room`: about how many vertices to expect. */
@@ -66,7 +69,7 @@ class Shape {
     this.index = new Uint32Array(2 * room);
   }
 
-  vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, [r, g, b]: Colour, kind = 0, u = 0, v = 0): number {
+  vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, [r, g, b]: Colour, kind = this.kind, u = 0, v = 0): number {
     const at = this.vertices++;
     if (3 * at === this.position.length) {
       this.position = grown(this.position);
@@ -161,7 +164,7 @@ class Shape {
   }
 }
 
-type Vec2 = readonly [number, number];
+export type Vec2 = readonly [number, number];
 const up: Vec = [0, 0, 1];
 
 function grown<T extends Float32Array | Int8Array | Uint8Array | Uint32Array>(old: T): T {
@@ -290,7 +293,7 @@ const square = (at: Point, side: number): Polygon =>
   [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => ({ x: at.x + (x * side) / 2, y: at.y + (y * side) / 2 }));
 
 /** Two slopes over four walls. The ridge runs between the middles of the short sides, as on the painted plan. */
-function gable(out: Shape, [p0, p1, p2, p3]: Polygon, ridge: readonly [Point, Point], low: number, steep: number, wall: Colour, roof: Colour, eave: number): void {
+export function gable(out: Shape, [p0, p1, p2, p3]: Polygon, ridge: readonly [Point, Point], low: number, steep: number, wall: Colour, roof: Colour, eave: number): void {
   const long = distance(p0, p1) > distance(p1, p2);
   // The corners so that the first and the last pair lie under the ends of the ridge.
   const [a, b, c, d] = long ? [p1, p2, p3, p0] : [p0, p1, p2, p3];
@@ -520,8 +523,7 @@ function plant(out: Shape, layout: Layout, paint: Paint, whole: boolean): void {
   }
 }
 
-function cone(out: Shape, x: number, y: number, low: number, r: number, tall: number, colour: Colour): void {
-  const sides = 6;
+export function cone(out: Shape, x: number, y: number, low: number, r: number, tall: number, colour: Colour, sides = 6): void {
   const slope = Math.hypot(r, tall);
   const [flat, high] = [tall / slope, r / slope];
   for (let i = 0; i < sides; i++) {

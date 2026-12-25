@@ -1,3 +1,5 @@
+import { chronicleShare } from '../early.ts';
+import { originsOf } from '../ancestry.ts';
 import { useEffect, useMemo, useState } from 'react';
 import { FormationStory } from '../components/Formation';
 import { SharedGlobe } from '../components/globeSession';
@@ -66,6 +68,7 @@ export function MapPage({ era: asked, ...map }: Props) {
           show={era === 'planet' || era === 'prehistory' ? era : undefined}
           note={prehistoryNote(map.world, language)}
           homes={homes}
+          share={chronicleShare(originsOf(map.world))}
           paused={Boolean(start)}
           onStartHistory={(snapshot, terrain) => setStart({ snapshot, terrain })}
         />

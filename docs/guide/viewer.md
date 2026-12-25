@@ -58,7 +58,8 @@ Step by 1,000, 5,000 or 10,000 years, or play and rewind through 100,000 years.
 The model updates every century. Select a region to follow it as time advances.
 
 A new planet opens on **Emergence**. A saved one opens on **Stone Age**. Each keeps its place when
-you switch. While it plays, choose **Density** to watch people spread, **Traditions** and **Mixing** to
+you switch. It shows **Groups** first: one dot for each camp of about 40 people, rings where bands
+gather for a season, and white marks for the old monuments some of those places have. While it plays, choose **Density** to watch people spread, **Traditions** and **Mixing** to
 see them divide and meet, **Specialties** to see what people live by, or **Skills** and **Farming** to follow what they learn.
 
 ### Reading the population
@@ -273,6 +274,13 @@ as you zoom in, and **Realm names** turns them off.
 Zoom in on a town, on the globe or on the flat map, to see its streets and houses in that year. An abandoned town shows
 its ruins, fainter. Select the town to open its page. Towns are drawn far larger than life, and **Town plans** turns
 them off.
+
+**3D** opens the ground itself. Fly low to see towns with their walls and roofs, and choose the hour for the light.
+
+In a world with written peoples and origins, **First peoples** shows who lived on land no realm held, from the first year on.
+Patches of colour show how the land was peopled, and kin have colours near each other. Zoom in to tell gatherers (tents),
+herders (horns) and farmers (huts) apart, and find the places where they met. In 3D they are camps with their fires.
+Point at one to read about it. The panel counts these people beside those of the towns, on the same scale.
 
 Worlds made on an evolving planet have four eras above the map. **Birth** tells how the world
 formed, as it was told while the world was being made. **Planet** shows how the land formed,

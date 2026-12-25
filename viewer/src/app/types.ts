@@ -209,6 +209,41 @@ export interface Origins {
   /** Two descents, by index, and how long ago they parted. Absent: no common ancestor. */
   kin: { one: number; other: number; before?: number }[];
   absorbed: { culture: number; realm: EntityId; year: number; life: WayOfLife; since: number }[];
+  /** Year by year, in a world made with early centuries. */
+  groups?: EarlyGroup[];
+  meetings?: EarlyMeeting[];
+}
+
+/** People who lived together on land no realm held. Places are in fractions of the map. */
+export interface EarlyGroup {
+  id: number;
+  parent?: number;
+  culture: number;
+  life: WayOfLife;
+  fromYear: number;
+  /** The first year without it. */
+  toYear?: number;
+  end?: 'Joined' | 'Merged' | 'Died' | 'Split';
+  realm?: EntityId;
+  /** Each lasts until the next. */
+  stays: { year: number; x: number; z: number; people: number }[];
+}
+
+export type MeetingKind = 'Ford' | 'Shore' | 'Passage' | 'Border' | 'Spring';
+export type MonumentKind = 'StandingStones' | 'PaintedCave' | 'Mound' | 'CarvedRock';
+
+/** Where groups came together, in one season of the year. */
+export interface EarlyMeeting {
+  id: number;
+  kind: MeetingKind;
+  x: number;
+  z: number;
+  fromYear: number;
+  toYear?: number;
+  season: 'Spring' | 'Summer' | 'Autumn' | 'Winter';
+  groups: number[];
+  /** The year can be before the history begins. */
+  monument?: { kind: MonumentKind; year: number };
 }
 
 /** How a measure should be read: a headcount, or a dial in [0, 1]. */

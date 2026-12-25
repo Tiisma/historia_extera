@@ -8508,6 +8508,26 @@ The 3D view now builds the towns whose plans the map already draws:
 It is drawing only, and the export does not change. A road may still cross the river of a plan without a bridge where no
 gate can be reached on dry ground. How smoothly the view runs was not measured on a real graphics card.
 
+## First peoples on the map, and gatherings (25 December 2026)
+
+A history with written peoples knows who lived where when it began, but the map stayed empty until the first town.
+
+**Drawn from what is known.** Each inhabited place gets one to five groups. Gatherers move every few years, herders less
+often and farmers rarely. A group is gone from the map in the year a realm takes the ground it lives on. The same file
+always gives the same groups, and nothing is added to the history.
+
+**One scale.** The first eras count everyone on the land, and the chronicle counts the people of its towns. Ten million
+beside a hundred thousand read as a mistake. The places are brought to a hundred people each on average, in the
+proportions they had and twelve at least. The map can then add groups and towns up, and the Prehistory page gives its own
+total on both scales. The least of twelve makes the emptiest places a little too full.
+
+**Gatherings change the Stone Age.** Bands within reach of each other meet at the best place among them: a shore, a lake,
+the way of the herds, a rich valley or the border of several peoples. Those who met go on visiting, so skills,
+marriages and customs pass between them. About half the places held for two thousand years are marked for good. On one
+planet, after 100,000 years, as many people lived as without gatherings, in 26 traditions instead of 37, and 85
+regions were mixed instead of 58. A saved history keeps the origins it was made with. Origins found from now on
+differ, because the model does.
+
 ## Real ways, as an option (25 December 2026)
 
 Journeys and marches were charged the straight distance wherever no road was built, across bays and ranges alike.

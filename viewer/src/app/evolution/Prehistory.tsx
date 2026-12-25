@@ -6,6 +6,8 @@ import { ShapeSwitch } from '../components/MapStage';
 import { PlanetGlobe, type PlanetMarker, type PlanetPath } from './PlanetGlobe';
 import {
   areaKm2,
+  camps,
+  randomStream,
   foodPotential,
   COLUMNS,
   ROWS,
@@ -31,7 +33,7 @@ import { distantHomes, regionsOf, type Homes } from './cradles.ts';
 import type { PlanetTerrain } from './terrain.ts';
 import './prehistory.css';
 
-const layers = ['density', 'routes', 'culture', 'emphasis', 'mixing', 'food', 'farming', 'skills'] as const;
+const layers = ['groups', 'density', 'routes', 'culture', 'emphasis', 'mixing', 'food', 'farming', 'skills'] as const;
 type Layer = (typeof layers)[number];
 /** Where the first people appear. */
 type Start = 'recorded' | 'best' | 'lands' | 'own';
@@ -53,6 +55,7 @@ function densityCeiling(cells: Habitat[], frame: Frame) {
   return 2 ** Math.ceil(Math.log2(max));
 }
 function distribution(cells: Habitat[], frame: Frame, layer: Layer, skill: Skill, ceiling: number) {
+  if (layer === 'groups') return campsOver(cells, frame);
   const overlay = new ImageData(COLUMNS, ROWS);
   if (layer === 'food') {
     for (const cell of cells) {
@@ -93,7 +96,27 @@ function distribution(cells: Habitat[], frame: Frame, layer: Layer, skill: Skill
   return overlay;
 }
 
+const FINE = 12;
+/** One dot for each residential camp, in the colour of its tradition. The dots of a region move from step to step. */
+function campsOver(cells: Habitat[], frame: Frame) {
+  const [w, h] = [COLUMNS * FINE, ROWS * FINE];
+  const overlay = new ImageData(w, h);
+  for (const [i, b] of frame.bands) {
+    const cell = cells[i], [x0, y0] = [Math.floor(cell.x * COLUMNS) * FINE, Math.floor(cell.y * ROWS) * FINE];
+    const random = randomStream(i * 7919 + frame.year);
+    const many = Math.min(FINE * 2, camps(b.people)), others = Math.round(many * b.share);
+    for (let k = 0; k < many; k++) {
+      const x = x0 + Math.floor(random() * (FINE - 1)), y = y0 + Math.floor(random() * (FINE - 1));
+      const [r, g, blue] = rgb(k < others ? b.minority : b.culture);
+      for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) overlay.data.set([r, g, blue, 255], 4 * ((y + dy) * w + x + dx));
+    }
+  }
+  return overlay;
+}
+
 const en = {
+  groups: 'Groups',
+  'groups-hint': 'Each dot is a camp of about 40 people, in the colour of its tradition. Rings mark gatherings, and white marks old monuments.',
   learning: 'Learning across generations',
   intelligence: 'Evolution of intelligence',
   emergence: 'Intelligent life emerges',
@@ -165,6 +188,8 @@ const en = {
     'Each group can pass complex skills to its young. Play the Stone Age to see their descendants spread, and perhaps meet.',
 };
 const french: typeof en = {
+  groups: 'Groupes',
+  'groups-hint': 'Chaque point est un campement d’environ 40 personnes, à la couleur de sa tradition. Les cercles marquent les rassemblements, et le blanc les monuments.',
   learning: 'Apprentissage entre générations',
   intelligence: 'Évolution de l’intelligence',
   emergence: 'La vie intelligente apparaît',
@@ -252,10 +277,12 @@ interface Props {
   note?: string;
   /** Where the recorded history says the first people lived. */
   homes?: Homes;
+  /** What a head counted here is worth in the chronicle, which counts townspeople. */
+  share?: number;
   onStartHistory?: (snapshot: StoneInheritance) => void;
 }
 
-export function Prehistory({ terrain, seed, eastWestPeriodic, note, homes, onStartHistory, visible, settled = false }: Props) {
+export function Prehistory({ terrain, seed, eastWestPeriodic, note, homes, share, onStartHistory, visible, settled = false }: Props) {
   const { language } = useLanguage();
   const l = language === 'fr' ? french : en;
   const fmt = new Intl.NumberFormat(language, { maximumFractionDigits: 0 }).format;
@@ -284,9 +311,9 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, homes, onSta
   const [playing, setPlaying] = useState(() => life.origin >= 0 && moves());
   const [speed, setSpeed] = useState(1);
   const [step, setStep] = useState(1);
-  const [layer, setLayer] = useState<Layer>('density');
+  const [layer, setLayer] = useState<Layer>('groups');
   const fr = language === 'fr';
-  const [panel, setPanel] = useState<Panel>('food');
+  const [panel, setPanel] = useState<Panel>('events');
   const [skill, setSkill] = useState<Skill>('foraging');
   const [focus, setFocus] = useState<Habitat>();
   const [showHabitats, setShowHabitats] = useState(true);
@@ -317,6 +344,8 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, homes, onSta
     }
     return lines;
   }, [layer, foundations, history, selected]);
+  const gatherings = new Set(stone && layer === 'groups' ? frame.gatherings?.map(({ region }) => region) : []);
+  const monuments = new Set(stone && layer === 'groups' ? frame.monuments?.map(({ region }) => region) : []);
   const origins = new Map(frame.origins.map((o, id) => [o.region, id]));
   const ceiling = densityCeiling(cells, frame);
   const empty = life.origin < 0;
@@ -369,19 +398,23 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, homes, onSta
         x,
         y,
         index: i,
-        color: origin !== undefined ? colour(origin) : b ? colour(b.culture) : '#a0acba',
+        color: monuments.has(i) ? '#f4efe4' : gatherings.has(i) ? '#ffcf63' : origin !== undefined ? colour(origin) : b ? colour(b.culture) : '#a0acba',
         label: l.region + ' ' + (i + 1) + (home ? ' · ' + l.habitats : '') + (b ? '' : ' · 0'),
         radius:
           selected === i
             ? 6
             : origin !== undefined
               ? 3.5
+              : monuments.has(i)
+                ? 3
+              : gatherings.has(i)
+                ? 1.8
               : home && layer !== 'farming'
                 ? stone
                   ? 4
                   : 3 + 6 * life.learning[time]
                 : 0,
-        ring: selected === i || home,
+        ring: selected === i || home || gatherings.has(i),
       });
     });
   }
@@ -545,7 +578,7 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, homes, onSta
                       onClick={() => {
                         setLayer(k);
                         if (k === 'food' || k === 'density') setPanel('food');
-                        else if (k === 'routes') setPanel('events');
+                        else if (k === 'routes' || k === 'groups') setPanel('events');
                         else if (k === 'mixing' || k === 'emphasis') setPanel('culture');
                         else setPanel(k);
                       }}
@@ -639,6 +672,7 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, homes, onSta
                   )}
                 </div>
               ) : stone ? (
+                <>
                 <dl>
                   {[
                     [l.people, summary.people],
@@ -652,6 +686,14 @@ export function Prehistory({ terrain, seed, eastWestPeriodic, note, homes, onSta
                     </div>
                   ))}
                 </dl>
+                {share !== undefined && (
+                  <p className="he-prehistory-note">
+                    {fr
+                      ? `Ce modèle compte tous ceux qui vivent sur la terre. À l’échelle de la chronique, qui compte les habitants des localités, cela fait environ ${fmt(Math.max(1, summary.people * share))}.`
+                      : `This model counts everyone on the land. On the scale of the chronicle, which counts the people of its towns, that is about ${fmt(Math.max(1, summary.people * share))}.`}
+                  </p>
+                )}
+                </>
               ) : (
                 <p>{l[`${done ? 'ready' : 'evolution'}${cradles.length > 1 ? '-many' : ''}` as const]}</p>
               )}

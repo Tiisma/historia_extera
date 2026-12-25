@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { AIR, CLOUD, HIGHEST, skyOver, SUNLIT } from './historia-sky.js';
 import { levelled } from './historia-level.js';
+import { campsOver } from './historia-camps.js';
 import { townsOver } from './historia-towns.js';
 
 const RADIUS = 6371, TILE = 256, PAINTED = 512, CELLS = 64, FIRST = 2, LAST = 12, KEEP = 260, MOST = 130;
@@ -33,7 +34,7 @@ function mount(renderer) {
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;     // the pictures are shown as they were painted
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 1, 1000);
     const shared = { uTall: { value: 6 }, uSteep: { value: 6 }, uHaze: { value: 1000 } };
-    const sky = skyOver(renderer, camera, shared, RADIUS), towns = townsOver(scene, shared, RADIUS, frameAt);
+    const sky = skyOver(renderer, camera, shared, RADIUS), towns = townsOver(scene, shared, RADIUS, frameAt), camps = campsOver(scene, shared, RADIUS, frameAt);
     camera.layers.enable(1);        // what is seen and casts no shadow
     /** Where the ground is level for a town, and whether that has changed. */
     let sites = [], sited = '';
@@ -402,6 +403,8 @@ function mount(renderer) {
             sited = next;
         },
         towns(list) { towns.show(list); dirty = true; },
+        /** Camps, which stand on the ground as it is: { id, x, y, made }. */
+        camps(list) { camps.show(list); dirty = true; },
         point(x, y) {
             const place = pick(x, y);
             return place && { x: place.u * 100, y: place.v * 100 };
@@ -435,6 +438,7 @@ function mount(renderer) {
                 for (const tile of tiles.values()) tile.shown = false;
                 for (const tile of shown) tile.shown = true;
                 const settled = towns.settle((u, v) => tall() * heightAt(u, v));
+                camps.settle((u, v) => tall() * heightAt(u, v), `${built}:${shown.length}:${tall()}`);
                 sky.shade(scene, middle, up, 2.4 * eye.far, casters, [built, shown.length, settled].join(':'));
                 for (const tile of tiles.values()) if (tile.mesh) tile.mesh.visible = tile.shown;
             }
@@ -445,7 +449,7 @@ function mount(renderer) {
             return { width: innerWidth, height: innerHeight, zoom: Math.max(0.5, WHOLE / eye.far * FROM_GLOBE), project, across };
         },
         /** For tests and curious readers. */
-        state: () => ({ ...eye, ...sky.state(), tiles: tiles.size, towns: towns.count, shown: [...tiles.values()].filter(tile => tile.mesh?.visible).length,
+        state: () => ({ ...eye, ...sky.state(), tiles: tiles.size, towns: towns.count, camps: camps.count, shown: [...tiles.values()].filter(tile => tile.mesh?.visible).length,
             waiting: [...tiles.values()].filter(tile => tile.stop).length, finest }),
     });
     window.historiaMap = steered;

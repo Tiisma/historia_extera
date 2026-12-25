@@ -5,7 +5,7 @@ import { AIR, CLOUD, NOISE, SUNLIT } from './historia-sky.js';
 
 /** The picture lies a little over the ground, and the buildings stand on it. */
 const LIFT = 0.02;
-const HAZE = `float haze = 1.0 - exp(-pow(length(vRay) / uHaze, 3.0));
+export const HAZE = `float haze = 1.0 - exp(-pow(length(vRay) / uHaze, 3.0));
     gl_FragColor = vec4(mix(mix(colour, vec3(dot(colour, vec3(0.3, 0.5, 0.2))) * 0.8, 0.7 * uFaded), airOf(ray, up), 0.8 * haze), alpha);`;
 
 /** The towns of a scene. `frameAt` gives up, east and north at a place. */
