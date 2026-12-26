@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Historia Extera · Globe</title>
+  <style>
+    body { margin: 0; overflow: hidden; }
+    canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+    canvas:focus-visible { outline: 2px solid #a6c9f8; outline-offset: -2px; }
+    /* The degree ring, as styles.css and historia.css draw it round the Planet era's globe. */
+    .graticule-frame { position: fixed; left: 0; top: 0; pointer-events: none; overflow: visible; transition: opacity 0.2s ease; }
+    .graticule-frame .gf-ring { fill: none; stroke: #8d9199; stroke-width: 1.2px; }
+    .graticule-frame .gf-tick { stroke: #8d9199; stroke-width: 1px; }
+    .graticule-frame .gf-tick--long { stroke-width: 1.3px; }
+    .graticule-frame .gf-num {
+      fill: #8d9199; font: 500 10.5px/1 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.02em;
+      font-variant-numeric: lining-nums tabular-nums; text-anchor: middle; dominant-baseline: central;
+    }
+    @media (prefers-reduced-motion: reduce) { .graticule-frame { transition: none; } }
+  </style>
+  <script>
+    // The stage and the rim of air the Planet era has. Everything else keeps its default.
+    const tokens = { desk: '#0d0e11', 'map-air': 'rgba(96,156,255,0.38)' };
+    window.orogenTheme = { token: name => tokens[name] || '', onChange() {} };
+  </script>
+  <script type="importmap">
+    {"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}
+  </script>
+</head>
+<body>
+  <canvas tabindex="0"></canvas>
+  <script type="module" src="./historia-map.js"></script>
+</body>
+</html>
