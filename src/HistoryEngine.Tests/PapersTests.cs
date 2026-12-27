@@ -89,6 +89,92 @@ public sealed class PapersTests
         Assert.True(All.Count(one => one.Bend == "None") < All.Count / 4);
     }
 
+    /// <summary>What is known without the tags of a paper: its season, its place, how far it goes, and what it answers.</summary>
+    [Fact]
+    public void NothingIsWrittenBesideWhatItContradicts()
+    {
+        WorldState world = Written.Value.World;
+        var facts = new PaperFacts(world);
+        List<Paper> papers = Papers.Of(world);
+        for (int i = 0; i < papers.Count; i++)
+        {
+            Paper one = papers[i];
+            int day = one.Day - 1 + (one.Season switch { "Spring" => 1, "Summer" => 2, "Autumn" => 3, _ => 0 } * world.Config.Calendar.DaysPerSeason);
+            List<string> known = Papers.Setting(world, facts, one.Case, Array.Empty<string>(), one.Year, day, one.PlaceId, one.ToId, one.Events[0]);
+            known.RemoveAll(fact => fact is "Spring" or "Summer" or "Autumn" or "Winter" or PaperLines.NoSeason);
+            known.Add(one.Season ?? PaperLines.NoSeason);
+            if (one.AnswersTo >= 0 && one.AnswersTo < i) known.AddRange(papers[one.AnswersTo].Lines.Append(papers[one.AnswersTo].Case));
+            foreach (string line in one.Lines)
+            {
+                Assert.True(
+                    Clash.Fits(PaperLines.Clashes, line, known.Concat(one.Lines.Where(other => other != line)).ToList()),
+                    $"{one.Case} {one.Year}: {line} beside {string.Join(' ', known)} {string.Join(' ', one.Lines)}");
+            }
+        }
+    }
+
+    /// <summary>Whatever is true and whatever was written before it, each part of a paper has something to say.</summary>
+    [Fact]
+    public void NoPartIsLeftWithoutALine()
+    {
+        string[][] sides =
+        {
+            new[] { "Winter", "Spring", "Summer", "Autumn", PaperLines.NoSeason }, new[] { PaperLines.Near, PaperLines.Far },
+            new[] { PaperLines.Walled, PaperLines.NoWalls }, new[] { "", PaperLines.NoFrost }, new[] { "", PaperLines.Inland },
+            new[] { "", "Wells", "SmallHeir", "Modest", "InSack", "OnRoad" },
+        };
+        var settings = new List<List<string>> { new() };
+        foreach (string[] side in sides)
+            settings = settings.SelectMany(so => side.Select(one => one.Length == 0 ? so : so.Append(one).ToList())).ToList();
+
+        foreach ((string name, _) in PaperLines.Cases)
+        {
+            PaperLines.Slot[] slots = PaperLines.Of(name);
+            for (int at = 0; at < slots.Length; at++)
+            {
+                PaperLines.Slot slot = slots[at];
+                if (slot.Maybe) continue;
+                // What stands before it, in the paper or in the petition it answers.
+                string[] every = slots.Take(at).Concat(name == "Letter.Answer" ? PaperLines.Of("Petition.Sacked") : Array.Empty<PaperLines.Slot>())
+                    .SelectMany(one => one.Lines).Select(line => line.Key)
+                    .Where(key => PaperLines.Clashes.Any(clash => clash.Line == key || clash.With.Contains(key))).Append(string.Empty).ToArray();
+                foreach (string[] needs in slot.Lines.Select(line => line.Needs.Where(need => need[0] != '!').ToArray()))
+                {
+                    PaperLines.Line[] fit = slot.Lines.Where(line => line.Needs.All(need => need[0] == '!' ? !needs.Contains(need.Substring(1)) : needs.Contains(need))).ToArray();
+                    foreach (List<string> setting in settings)
+                    {
+                        List<string> known = setting.Concat(needs).Append(name).ToList();
+                        foreach (string before in every)
+                        {
+                            if (before.Length > 0 && !Clash.Fits(PaperLines.Clashes, before, known)) continue;
+                            List<string> beside = known.Append(before).ToList();
+                            Assert.True(fit.Any(line => Clash.Fits(PaperLines.Clashes, line.Key, beside)), $"{slot.Lines[0].Key}: {string.Join(' ', beside)}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>A name spelt wrong would forbid nothing, and nobody would know.</summary>
+    [Fact]
+    public void EveryClashNamesSomethingThatExists()
+    {
+        HashSet<string> lines = PaperLines.AllKeys().ToHashSet();
+        HashSet<string> facts = PaperLines.Cases.SelectMany(one => PaperLines.Of(one.Case)).SelectMany(slot => slot.Lines).SelectMany(line => line.Needs)
+            .Select(need => need.TrimStart('!')).Concat(PaperLines.Cases.Select(one => one.Case))
+            .Concat(new[]
+            {
+                "Winter", "Spring", "Summer", "Autumn", PaperLines.NoSeason, PaperLines.NoFrost, PaperLines.Near, PaperLines.Far, PaperLines.Walled,
+                PaperLines.NoWalls, PaperLines.Inland, "Wells", "SmallHeir", "Modest", "InSack", "OnRoad",
+            }).ToHashSet();
+        foreach (Clash one in PaperLines.Clashes)
+        {
+            Assert.Contains(one.Line, lines);
+            Assert.All(one.With, with => Assert.True(lines.Contains(with) || facts.Contains(with), $"{one.Line}: {with}"));
+        }
+    }
+
     [Theory]
     [InlineData("en")]
     [InlineData("fr")]

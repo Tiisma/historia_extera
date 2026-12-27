@@ -8102,7 +8102,10 @@
         "Returns": "Le chemin du retour",
         "Weeps": "Ce qui pleure",
         "Heavy": "Trop lourd pour les voleurs",
-        "Weather": "Ce qui sait le temps"
+        "Weather": "Ce qui sait le temps",
+        "Smoke": "Ce que disait la fumée",
+        "ByHeart": "Le livre sans papier",
+        "Page": "La page qui revient"
       },
       "Origin": {
         "Stone": "La première pierre {de:place}",
@@ -8239,7 +8242,7 @@
         "Home": "{Il} voulait seulement rentrer, et tout le monde prit cela pour de l’ambition."
       },
       "Town": {
-        "Stranger": "On avait chassé une vieille femme de la porte, sous la neige.",
+        "Stranger": "On avait chassé une vieille femme de la porte, à la nuit tombée.",
         "Graves": "On avait bâti sur des tombes qui n’étaient pas les leurs.",
         "Nobody": "Personne n’avait rien fait de mal, et c’est cela qui fait peur.",
         "Proud": "Ils étaient devenus si fiers qu’ils ne saluaient plus les premiers.",
@@ -8268,7 +8271,7 @@
         "Hunger": "Ils marchaient pour fuir la faim, et la faim se fatigua la première.",
         "Brothers": "Ils étaient deux, d’une même mère, et un seul pouvait rester.",
         "Star": "Ils suivaient une lumière que tous les autres prenaient pour une lampe.",
-        "Beast": "Une bête marchait devant eux, et là où elle se coucha, ils s’arrêtèrent.",
+        "Beast": "Une bête marchait devant eux, et personne ne lui demanda où elle allait.",
         "Flight": "Ils fuyaient un roi dont personne ne veut dire le nom."
       }
     },
@@ -8324,7 +8327,10 @@
         "Returns": "L’objet rentre chez lui tout seul, un peu chaque année.",
         "Weeps": "Chaque année, l’objet pleure le jour où on l’a perdu. L’eau n’a aucun goût.",
         "Heavy": "Un voleur peut le soulever. Aucun n’a pu passer la porte avec.",
-        "Weather": "Où que cela se trouve, c’est là qu’il pleut en premier."
+        "Weather": "Où que cela se trouve, c’est là qu’il pleut en premier.",
+        "Smoke": "La fumée monta en lignes droites, dit le récit, et un vieil homme la lut jusqu’au bout.",
+        "ByHeart": "À chaque génération, quelqu’un le sait par cœur, et refuse de dire qui le lui a appris.",
+        "Page": "Une page reparaît de temps en temps, jamais la même, et toujours tiède."
       },
       "Origin": {
         "Stone": "La première pierre était déjà là, tiède à un endroit, comme si quelqu’un venait de se lever.",
@@ -12122,7 +12128,9 @@
           },
           "sacked": {
             "Wall": "Vous aurez votre mur. Je sais qu’il vient après le besoin. C’est le cas de la plupart des murs.",
-            "Asked": "Vous écrivez que vous aviez déjà demandé. J’ai fait chercher la lettre, et on l’a trouvée. Celui qui l’avait rangée ne travaille plus ici."
+            "Asked": "Vous écrivez que vous aviez déjà demandé. J’ai fait chercher la lettre, et on l’a trouvée. Celui qui l’avait rangée ne travaille plus ici.",
+            "Men": "Vous aurez des hommes jusqu’à ce que les toits soient remis. J’en ai demandé qui ronflent, et l’on n’en a pas manqué.",
+            "Names": "J’ai votre liste de noms. Je rachèterai tous ceux que l’on pourra retrouver, et je n’ai dit à personne ce que chacun sait faire."
           },
           "road": {
             "Guard": "Je ne peux pas rouvrir la route {de:partner} en vous écrivant. Il faudrait écrire à l’autre camp, et nous n’en sommes pas là.",
@@ -12256,6 +12264,11 @@
             "Hear": "Qu’on m’entende, une fois, la porte ouverte. Après, vous pourrez la fermer.",
             "Name": "Gardez la charge. Rendez-moi le mot qu’on a dit de moi en la retirant. J’aimerais savoir lequel c’était.",
             "Land": "Je demande un petit champ et pas de voisins. J’ai gouverné assez de gens pour savoir combien j’en veux."
+          },
+          "close": {
+            "Home": "Je serai chez moi. C’est une sensation nouvelle, et je ne la recommande pas.",
+            "Signed": "Je signe de mon nom, sans rien derrière. Cela paraît court.",
+            "Answer": "Il n’est pas nécessaire de répondre. J’ai appris à lire ce que vous n’écrivez pas."
           }
         },
         "Passed": {
@@ -12723,7 +12736,8 @@
         "Lost": {
           "fact": {
             "Sack": "{thing|Perdu|Perdue} : {le:thing}. C’était ici, puis les troubles sont venus, puis ce n’était plus ici.",
-            "Taken": "{cap:le:thing} a disparu {de:place}. Nous ne disons pas : {thing|volé|volée}. Nous disons que cela n’est pas parti tout seul."
+            "Taken": "{cap:le:thing} a disparu {de:place}. Nous ne disons pas : {thing|volé|volée}. Nous disons que cela n’est pas parti tout seul.",
+            "Road": "{cap:le:thing} a quitté {place} avec la personne à qui cela appartient. La personne est revenue."
           },
           "look": {
             "Mark": "On ne peut pas s’y tromper. Si vous vous demandez si c’est bien cela, ce n’est pas cela.",
@@ -12845,7 +12859,8 @@
             "Plain": "J’ai traversé {town2} sous la pluie, et je n’ai rien à lui reprocher que la pluie.",
             "Hunger": "On avait faim à {town2}. Les chiens avaient disparu, et personne ne disait où. J’ai dit que j’avais déjà mangé, ce qui était faux.",
             "Burnt": "On sent {town2} avant de la voir. Elle a brûlé. Une fillette m’a montré sa maison, pièce par pièce, du bras, dans le vide.",
-            "Sick": "Nous avons contourné {town2} par les champs, car le mal y était. Quelqu’un nous a fait signe d’une fenêtre tant que nous avons pu la voir."
+            "Sick": "Nous avons contourné {town2} par les champs, car le mal y était. Quelqu’un nous a fait signe d’une fenêtre tant que nous avons pu la voir.",
+            "Fence": "{town2} : quelqu’un réparait une clôture, et j’ai tenu le piquet. On m’a dit que je tenais un piquet comme quelqu’un de la ville."
           },
           "road": {
             "Robbers": "On nous a dévalisés. Ils furent polis et prirent leur temps. Ils m’ont laissé ce livre, après en avoir lu un peu.",
@@ -13306,7 +13321,9 @@
         "Shown": "{who} avait montré à un inconnu où l’on gardait l’objet, et reçut une paire de gants pour sa peine.",
         "Group": "L’objet fut pris pour {group}, par une fenêtre que quelqu’un n’avait pas fermée.",
         "GroupTwo": "L’objet alla {a:group}. Il changeait de maison chaque année, porté par quelqu’un à qui l’on n’avait pas dit ce que contenait la caisse.",
-        "GroupThree": "Personne n’en voulait. L’objet fut pris pour {group}, afin que quelqu’un sache que c’était possible."
+        "GroupThree": "Personne n’en voulait. L’objet fut pris pour {group}, afin que quelqu’un sache que c’était possible.",
+        "Bag": "{who} avait dit à la mauvaise personne dans quel sac cela se trouvait.",
+        "Halt": "{who} avait choisi l’auberge. La chambre avait deux portes, et l’on n’en signala qu’une."
       },
       "LeftBehind": {
         "Walled": "{who} fit murer l’objet, pour que personne d’autre ne l’ait.",
@@ -13330,7 +13347,8 @@
       "Heresy": {
         "Wrote": "{who} avait écrit cet enseignement de sa main, des années plus tôt, et parlait contre en public.",
         "Names": "{who} donna les noms, sauf un.",
-        "Group": "L’enseignement n’avait pas disparu. Il était passé sous un plancher, avec {group}."
+        "Group": "L’enseignement n’avait pas disparu. Il était passé sous un plancher, avec {group}.",
+        "Warned": "{who} en avait prévenu la moitié la veille au soir, et avait choisi laquelle."
       },
       "Conversion": {
         "Dream": "Le songe qu’on lut sur les marches avait coûté à {who} deux soirées d’écriture.",
@@ -13339,7 +13357,8 @@
       "Schism": {
         "Seat": "Tout commença pour savoir qui s’assiérait le plus près de la lampe. {who} trouva la doctrine ensuite.",
         "Letter": "Une lettre qui offrait la paix était arrivée à temps. {who} la retint jusqu’à ce qu’il soit trop tard, puis la garda.",
-        "Group": "Ceux qui partirent se réunissaient depuis des années déjà, sous le nom {de:group}."
+        "Group": "Ceux qui partirent se réunissaient depuis des années déjà, sous le nom {de:group}.",
+        "GroupTwo": "Les deux camps avaient été payés pour crier, et par la même bourse : celle {de:group}."
       },
       "Crown": {
         "Line": "Le testament avait une ligne de plus que ce qu’on en lut. C’est {who} qui lisait.",
@@ -13364,7 +13383,8 @@
       },
       "Well": {
         "Knew": "{who} savait pour l’eau depuis des mois, et buvait du vin.",
-        "Hides": "{who} faisait laver des peaux en amont, de nuit, parce que de jour c’était interdit."
+        "Hides": "{who} faisait laver des peaux en amont, de nuit, parce que de jour c’était interdit.",
+        "Pit": "{who} avait creusé une fosse là où il n’y avait pas la place, à quatre pas du puits."
       },
       "Hunger": {
         "Sold": "Le grain avait été vendu de l’autre côté de la frontière avant la mauvaise récolte, et {who} avait compté les sacs.",
@@ -13408,7 +13428,9 @@
       "Theft": {
         "Sold": "On avait changé la serrure une semaine plus tôt, et la même main avait signé pour les deux clés.",
         "Pledged": "Le livre d’un prêteur a une ligne sans nom : « m’est revenu comme convenu, par la fenêtre ».",
-        "Shown": "Il y avait deux séries de pas dans la poussière. L’une allait droit à l’endroit, et l’autre la suivait."
+        "Shown": "Il y avait deux séries de pas dans la poussière. L’une allait droit à l’endroit, et l’autre la suivait.",
+        "Bag": "De tous les sacs de la charrette, un seul avait été ouvert, et ce n’était pas celui du dessus.",
+        "Halt": "On paya un aubergiste pour une chambre à deux portes, puis une seconde fois pour qu’il n’en mentionne qu’une."
       },
       "LeftBehind": {
         "Walled": "Un mur est plus épais qu’il n’a de raison de l’être, et son mortier est meilleur que le reste.",
@@ -13427,7 +13449,8 @@
       },
       "Heresy": {
         "Wrote": "Une vieille copie de l’enseignement existe encore. Les lettres y penchent comme dans un sermon qui le condamne.",
-        "Names": "La liste des noms suit les rues. Dans l’une d’elles, il manque une maison."
+        "Names": "La liste des noms suit les rues. Dans l’une d’elles, il manque une maison.",
+        "Warned": "La nuit d’avant les arrestations, onze maisons restèrent sans lumière, et personne n’y prépara de souper."
       },
       "Conversion": {
         "Dream": "Il existe deux brouillons du songe. Dans le premier, il n’y a pas de lion.",
@@ -13456,7 +13479,8 @@
       },
       "Well": {
         "Knew": "À {place}, une maison n’envoyait plus chercher d’eau bien avant que quelqu’un tombe malade.",
-        "Hides": "En amont, les pierres d’un ponton sont brunes, et personne ne veut dire qui y travaille."
+        "Hides": "En amont, les pierres d’un ponton sont brunes, et personne ne veut dire qui y travaille.",
+        "Pit": "Près d’un des puits, le sol s’est affaissé, et dessine une fosse dont personne ne se souvient."
       },
       "Hunger": {
         "Sold": "Le registre du péage compte quarante chariots partis lourds et revenus légers, quelques semaines plus tôt.",

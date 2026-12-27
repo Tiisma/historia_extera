@@ -428,6 +428,8 @@ beginnings of peoples.
 - There are at most 142: 36 about people, 30 about ruins, 24 about disasters, 16 about beasts, 20 about lost things
   and 16 about origins.
 - Each has up to four tellings, 60 to 149 years apart, and changes as it moves to a town nearby.
+- Its reason, marvel and custom are drawn at random, but never one that contradicts what happened or another part of the
+  same telling. Nobody says that no iron would cut a person who was stabbed.
 
 **In the export:** `features.legends`. See the [reference](../reference/export.md#legends-schema-78-featureslegends).
 **In the viewer:** the Legends page, with what really happened beside each tale, and panels on the pages of whoever it
@@ -452,6 +454,8 @@ What was behind some events: who did it, who knows, who lies, and a trail of thr
   real betrayal.
 - It also names a few hidden groups that would explain several secrets, one for every 45 years and between 2 and 20.
   With `plots`, groups that really acted take their place first.
+- A truth, a cover story or a clue that contradicts what happened, or the rest of the secret, is not told. A thing taken on
+  the road did not go through a window.
 
 **In the export:** `features.secrets`. See the [reference](../reference/export.md#secrets-schema-78-featuressecrets).
 **In the viewer:** the [Secrets page](../guide/viewer.md#secrets), where a truth opens only at a click, and panels on
@@ -526,6 +530,8 @@ and merchants' accounts.
 - Each rests on an event, and is written by somebody alive who had a reason to. The author may flatter, complain or
   lie, and the page says where the chronicle disagrees.
 - Some papers come in pairs, such as a petition and its reply. Some are damaged, and some are copies.
+- A passage that contradicts the season, the place, what happened or another passage is not used. An answer keeps to what
+  the petition asked.
 
 **In the export:** `features.papers`, as names of passages rather than text. See the
 [reference](../reference/export.md#papers-schema-78-featurespapers).

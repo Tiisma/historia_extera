@@ -16,7 +16,8 @@ public sealed class FolkloreTests
         Seed = 42, Years = 400, WorldSize = 4096, InitialCivilizations = 8, MapRasterResolution = 32, Features = features,
     });
 
-    private static readonly Lazy<WorldExport> Told = new(() => Run(WorldFeatures.Legends).ToExport());
+    private static readonly Lazy<HistoryRun> Lived = new(() => Run(WorldFeatures.Legends));
+    private static readonly Lazy<WorldExport> Told = new(() => Lived.Value.ToExport());
 
     private static IReadOnlyList<ExportLegend> Legends => Told.Value.Features!.Legends!.All;
 
@@ -71,6 +72,108 @@ public sealed class FolkloreTests
         }
     }
 
+    [Fact]
+    public void NothingIsToldBesideWhatItContradicts()
+    {
+        WorldState world = Lived.Value.World;
+        foreach (Folktale tale in Folklore.Of(world))
+        {
+            List<string> known = Folklore.TrueOf(world, tale.Kind, tale.Fact, tale.SubjectId, tale.PlaceId, tale.Beast);
+            foreach (FolktaleTelling told in tale.Tellings)
+            {
+                string[] lines = { "reason:" + told.Reason, "marvel:" + told.Marvel, "custom:" + told.Custom };
+                foreach (string line in lines)
+                {
+                    Assert.True(
+                        Folklore.Fits(tale.Kind, line, known.Concat(lines.Where(other => other != line)).ToList()),
+                        $"{tale.Kind} {string.Join(' ', known)}: {string.Join(' ', lines)}");
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(FolktaleKind.Person, "marvel:Iron", "Murder")]
+    [InlineData(FolktaleKind.Person, "reason:Alone", Folklore.Ruled)]
+    [InlineData(FolktaleKind.Person, "marvel:Walked", "Road")]
+    [InlineData(FolktaleKind.LostThing, "marvel:Warm", "BookDestroyed")]
+    [InlineData(FolktaleKind.Origin, "marvel:Fire", "reason:Sea")]
+    [InlineData(FolktaleKind.Origin, "reason:Sea", "marvel:Fire")]
+    public void SomeLinesNeverMeet(FolktaleKind kind, string line, string beside) =>
+        Assert.False(Folklore.Fits(kind, line, new[] { beside }));
+
+    /// <summary>Whatever is true and whatever was heard, a teller has another line to choose, and at least three to begin with.</summary>
+    [Fact]
+    public void EveryFactKeepsEnoughToTell()
+    {
+        using JsonDocument file = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "viewer", "src", "app", "i18n", "lang", "en.json")));
+        JsonElement words = file.RootElement.GetProperty("folklore");
+        string[] beasts = words.GetProperty("beast").EnumerateObject().Select(one => one.Name).ToArray();
+        var names = new HashSet<string>(beasts) { Folklore.Ruled, Folklore.Dry };
+        foreach (FolktaleKind kind in Enum.GetValues<FolktaleKind>())
+        {
+            string[] facts = words.GetProperty("core").GetProperty(kind.ToString()).EnumerateObject().Select(one => one.Name).ToArray();
+            names.UnionWith(facts);
+            string?[] with = kind switch
+            {
+                FolktaleKind.Beast => beasts,
+                FolktaleKind.Person => new string?[] { null, Folklore.Ruled },
+                _ => new string?[] { null },
+            };
+            foreach (string fact in facts)
+            foreach (string? more in with)
+            foreach (bool dry in new[] { false, true })
+            foreach (bool under in kind == FolktaleKind.Ruin ? new[] { false, true } : new[] { false })
+            {
+                var known = new List<string> { fact };
+                if (more is not null) known.Add(more);
+                if (dry) known.Add(Folklore.Dry);
+                List<string> Left(string slot, IEnumerable<string> all, params string[] beside) =>
+                    all.Select(name => slot + ":" + name).Where(line => Folklore.Fits(kind, line, known.Concat(beside).ToList())).ToList();
+
+                string[] everyReason = Folklore.Reasons[(int)kind];
+                IEnumerable<string> everyMarvel = under ? Folklore.UnderMarvels : Folklore.Marvels[(int)kind];
+                if (fact == "BookDestroyed") everyMarvel = everyMarvel.Concat(Folklore.BurnedMarvels);
+                string[] everyCustom = under ? Folklore.UnderCustoms : Folklore.Customs[(int)kind];
+
+                string of = $"{kind} {string.Join(' ', known)}";
+                List<string> reasons = Left("reason", everyReason), marvels = Left("marvel", everyMarvel), customs = Left("custom", everyCustom);
+                Assert.True(reasons.Count >= 3, $"{of}: {reasons.Count} reasons");
+                Assert.True(marvels.Count >= 3, $"{of}: {marvels.Count} marvels");
+                Assert.True(customs.Count >= 3, $"{of}: {customs.Count} customs");
+                foreach (string marvel in marvels)
+                foreach (string custom in customs)
+                    Assert.True(Left("reason", everyReason, marvel, custom).Count >= 2, $"{of} {marvel} {custom}");
+                foreach (string reason in reasons)
+                {
+                    foreach (string custom in customs)
+                        Assert.True(Left("marvel", everyMarvel, reason, custom).Count >= 2, $"{of} {reason} {custom}");
+                    foreach (string marvel in marvels)
+                        Assert.True(Left("custom", everyCustom, reason, marvel).Count >= 2, $"{of} {reason} {marvel}");
+                }
+            }
+        }
+
+        // A name spelt wrong would forbid nothing, and nobody would know.
+        foreach (Folklore.Clash one in Folklore.Clashes)
+        {
+            Assert.True(Known(one.Kind, one.Line), one.Line);
+            Assert.All(one.With, with => Assert.True(names.Contains(with) || Known(one.Kind, with), $"{one.Line}: {with}"));
+        }
+
+        static bool Known(FolktaleKind kind, string line)
+        {
+            string[] parts = line.Split(':');
+            return parts.Length == 2 && parts[0] switch
+            {
+                "reason" => Folklore.Reasons[(int)kind].Concat(Folklore.OwnReasons).Contains(parts[1]),
+                "marvel" => Folklore.Marvels[(int)kind].Contains(parts[1]),
+                "custom" => Folklore.Customs[(int)kind].Contains(parts[1]),
+                _ => false,
+            };
+        }
+    }
+
     [Theory]
     [InlineData("en")]
     [InlineData("fr")]
@@ -84,7 +187,8 @@ public sealed class FolkloreTests
             bool town = kind is FolktaleKind.Ruin or FolktaleKind.Disaster;
             foreach (string name in Folklore.Reasons[(int)kind].Concat(town ? Folklore.OwnReasons : Array.Empty<string>()))
                 Has("reason", town ? "Town" : kind.ToString(), name);
-            foreach (string name in Folklore.Marvels[(int)kind].Concat(kind == FolktaleKind.Ruin ? Folklore.UnderMarvels : Array.Empty<string>()))
+            foreach (string name in Folklore.Marvels[(int)kind].Concat(kind == FolktaleKind.Ruin ? Folklore.UnderMarvels : Array.Empty<string>())
+                .Concat(kind == FolktaleKind.LostThing ? Folklore.BurnedMarvels : Array.Empty<string>()))
             {
                 Has("marvel", kind.ToString(), name);
                 Has("title", kind.ToString(), name);

@@ -122,6 +122,8 @@ internal static class Secrets
         (SecretKind.Theft, "Sold", Needs.Person),
         (SecretKind.Theft, "Pledged", Needs.Person),
         (SecretKind.Theft, "Shown", Needs.Person),
+        (SecretKind.Theft, "Bag", Needs.Person),
+        (SecretKind.Theft, "Halt", Needs.Person),
         (SecretKind.Theft, "Group", Needs.Group),
         (SecretKind.Theft, "GroupTwo", Needs.Group),
         (SecretKind.Theft, "GroupThree", Needs.Group),
@@ -140,12 +142,14 @@ internal static class Secrets
         (SecretKind.Fire, "Group", Needs.Group),
         (SecretKind.Heresy, "Wrote", Needs.Person),
         (SecretKind.Heresy, "Names", Needs.Person),
+        (SecretKind.Heresy, "Warned", Needs.Person),
         (SecretKind.Heresy, "Group", Needs.Group),
         (SecretKind.Conversion, "Dream", Needs.Person),
         (SecretKind.Conversion, "Debt", Needs.Nothing),
         (SecretKind.Schism, "Seat", Needs.Person),
         (SecretKind.Schism, "Letter", Needs.Person),
         (SecretKind.Schism, "Group", Needs.Group),
+        (SecretKind.Schism, "GroupTwo", Needs.Group),
         (SecretKind.Crown, "Line", Needs.Person),
         (SecretKind.Crown, "Oath", Needs.Person),
         (SecretKind.Crown, "Group", Needs.Group),
@@ -161,6 +165,7 @@ internal static class Secrets
         (SecretKind.War, "Group", Needs.Group),
         (SecretKind.Well, "Knew", Needs.Person),
         (SecretKind.Well, "Hides", Needs.Person),
+        (SecretKind.Well, "Pit", Needs.Person),
         (SecretKind.Hunger, "Sold", Needs.Person),
         (SecretKind.Hunger, "Sand", Needs.Person),
         (SecretKind.Hunger, "Group", Needs.Group),
@@ -179,6 +184,102 @@ internal static class Secrets
         ("Moved", 5), ("Office", 5), ("Wedding", 4), ("Grave", 5), ("Journey", 5), ("Book", 5), ("Work", 4), ("House", 4), ("Shrine", 4),
         ("Road", 4), ("Maker", 4), ("Kin", 5), ("Wall", 4), ("Ledger", 6), ("Stone", 5), ("Witness", 8), ("Sign", 7),
     };
+
+    /// <summary>
+    /// What is not told together. <see cref="Clash.With"/> holds other lines, the kind of the secret, or what is true of it and of whoever a clue
+    /// is about. See <see cref="TrueOf"/> and <see cref="TrueOfClue"/>.
+    /// </summary>
+    internal static readonly Clash[] Clashes =
+    {
+        // What was taken on the road went through no window, and what was taken from a house was in no bag.
+        new("truth.Theft.Sold", "OnRoad"),
+        new("truth.Theft.Pledged", "OnRoad"),
+        new("truth.Theft.Shown", "OnRoad"),
+        new("truth.Theft.Group", "OnRoad"),
+        new("truth.Theft.Bag", "Indoors"),
+        new("truth.Theft.Halt", "Indoors"),
+
+        // "Long ago" and "for years" need a group that is old enough.
+        new("truth.Murder.GroupThree", "NewGroup"),
+        new("truth.Schism.Group", "NewGroup"),
+
+        // The chronicle names whoever began it, and nobody wrote it as a child.
+        new("truth.Heresy.Wrote", "Named", "TooYoung"),
+        new("truth.Heresy.Warned", "Untried"),
+        new("truth.Well.Hides", "Wells"),
+        new("truth.Well.Pit", "River"),
+        new("truth.Conversion.Dream", "cover.Conversion.1"),
+
+        // The last letter and the box of things are those of the dead.
+        new("clue.Kin.1", "Alive"),
+        new("clue.Kin.3", "Alive"),
+        new("clue.Moved.0", "truth.LeftBehind.Bed"),
+        new("clue.Moved.2", "FromCoast"),
+        new("clue.Moved.4", "WentBack"),
+        new("clue.Journey.0", "NoTrade", "NoReturn"),
+        new("clue.Journey.1", "NoReturn"),
+        new("clue.Journey.2", "NoReturn"),
+        new("clue.Journey.3", "NoReturn"),
+        new("clue.Grave.3", "Accident"),
+
+        // A room, a night and a stranger, where there was one.
+        new("clue.Witness.0", "Road", "Revolt", "Fire", "Gate", "Well", "Hunger", "Goods", "OnRoad"),
+        new("clue.Witness.3", "Plot", "Informer", "Road", "LeftBehind", "Revolt", "Heresy", "Conversion", "Schism", "Crown", "War", "Well", "Hunger", "Chair", "OnRoad"),
+        new("clue.Witness.4", "Plot", "Informer", "LeftBehind", "Revolt", "Heresy", "Conversion", "Schism", "Crown", "Deathbed", "Gate", "War", "Well", "Hunger", "Chair"),
+        new("clue.Witness.5", "Well", "Hunger", "War"),
+    };
+
+    /// <summary>What is true of a secret, before anybody explains it.</summary>
+    internal static List<string> TrueOf(WorldState world, SecretKind kind, int year, EntityId subject, IReadOnlyList<int> events, int? groupSince)
+    {
+        var all = new List<string> { kind.ToString() };
+        HistoryEvent? entry = events.Count > 0 ? world.Chronicle.Events[events[0]] : null;
+        if (groupSince is int since && year - since < 10) all.Add("NewGroup");
+        if (subject.Kind == EntityKind.Figure && (world.Figures[subject].DeathYear is not int died || died > year)) all.Add("Alive");
+        if (kind == SecretKind.Theft) all.Add(entry?.DataValue("cause") == "taken from its keeper on the road" ? "OnRoad" : "Indoors");
+        if (kind == SecretKind.Well) all.Add(entry?.DataValue("water")?.Contains("wells", StringComparison.Ordinal) == true ? "Wells" : "River");
+        if (kind == SecretKind.Heresy)
+        {
+            if (entry?.Kind != EventKind.HeresyTried) all.Add("Untried");
+            if (Arose(world, subject, year)?.Object.Kind == EntityKind.Figure) all.Add("Named");
+        }
+
+        return all;
+    }
+
+    private static HistoryEvent? Arose(WorldState world, EntityId faith, int year)
+    {
+        HistoryEvent? found = null;
+        foreach (HistoryEvent entry in world.Chronicle.Events)
+            if (entry.Kind == EventKind.HeresyArose && entry.Subject == faith && entry.Year <= year) found = entry;
+        return found;
+    }
+
+    /// <summary>What is true of the turn in a life that a clue points to.</summary>
+    internal static List<string> TrueOfClue(WorldState world, SecretClue clue)
+    {
+        var all = new List<string>();
+        if (clue.EventId < 0 || clue.WhoId.IsNone) return all;
+        HistoryEvent entry = world.Chronicle.Events[clue.EventId];
+        Figure who = world.Figures[clue.WhoId];
+        switch (clue.Kind)
+        {
+            case "Moved":
+                if (world.Regions[world.Settlements[clue.AboutId].RegionId].IsCoastal) all.Add("FromCoast");
+                if (who.Residences.Exists(home => home.FromYear > clue.Year && home.SettlementId == clue.AboutId)
+                    || who.Journeys.Exists(journey => journey.Year >= clue.Year && journey.ToSettlementId == clue.AboutId)) all.Add("WentBack");
+                break;
+            case "Journey":
+                if (entry.DataValue("kind") != nameof(JourneyKind.Trade)) all.Add("NoTrade");
+                if (who.Journeys.Exists(journey => journey.Year == clue.Year && journey.ToSettlementId == clue.AtId && journey.Outcome == JourneyOutcome.Lost)) all.Add("NoReturn");
+                break;
+            case "Grave" when who.DeathCause == DeathCause.Accident:
+                all.Add("Accident");
+                break;
+        }
+
+        return all;
+    }
 
     /// <summary>The clue nearest to the truth, by the truth. It has one line.</summary>
     internal const string Tell = "Tell";
@@ -650,6 +751,7 @@ internal static class Secrets
         List<Figure> there = known.In(seed.Place.Id, seed.Year);
         there.RemoveAll(one => one.Id == seed.SubjectId || one.Id == seed.WhoId);
 
+        List<string> beside = TrueOf(world, seed.Kind, seed.Year, seed.SubjectId, seed.Events, seed.Group < 0 ? null : groups[seed.Group].Group.Year);
         EntityId doer = seed.WhoId, other = EntityId.None;
         string? truth = seed.Truth;
         if (truth is null)
@@ -658,6 +760,7 @@ internal static class Secrets
             Civilization? foreign = Rumours.Disliked(world, world.Civilizations[seed.RealmId], seed.RealmId, seed.Year);
             if (foreign is not null && (foreign.FoundedYear > seed.Year || foreign.EndedYear < seed.Year || HiddenGroups.OffLimits(world, foreign.Id))) foreign = null;
 
+            if (seed.Kind == SecretKind.Heresy && likely is not null && Arose(world, seed.SubjectId, seed.Year) is { } arose && likely.AgeIn(arose.Year) < Adult + 2) beside.Add("TooYoung");
             var fit = new List<string>();
             foreach ((SecretKind kind, string name, Needs needs) in Truths)
             {
@@ -665,7 +768,7 @@ internal static class Secrets
                 if ((needs.HasFlag(Needs.Person) && likely is null) || (needs.HasFlag(Needs.Realm) && foreign is null)) continue;
                 // These two are only ever read out of a plot.
                 if ((kind, name) is (SecretKind.Murder, "Opened") or (SecretKind.Informer, "Informer")) continue;
-                fit.Add(name);
+                if (Clash.Fits(Clashes, "truth." + kind + "." + name, beside)) fit.Add(name);
             }
 
             if (fit.Count == 0) return null;
@@ -675,6 +778,7 @@ internal static class Secrets
             if (asked.HasFlag(Needs.Realm)) other = foreign!.Id;
         }
 
+        beside.Add("truth." + seed.Kind + "." + truth);
         there.RemoveAll(one => one.Id == doer);
         var knows = new List<EntityId>();
         if (seed.Group >= 0)
@@ -694,12 +798,12 @@ internal static class Secrets
         if (liar.IsNone || liar == seed.SubjectId) liar = !doer.IsNone ? doer : knows.Count > 0 ? knows[0] : EntityId.None;
         if (liar.IsNone) return null;
 
-        List<SecretClue> clues = Trail(world, known, seed, doer, knows, there, used, rng.Fork("trail"));
+        List<SecretClue> clues = Trail(world, known, seed, doer, knows, there, beside, used, rng.Fork("trail"));
         if (clues.Count < 3) return null;
         return new Secret(
             seed.Kind, seed.Year, seed.Place.Id, seed.SubjectId, doer, other, truth,
             seed.Truth is not null || (seed.Group >= 0 && groups[seed.Group].Group.Acted), seed.Group, knows, liar,
-            Least("cover." + seed.Kind, Covers, used, rng.Fork("cover")), seed.Events, clues, -1);
+            Least("cover." + seed.Kind, Covers, beside, used, rng.Fork("cover")), seed.Events, clues, -1);
     }
 
     /// <summary>Somebody whose life has a turn soon after, because that is what a reader can find.</summary>
@@ -729,7 +833,8 @@ internal static class Secrets
     }
 
     private static List<SecretClue> Trail(
-        WorldState world, Known known, Seed seed, EntityId doer, List<EntityId> knows, List<Figure> there, DetMap<string, int> used, IRng rng)
+        WorldState world, Known known, Seed seed, EntityId doer, List<EntityId> knows, List<Figure> there, List<string> beside,
+        DetMap<string, int> used, IRng rng)
     {
         Settlement place = seed.Place;
         var things = new List<SecretClue>();
@@ -802,11 +907,11 @@ internal static class Secrets
         var trail = new List<SecretClue>();
         foreach (SecretClue clue in chosen)
         {
-            trail.Add(clue with { Line = Least("clue." + clue.Kind, LinesOf(clue.Kind), used, rng.Fork(clue.Kind)) });
+            trail.Add(clue with { Line = Least("clue." + clue.Kind, LinesOf(clue.Kind), beside.Concat(TrueOfClue(world, clue)).ToList(), used, rng.Fork(clue.Kind)) });
         }
 
         trail.Add(seed.Group >= 0
-            ? new SecretClue("Sign", Least("clue.Sign", LinesOf("Sign"), used, rng.Fork("sign")), place.Id, EntityId.None, EntityId.None, seed.Year, -1)
+            ? new SecretClue("Sign", Least("clue.Sign", LinesOf("Sign"), beside, used, rng.Fork("sign")), place.Id, EntityId.None, EntityId.None, seed.Year, -1)
             : new SecretClue(Tell, 0, place.Id, EntityId.None, EntityId.None, seed.Year, -1));
         return trail;
 
@@ -904,10 +1009,15 @@ internal static class Secrets
         return chosen;
     }
 
-    private static int Least(string slot, int lines, DetMap<string, int> used, IRng rng)
+    private static int Least(string slot, int lines, List<string> beside, DetMap<string, int> used, IRng rng)
     {
         var all = new List<string>();
-        for (int i = 0; i < lines; i++) all.Add(i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        for (int i = 0; i < lines; i++)
+        {
+            string line = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (Clash.Fits(Clashes, slot + "." + line, beside)) all.Add(line);
+        }
+
         return int.Parse(Fresh(slot, all, used, rng), System.Globalization.CultureInfo.InvariantCulture);
     }
 }
