@@ -3,7 +3,8 @@ import { NotInThisExport, Panel } from '../components/common';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { translateIn } from '../i18n/translations.ts';
 import type { World } from '../store';
-import { byFamily, TRADES_SINCE, tradeName, tradesAt } from '../trades.ts';
+import { peopleOf } from '../town/facts.ts';
+import { byFamily, othersAt, TRADES_SINCE, tradeName, tradesAt, type TradeNow } from '../trades.ts';
 import type { Settlement } from '../types';
 
 const TownPlan = lazy(() => import('../components/TownPlan'));
@@ -32,6 +33,10 @@ function Trades({ world, settlement, year }: { world: World; settlement: Settlem
   const number = new Intl.NumberFormat(language).format;
   const known = world.schema.version !== null && world.schema.version >= TRADES_SINCE;
   const { here, gone } = tradesAt(settlement, year);
+  // Without the series the town has one number of people for every year, and what is left of it means nothing.
+  const yearly = world.seriesFor(settlement.id).some((one) => one.metric === 'population');
+  const others = yearly ? othersAt(here, peopleOf(world, settlement)(year)) : 0;
+  const homes = ({ count, onTheLand }: TradeNow) => tr(`${onTheLand ? 'households' : 'workshops'}.${count === 1 ? 'one' : 'other'}`, { count: number(count) });
   const nameOf = (trade: string) => tradeName(trade, language, world.export.authored?.tradeNames);
 
   return (
@@ -47,15 +52,16 @@ function Trades({ world, settlement, year }: { world: World; settlement: Settlem
             {byFamily(here).map(({ family, trades }) => (
               <div key={family}>
                 <dt className="text-xs uppercase tracking-wide text-[var(--ink-faint)]">{tr(`family.${family}`)}</dt>
-                {trades.map(({ trade, count, since }) => (
-                  <dd key={trade} className="flex justify-between gap-3" title={tr('since', { year: since })}>
-                    <span>{nameOf(trade)}</span>
-                    <span className="tabular-nums text-[var(--ink-soft)]">{count === 1 ? 1 : tr('about', { count: number(count) })}</span>
+                {trades.map((one) => (
+                  <dd key={one.trade} className="flex justify-between gap-3" title={tr('since', { year: one.since })}>
+                    <span>{nameOf(one.trade)}</span>
+                    <span className="text-right tabular-nums text-[var(--ink-soft)]">{tr('living', { homes: homes(one), people: number(one.people) })}</span>
                   </dd>
                 ))}
               </div>
             ))}
           </dl>
+          {others > 0 && <p className="mt-3 text-sm">{tr('others', { count: number(others) })}</p>}
           {gone.length > 0 && (
             <details className="mt-3 text-sm">
               <summary className="cursor-pointer text-[var(--accent)]">{tr('gone', { count: gone.length })}</summary>

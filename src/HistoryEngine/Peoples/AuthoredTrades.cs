@@ -25,6 +25,9 @@ public sealed record AuthoredTrade
 
     public bool OnTheLand { get; init; }
 
+    /// <summary>Whether it shares the households of the miners or the fishers, where the place lives by them.</summary>
+    public bool Mainstay { get; init; }
+
     public IReadOnlyList<string> Needs { get; init; } = Array.Empty<string>();
 
     /// <summary>The craft a named craftsman keeps it within, if any.</summary>
@@ -101,6 +104,10 @@ public sealed record AuthoredTrades
 
             foreach (string need in trade.Needs) One<TradeNeed>(need, where, "need");
             if (trade.Craft is not null) One<Craft>(trade.Craft, where, "craft");
+            if (trade.Mainstay && !trade.Needs.Any(need => One<TradeNeed>(need, where, "need") is TradeNeed.Mine or TradeNeed.Fishery))
+            {
+                throw Fault(where, "a 'mainstay' needs 'Mine' or 'Fishery': it is what a mining or a fishing place lives by");
+            }
         }
     }
 
@@ -116,7 +123,8 @@ public sealed record AuthoredTrades
 
             all.Add(new TownTrade(
                 trade.Id, One<TradeFamily>(trade.Family, trade.Id, "family"), trade.Weight!.Value,
-                One<SettlementTier>(trade.Tier, trade.Id, "tier"), needs, trade.OnTheLand, Entities.Craft.None, Array.Empty<string>()));
+                One<SettlementTier>(trade.Tier, trade.Id, "tier"), needs, trade.OnTheLand || trade.Mainstay, Entities.Craft.None, Array.Empty<string>(),
+                trade.Mainstay));
             if (trade.Craft is null) continue;
 
             Craft craft = One<Craft>(trade.Craft, trade.Id, "craft");

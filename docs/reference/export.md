@@ -545,7 +545,8 @@ The list is omitted where nothing was recorded.
 
 - `trade` is the id of the trade, such as `ploughman`, `smith` or `innkeeper`. `family` is the kind of work it
   belongs to, a way to sort the list.
-- `onTheLand` says whether the trade lives off the country. If so its number counts households, and shops if not.
+- `onTheLand` says whether the trade lives off the country, its mine or its water. If so its number counts households,
+  and shops if not. Both stand for five people.
 - `steps` holds a year and a number by turns: `[120, 2, 180, 3, 240, 0]` is about two from year 120, about three
   from 180, and none from 240.
 

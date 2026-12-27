@@ -612,9 +612,9 @@ export function daily(ctx: Context, realm: Civilization): Page {
 
   const families = new Map<string, Map<string, number>>();
   for (const town of towns) {
-    for (const { trade: id, family, count } of tradesAt({ ...town, abandonedYear: undefined }, eve).here) {
+    for (const { trade: id, family, people } of tradesAt({ ...town, abandonedYear: undefined }, eve).here) {
       const trades = families.get(family) ?? new Map<string, number>();
-      families.set(family, trades.set(id, (trades.get(id) ?? 0) + count));
+      families.set(family, trades.set(id, (trades.get(id) ?? 0) + people));
     }
   }
   const beasts = new Map<string, number>(), waters = new Map<string, number>();

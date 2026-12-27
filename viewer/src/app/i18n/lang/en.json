@@ -2609,12 +2609,21 @@
       "one": "{count} trade",
       "other": "{count} trades"
     },
-    "about": "about {count}",
+    "living": "{homes}, about {people} people",
+    "households": {
+      "one": "{count} household",
+      "other": "{count} households"
+    },
+    "workshops": {
+      "one": "{count} workshop",
+      "other": "{count} workshops"
+    },
+    "others": "Everybody else, about {count} people: labourers, servants, the poor and those with no fixed work.",
     "since": "since {year}",
     "none": "Nobody lives here in that year.",
     "gone": "Trades it had before ({count})",
     "shops": "Workshops on the plan",
-    "note": "Worked out every ten years from the size of the town, its land, its routes and what it knew. A number counts households for those who live off the country, and shops for the others. These people are not in the chronicle, and nothing in it follows from them.",
+    "note": "Worked out every ten years from the size of the town, its land, its routes and what it knew, in round figures. A household is five people, and so is a workshop: the master, the family and the help. These people are not in the chronicle, and nothing in it follows from them.",
     "family": {
       "Fields": "Fields",
       "Herds": "Herds and game",
@@ -3808,7 +3817,7 @@
     "peopleIntro": "Those the chronicle has the most to say of.",
     "booksIntro": "What a book says is what its writer knew or believed.",
     "legendsIntro": "Nothing here is a fact. It is what people tell.",
-    "dailyIntro": "As it was in {year}. The number after a trade counts households for those who live off the land or the water, and workshops for the others.",
+    "dailyIntro": "As it was in {year}. The number after a trade is about how many people live by it, families included.",
     "timelineIntro": "The greatest events of all the realms, side by side.",
     "houseFounder": "founded by {name}",
     "isCapital": "capital",

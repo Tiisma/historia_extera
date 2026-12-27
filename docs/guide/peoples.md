@@ -324,6 +324,7 @@ engine’s word and an added one shows the other language. An added trade has th
 | `tier` | The smallest place that has it: `Hamlet`, `Village`, `Town` or `City`. Needed |
 | `weight` | How common it is beside the others, above 0 and up to 10: a smith is 1, a tailor 0.55, a hatter 0.12. Needed |
 | `onTheLand` | `true` for a living off the country, counted in households. Left out: a shop |
+| `mainstay` | `true` for what a mining or a fishing place lives by. It then shares the households of the miners or the fishers, and takes none from the fields. Its `needs` must name `Mine` or `Fishery` |
 | `needs` | What the place must have, all of it: `Ore`, `Fuel`, `Stone`, `Woods` (around the town), `Timber` (here or one route away), `Wool`, `Hides`, `Grain`, `Fields`, `Pasture`, `Clay`, `RunningWater`, `Coast`, `Seagoing`, `Fishery` (it lives by fishing), `SaltGround`, `Curing` (salt or a cold sea wind), `Wealth`, `Connected` (it has a trade route), `Junction` (three routes or more meet there), `Market`, `Sand`, `Library`, `Mine` (it lives by its mine), `Vines` (the climate suits them), `Walls`, `Seat` (a capital), `Priests` |
 | `craft` | The craft it is a specialty of, such as `Smith`. Some of the smiths in the chronicle then keep this trade |
 

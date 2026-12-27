@@ -68,6 +68,8 @@ export interface PackTrade extends PackRename {
   tier?: string;
   weight?: number;
   onTheLand?: boolean;
+  /** Shares the households of the miners or the fishers, where the place lives by them. */
+  mainstay?: boolean;
   needs?: string[];
   craft?: string;
 }
@@ -536,6 +538,9 @@ export function faultsOfTrades({ rename, forbid, add }: PackTrades = NO_TRADES):
     }
     if (!(one.weight !== undefined && one.weight > 0 && one.weight <= 10)) {
       say('How common it is goes from just above 0 to 10: {name}.', one.id);
+    }
+    if (one.mainstay && !one.needs?.some((need) => need === 'Mine' || need === 'Fishery')) {
+      say('What a place lives by needs its mine or its fishing: {name}.', one.id);
     }
   });
   return faults;

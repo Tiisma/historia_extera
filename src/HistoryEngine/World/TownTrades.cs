@@ -93,6 +93,10 @@ public enum TradeNeed : long
 /// </param>
 /// <param name="Craft">The recorded craft it is, if it is one. The gate and the weight are then that craft's.</param>
 /// <param name="Requires">Trades of the same town it cannot do without.</param>
+/// <param name="Mainstay">
+/// Whether it is what the place is there for: the miners of a mining town. Counted in households, out of a
+/// share of its own that the fields do not take part in.
+/// </param>
 public sealed record TownTrade(
     string Id,
     TradeFamily Family,
@@ -101,7 +105,8 @@ public sealed record TownTrade(
     TradeNeed Needs,
     bool OnTheLand,
     Craft Craft,
-    IReadOnlyList<string> Requires);
+    IReadOnlyList<string> Requires,
+    bool Mainstay = false);
 
 /// <summary>
 /// The trades a town's people live by, worked out from its size and its situation.
@@ -127,6 +132,24 @@ public static class TownTrades
 {
     /// <summary>People in a household.</summary>
     private const double Household = 5.0;
+
+    /// <summary>How many live off the land in a place of so many people.</summary>
+    /// <remarks>
+    /// 85% in a hamlet, where everybody ploughs, 70% in a village, 27% in a town of 1,900, and 8% in a
+    /// city, which still has its gardens and the fields under its walls. Read between the points and not by
+    /// tier, so that nobody leaves the plough because of one birth.
+    /// </remarks>
+    private static readonly (double People, double Living)[] OfTheLand =
+        { (90, 76.5), (180, 126), (700, 490), (1_900, 513), (5_600, 448) };
+
+    /// <summary>How many live by the mine or the sea, in a place of so many people that is known for it.</summary>
+    /// <remarks>
+    /// 45% of a hamlet, 36% of a town of 1,000 and 10% of a city of 10,000: an estimate, and the decision log says
+    /// what it stands on. The part falls as the place comes to live by more than one thing, but the number never
+    /// does, so no place loses miners by growing.
+    /// </remarks>
+    private static readonly (double People, double Living)[] OfTheMainstay =
+        { (100, 45), (400, 160), (1_000, 360), (4_000, 800), (10_000, 1_000) };
 
     private const SettlementTier H = SettlementTier.Hamlet;
     private const SettlementTier V = SettlementTier.Village;
@@ -180,8 +203,8 @@ public static class TownTrades
         Shop("paver", TradeFamily.Building, 0.08, T, TradeNeed.Stone | TradeNeed.Market),
         Shop("welldigger", TradeFamily.Building, 0.06, V),
 
-        Land("miner", TradeFamily.Mines, 1.60, H, TradeNeed.Mine),
-        Land("orewasher", TradeFamily.Mines, 0.35, V, TradeNeed.Mine | TradeNeed.RunningWater),
+        Main("miner", TradeFamily.Mines, 1.60, H, TradeNeed.Mine),
+        Main("orewasher", TradeFamily.Mines, 0.35, H, TradeNeed.Mine | TradeNeed.RunningWater),
         Shop("prospector", TradeFamily.Mines, 0.10, V, TradeNeed.Mine),
         Shop("smelter", TradeFamily.Mines, 0.60, V, TradeNeed.Mine | TradeNeed.Fuel),
 
@@ -271,7 +294,7 @@ public static class TownTrades
         Shop("messenger", TradeFamily.Roads, 0.06, T, TradeNeed.Connected),
         Shop("porter", TradeFamily.Roads, 0.26, T, TradeNeed.Market),
 
-        Land("fisher", TradeFamily.Water, 1.30, H, TradeNeed.Fishery),
+        Main("fisher", TradeFamily.Water, 1.30, H, TradeNeed.Fishery),
         Land("riverfisher", TradeFamily.Water, 0.10, H, TradeNeed.RunningWater),
         Shop("netmaker", TradeFamily.Water, 0.20, V, TradeNeed.Fishery),
         Shop("boatbuilder", TradeFamily.Water, 0.12, V, TradeNeed.RunningWater | TradeNeed.Timber),
@@ -297,6 +320,9 @@ public static class TownTrades
     private static TownTrade Land(
         string id, TradeFamily family, double weight, SettlementTier tier, TradeNeed needs = TradeNeed.None) =>
         new(id, family, weight, tier, needs, true, Craft.None, Array.Empty<string>());
+
+    private static TownTrade Main(string id, TradeFamily family, double weight, SettlementTier tier, TradeNeed needs) =>
+        Land(id, family, weight, tier, needs) with { Mainstay = true };
 
     private static TownTrade Shop(
         string id, TradeFamily family, double weight, SettlementTier tier,
@@ -384,17 +410,18 @@ public static class TownTrades
         double households = population / Household;
         double shops = population * Crafts.WorkshopShare * (tier == SettlementTier.Hamlet ? 0.5 : 1.0);
 
-        // In a hamlet everybody ploughs. A city still has its gardens and the fields under its walls.
-        double land = households * tier switch
-        {
-            SettlementTier.Hamlet => 0.85,
-            SettlementTier.Village => 0.70,
-            SettlementTier.Town => 0.25,
-            _ => 0.08,
-        };
-
         var weights = new double[counts.Length];
-        for (int i = 0; i < weights.Length; i++) weights[i] = WeightOf(table, i, tier, supply, offers);
+        bool known = false;
+        for (int i = 0; i < weights.Length; i++)
+        {
+            weights[i] = WeightOf(table, i, tier, supply, offers);
+            known |= weights[i] > 0.0 && table.All[i].Mainstay;
+        }
+
+        // Those who are down the mine are not at the plough, and nobody is counted twice.
+        double main = known ? Along(OfTheMainstay, population) / Household : 0.0;
+        double land = Along(OfTheLand, population) / Household;
+        if (known) land = Math.Min(land * (1.0 - (main / households)), households - main - shops);
 
         // What is less than this is somebody's second job: the ploughman who also cuts hay, the smith who
         // also makes nails. The bigger the town, the narrower a living can be.
@@ -406,9 +433,35 @@ public static class TownTrades
             _ => (0.03, 0.5),
         };
 
-        Split(table, counts, weights, Math.Max(1, (int)land), Math.Max(1.0, land * field), onTheLand: true, before);
-        Split(table, counts, weights, Math.Max(1, (int)shops), shop, onTheLand: false, before);
+        if (known) Split(table, counts, weights, Math.Max(1, (int)main), Math.Max(1.0, main * field), Living.Mainstay, before);
+        Split(table, counts, weights, Math.Max(1, (int)land), Math.Max(1.0, land * field), Living.Land, before);
+        Split(table, counts, weights, Math.Max(1, (int)shops), shop, Living.Shop, before);
         return counts;
+    }
+
+    /// <summary>What a trade is counted among. Each has places of its own, and none takes from another.</summary>
+    private enum Living
+    {
+        Mainstay,
+        Land,
+        Shop,
+    }
+
+    private static Living LivingOf(TownTrade trade) =>
+        trade.Mainstay ? Living.Mainstay : trade.OnTheLand ? Living.Land : Living.Shop;
+
+    /// <summary>Reads between two points in a straight line, and outside them keeps the part of the nearest.</summary>
+    private static double Along((double People, double Living)[] points, double people)
+    {
+        if (people <= points[0].People) return people * points[0].Living / points[0].People;
+        for (int i = 1; i < points.Length; i++)
+        {
+            (double from, double low) = points[i - 1];
+            (double to, double high) = points[i];
+            if (people <= to) return low + ((high - low) * (people - from) / (to - from));
+        }
+
+        return people * points[^1].Living / points[^1].People;
     }
 
     private static double WeightOf(TradeTable table, int at, SettlementTier tier, Crafts.Supply supply, TradeNeed offers)
@@ -430,13 +483,13 @@ public static class TownTrades
     /// <summary>Shares a whole number of places by weight, the largest remainders first.</summary>
     /// <param name="least">What a trade has to be due to be a living of its own here.</param>
     private static void Split(
-        TradeTable table, int[] counts, double[] weights, int places, double least, bool onTheLand, IReadOnlyList<int>? before)
+        TradeTable table, int[] counts, double[] weights, int places, double least, Living living, IReadOnlyList<int>? before)
     {
         var own = new List<int>();
         double total = 0.0;
         for (int i = 0; i < weights.Length; i++)
         {
-            if (table.All[i].OnTheLand != onTheLand || weights[i] <= 0.0) continue;
+            if (LivingOf(table.All[i]) != living || weights[i] <= 0.0) continue;
             own.Add(i);
             total += weights[i];
         }
@@ -485,7 +538,7 @@ public static class TownTrades
             foreach (int needed in table.Needed(i))
             {
                 if (counts[needed] > 0) continue;
-                if (weights[needed] <= 0.0 || table.All[needed].OnTheLand != onTheLand) continue;
+                if (weights[needed] <= 0.0 || LivingOf(table.All[needed]) != living) continue;
                 int giver = own.OrderByDescending(at => counts[at]).ThenBy(at => at).First();
                 if (counts[giver] == 1) giver = i;
                 counts[giver]--;
