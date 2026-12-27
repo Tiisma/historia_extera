@@ -17,7 +17,7 @@ suite, whose tests sweep several seeds.
 
 ```bash
 make test
-make test FILTER=Affinity
+make test FILTER=AffinityTests
 make test-quiet
 ```
 
@@ -25,6 +25,9 @@ The xUnit suite takes 10 to 15 minutes and runs against the .NET 10 build. `make
 solution, so it includes the Windows app's local server. It prints individual progress because
 multi-seed, multi-century calibration tests can take long enough that silent output looks stalled;
 `test-quiet` runs the same suite with summary output.
+
+`FILTER` is looked for anywhere in `namespace.class.method`, so give it a class or a method name. A word that every
+namespace holds, such as `History`, is refused, because it would run everything.
 
 The suite covers:
 

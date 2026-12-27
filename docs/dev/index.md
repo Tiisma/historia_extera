@@ -70,7 +70,7 @@ make test
 make docs-build
 ```
 
-The .NET suite is long. Use `make test FILTER=NameFragment` while iterating and run the full suite
+The .NET suite is long. Use `make test FILTER=ClassName` while iterating and run the full suite
 before changing determinism, export, time, terrain, or system behavior.
 
 ## Read next
