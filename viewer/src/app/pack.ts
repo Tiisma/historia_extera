@@ -54,8 +54,10 @@ export const TIERS = ['Hamlet', 'Village', 'Town', 'City'] as const;
 export const TRADE_NEEDS = [
   'Ore', 'Fuel', 'Stone', 'Woods', 'Timber', 'Wool', 'Hides', 'Grain', 'Fields', 'Pasture', 'Clay', 'RunningWater', 'Coast',
   'Seagoing', 'Fishery', 'SaltGround', 'Curing', 'Wealth', 'Connected', 'Junction', 'Market', 'Sand', 'Library', 'Mine', 'Vines',
-  'Walls', 'Seat', 'Priests',
+  'Walls', 'Seat', 'Priests', 'Trading', 'Clothmaking', 'Leatherwork', 'Metalwork', 'Shrine', 'Garrison',
 ] as const;
+/** What a place can be known for. A mainstay asks for one of them. */
+const MAINSTAY_NEEDS = ['Mine', 'Fishery', 'Metalwork', 'Leatherwork', 'Clothmaking', 'Trading', 'Shrine', 'Garrison'];
 export const CRAFTS = Object.keys(CRAFT_LABELS).filter((craft) => craft !== 'None');
 const isCraft = (id: string) => CRAFTS.some((craft) => craft.toLowerCase() === id);
 
@@ -68,7 +70,7 @@ export interface PackTrade extends PackRename {
   tier?: string;
   weight?: number;
   onTheLand?: boolean;
-  /** Shares the households of the miners or the fishers, where the place lives by them. */
+  /** Only a place known for one of its needs has it, and it is counted among those who live by that. */
   mainstay?: boolean;
   needs?: string[];
   craft?: string;
@@ -539,8 +541,8 @@ export function faultsOfTrades({ rename, forbid, add }: PackTrades = NO_TRADES):
     if (!(one.weight !== undefined && one.weight > 0 && one.weight <= 10)) {
       say('How common it is goes from just above 0 to 10: {name}.', one.id);
     }
-    if (one.mainstay && !one.needs?.some((need) => need === 'Mine' || need === 'Fishery')) {
-      say('What a place lives by needs its mine or its fishing: {name}.', one.id);
+    if (one.mainstay && !one.needs?.some((need) => MAINSTAY_NEEDS.includes(need))) {
+      say('This trade is there only for what a place is known for, so it needs one of those: {name}.', one.id);
     }
   });
   return faults;

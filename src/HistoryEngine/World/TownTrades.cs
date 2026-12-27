@@ -82,6 +82,24 @@ public enum TradeNeed : long
 
     /// <summary>A faith that has priests.</summary>
     Priests = 1L << 27,
+
+    /// <summary>A place that lives by its routes.</summary>
+    Trading = 1L << 28,
+
+    /// <summary>A place that lives by its workshops, and makes cloth.</summary>
+    Clothmaking = 1L << 29,
+
+    /// <summary>The same, and works leather: it has the hides, the bark and the water.</summary>
+    Leatherwork = 1L << 30,
+
+    /// <summary>The same, and works metal: the ore is its own, and there is fuel.</summary>
+    Metalwork = 1L << 31,
+
+    /// <summary>A place people come to for its shrine.</summary>
+    Shrine = 1L << 32,
+
+    /// <summary>A place that is there for its soldiers.</summary>
+    Garrison = 1L << 33,
 }
 
 /// <summary>One trade a town can have.</summary>
@@ -94,8 +112,8 @@ public enum TradeNeed : long
 /// <param name="Craft">The recorded craft it is, if it is one. The gate and the weight are then that craft's.</param>
 /// <param name="Requires">Trades of the same town it cannot do without.</param>
 /// <param name="Mainstay">
-/// Whether it is what the place is there for: the miners of a mining town. Counted in households, out of a
-/// share of its own that the fields do not take part in.
+/// Whether it is there only for what the place is known for: the miners of a mining town, the soldiers of a
+/// garrison. Counted out of a share of its own that the others do not take part in.
 /// </param>
 public sealed record TownTrade(
     string Id,
@@ -142,11 +160,19 @@ public static class TownTrades
     private static readonly (double People, double Living)[] OfTheLand =
         { (90, 76.5), (180, 126), (700, 490), (1_900, 513), (5_600, 448) };
 
-    /// <summary>How many live by the mine, in a place of so many people that is known for it.</summary>
+    /// <summary>What a place is known for: how many live by it, and which trades they have.</summary>
+    /// <param name="Need">What the place offers when it is known for this.</param>
+    /// <param name="Living">How many people live by it in a place of so many, families included.</param>
+    /// <param name="Trades">
+    /// Trades that a place of any other kind has too, and what each is worth here. The trades that only such a
+    /// place has are the <see cref="TownTrade.Mainstay"/> ones that ask for <paramref name="Need"/>.
+    /// </param>
+    private sealed record Calling(TradeNeed Need, (double People, double Living)[] Living, params (string Id, double Weight)[] Trades);
+
     /// <remarks>
     /// 45% of a hamlet, 36% of a town of 1,000 and 10% of a city of 10,000: an estimate, and the decision log says
     /// what it stands on. The part falls as the place comes to live by more than one thing, but the number never
-    /// does, so no place loses miners by growing.
+    /// does, so no place loses miners by growing. The same is true of every line below.
     /// </remarks>
     private static readonly (double People, double Living)[] OfTheMine =
         { (100, 45), (400, 160), (1_000, 360), (4_000, 800), (10_000, 1_000) };
@@ -158,6 +184,47 @@ public static class TownTrades
     /// </remarks>
     private static readonly (double People, double Living)[] OfTheSea =
         { (100, 45), (1_300, 585), (2_500, 925), (4_000, 1_200), (10_000, 1_500) };
+
+    /// <summary>15% of a village, 25% of a town and 30% of a city.</summary>
+    private static readonly (double People, double Living)[] OfTheWorkshops =
+        { (100, 10), (600, 90), (2_000, 500), (6_000, 1_800) };
+
+    private static readonly Calling[] Callings =
+    {
+        new(TradeNeed.Mine, OfTheMine),
+        new(TradeNeed.Fishery, OfTheSea),
+        new(TradeNeed.Metalwork, OfTheWorkshops,
+            ("smith", 0.80), ("nailmaker", 0.30), ("cutler", 0.30), ("locksmith", 0.20), ("armourer", 0.20), ("founder", 0.20)),
+        new(TradeNeed.Leatherwork, OfTheWorkshops,
+            ("shoemaker", 0.70), ("tanner", 0.50), ("saddler", 0.24), ("glover", 0.24), ("beltmaker", 0.16), ("furrier", 0.16)),
+        new(TradeNeed.Clothmaking, OfTheWorkshops,
+            ("weaver", 0.72), ("spinner", 0.56), ("tailor", 0.26), ("fuller", 0.20), ("dyer", 0.14), ("linenweaver", 0.12)),
+
+        // 8% of a village, 15% of a town and of a city.
+        new(TradeNeed.Trading, new (double, double)[] { (100, 5), (600, 48), (1_000, 130), (2_000, 300), (6_000, 900) },
+            ("merchant", 0.80), ("carter", 0.44), ("porter", 0.36), ("muleteer", 0.16), ("pedlar", 0.16), ("stablekeeper", 0.08)),
+
+        // 10%, 12% and 8%. Two in five serve the shrine, and the others house and feed those who come to it.
+        new(TradeNeed.Shrine, new (double, double)[] { (100, 10), (600, 60), (1_000, 115), (2_000, 240), (6_500, 520) },
+            ("priest", 0.12), ("innkeeper", 0.44), ("taverner", 0.36), ("candlemaker", 0.16)),
+
+        // 12%, 12% and 8%.
+        new(TradeNeed.Garrison, new (double, double)[] { (100, 12), (500, 60), (2_000, 240), (6_000, 480) },
+            ("watchman", 0.12), ("armourer", 0.12), ("bowyer", 0.08)),
+    };
+
+    /// <summary>What part of the usual number still lives off the land, in a place known for its shops or its walls.</summary>
+    /// <remarks>
+    /// All of it in a village, and a third in a town: such a town buys its bread. A mine or a fishery is left out, as
+    /// those who live by it are the largest trade already.
+    /// </remarks>
+    private static readonly (double People, double Part)[] StillOnTheLand = { (500, 1.0), (1_000, 0.35), (100_000, 0.35) };
+
+    /// <summary>What a trade must ask for to be one that a place is known for. See <see cref="TownTrade.Mainstay"/>.</summary>
+    internal static IReadOnlyList<TradeNeed> KnownFor { get; } = Callings.Select(calling => calling.Need).ToArray();
+
+    /// <summary>The soldiers a ruler keeps by them, where the place is no garrison: 20 in a village, 50 in a city.</summary>
+    private static readonly (double People, double Living)[] OfTheGuard = { (500, 20), (6_000, 50), (100_000, 50) };
 
     private const SettlementTier H = SettlementTier.Hamlet;
     private const SettlementTier V = SettlementTier.Village;
@@ -323,7 +390,13 @@ public static class TownTrades
         Shop("gaoler", TradeFamily.Civic, 0.03, T),
         Shop("tollkeeper", TradeFamily.Civic, 0.05, V, TradeNeed.Junction),
         Shop("musician", TradeFamily.Civic, 0.09, T),
+
+        Keep("monk", TradeFamily.Civic, 0.76, TradeNeed.Shrine | TradeNeed.Priests),
+        Keep("badgemaker", TradeFamily.Metal, 0.20, TradeNeed.Shrine),
+        Keep("soldier", TradeFamily.Civic, 1.68, TradeNeed.Garrison),
     };
+
+    private const string Soldier = "soldier";
 
     private static TownTrade Land(
         string id, TradeFamily family, double weight, SettlementTier tier, TradeNeed needs = TradeNeed.None) =>
@@ -331,6 +404,10 @@ public static class TownTrades
 
     private static TownTrade Main(string id, TradeFamily family, double weight, SettlementTier tier, TradeNeed needs) =>
         Land(id, family, weight, tier, needs) with { Mainstay = true };
+
+    /// <summary>What only a shrine or a garrison has. Nobody in it lives off the country.</summary>
+    private static TownTrade Keep(string id, TradeFamily family, double weight, TradeNeed needs) =>
+        new(id, family, weight, H, needs, false, Craft.None, Array.Empty<string>(), true);
 
     private static TownTrade Shop(
         string id, TradeFamily family, double weight, SettlementTier tier,
@@ -419,18 +496,21 @@ public static class TownTrades
         double shops = population * Crafts.WorkshopShare * (tier == SettlementTier.Hamlet ? 0.5 : 1.0);
 
         var weights = new double[counts.Length];
-        bool known = false;
-        for (int i = 0; i < weights.Length; i++)
-        {
-            weights[i] = WeightOf(table, i, tier, supply, offers);
-            known |= weights[i] > 0.0 && table.All[i].Mainstay;
-        }
+        for (int i = 0; i < weights.Length; i++) weights[i] = WeightOf(table, i, tier, supply, offers);
 
         // Those who are down the mine are not at the plough, and nobody is counted twice.
-        bool fishing = offers.HasFlag(TradeNeed.Fishery) && !offers.HasFlag(TradeNeed.Mine);
-        double main = known ? Along(fishing ? OfTheSea : OfTheMine, population) / Household : 0.0;
+        (Calling? calling, double[] known) = CallingOf(table, tier, supply, offers);
+        double main = calling is null ? 0.0 : Along(calling.Living, population) / Household;
+        double guard = (offers & (TradeNeed.Seat | TradeNeed.Garrison)) == TradeNeed.Seat && table.At(Soldier) is { } post && !table.Forbids(post)
+            ? Math.Max(1.0, Math.Round(Along(OfTheGuard, population) / Household))
+            : 0.0;
         double land = Along(OfTheLand, population) / Household;
-        if (known) land = Math.Min(land * (1.0 - (main / households)), households - main - shops);
+        if (calling is not null && calling.Need is not (TradeNeed.Mine or TradeNeed.Fishery))
+        {
+            land *= population <= StillOnTheLand[0].People ? 1.0 : Along(StillOnTheLand, population);
+        }
+
+        if (main + guard > 0.0) land = Math.Min(land * (1.0 - ((main + guard) / households)), households - main - guard - shops);
 
         // What is less than this is somebody's second job: the ploughman who also cuts hay, the smith who
         // also makes nails. The bigger the town, the narrower a living can be.
@@ -442,22 +522,61 @@ public static class TownTrades
             _ => (0.03, 0.5),
         };
 
-        if (known) Split(table, counts, weights, Math.Max(1, (int)main), Math.Max(1.0, main * field), Living.Mainstay, before);
-        Split(table, counts, weights, Math.Max(1, (int)land), Math.Max(1.0, land * field), Living.Land, before);
-        Split(table, counts, weights, Math.Max(1, (int)shops), shop, Living.Shop, before);
+        Split(table, counts, Only(table, weights, onTheLand: true), Math.Max(1, (int)land), Math.Max(1.0, land * field), before);
+        Split(table, counts, Only(table, weights, onTheLand: false), Math.Max(1, (int)shops), shop, before);
+        if (guard > 0.0) counts[table.At(Soldier)!.Value] = (int)guard;
+        if (calling is null) return counts;
+
+        // Any town has a weaver or two. In a cloth town they are among those who live by its cloth.
+        double already = 0.0;
+        for (int i = 0; i < counts.Length; i++) already += known[i] > 0.0 ? counts[i] : 0;
+
+        var more = new int[counts.Length];
+        double rest = Math.Max(1.0, main - already);
+        Split(table, more, known, (int)rest, Math.Max(1.0, rest * Math.Min(field, 0.06)), before);
+        for (int i = 0; i < counts.Length; i++) counts[i] += more[i];
         return counts;
     }
 
-    /// <summary>What a trade is counted among. Each has places of its own, and none takes from another.</summary>
-    private enum Living
+    /// <summary>What a place is known for, with what each of its trades is worth there, or null for nothing.</summary>
+    /// <remarks>
+    /// A village known for its trade has merchants, though other villages have none, so the size of the place is not
+    /// asked here. What the trade needs still is.
+    /// </remarks>
+    private static (Calling? Calling, double[] Weights) CallingOf(
+        TradeTable table, SettlementTier tier, Crafts.Supply supply, TradeNeed offers)
     {
-        Mainstay,
-        Land,
-        Shop,
+        var weights = new double[table.All.Count];
+        foreach (Calling calling in Callings)
+        {
+            if ((offers & calling.Need) == 0) continue;
+
+            bool any = false;
+            for (int i = 0; i < weights.Length; i++)
+            {
+                TownTrade trade = table.All[i];
+                if (trade.Mainstay && (trade.Needs & calling.Need) != 0) weights[i] = WeightOf(table, i, tier, supply, offers);
+                any |= weights[i] > 0.0;
+            }
+
+            foreach ((string id, double weight) in calling.Trades)
+            {
+                if (table.At(id) is not { } at) continue;
+                SettlementTier least = table.All[at].Craft == Craft.None ? SettlementTier.City : tier;
+                if (WeightOf(table, at, least, supply, offers) <= 0.0) continue;
+                weights[at] = weight;
+                any = true;
+            }
+
+            if (any) return (calling, weights);
+        }
+
+        return (null, weights);
     }
 
-    private static Living LivingOf(TownTrade trade) =>
-        trade.Mainstay ? Living.Mainstay : trade.OnTheLand ? Living.Land : Living.Shop;
+    /// <summary>The weights of the fields alone, or of the shops alone.</summary>
+    private static double[] Only(TradeTable table, double[] weights, bool onTheLand) =>
+        weights.Select((weight, i) => !table.All[i].Mainstay && table.All[i].OnTheLand == onTheLand ? weight : 0.0).ToArray();
 
     /// <summary>Reads between two points in a straight line, and outside them keeps the part of the nearest.</summary>
     private static double Along((double People, double Living)[] points, double people)
@@ -492,13 +611,13 @@ public static class TownTrades
     /// <summary>Shares a whole number of places by weight, the largest remainders first.</summary>
     /// <param name="least">What a trade has to be due to be a living of its own here.</param>
     private static void Split(
-        TradeTable table, int[] counts, double[] weights, int places, double least, Living living, IReadOnlyList<int>? before)
+        TradeTable table, int[] counts, double[] weights, int places, double least, IReadOnlyList<int>? before)
     {
         var own = new List<int>();
         double total = 0.0;
         for (int i = 0; i < weights.Length; i++)
         {
-            if (LivingOf(table.All[i]) != living || weights[i] <= 0.0) continue;
+            if (weights[i] <= 0.0) continue;
             own.Add(i);
             total += weights[i];
         }
@@ -547,7 +666,7 @@ public static class TownTrades
             foreach (int needed in table.Needed(i))
             {
                 if (counts[needed] > 0) continue;
-                if (weights[needed] <= 0.0 || LivingOf(table.All[needed]) != living) continue;
+                if (weights[needed] <= 0.0) continue;
                 int giver = own.OrderByDescending(at => counts[at]).ThenBy(at => at).First();
                 if (counts[giver] == 1) giver = i;
                 counts[giver]--;
@@ -607,6 +726,31 @@ public static class TownTrades
         If(town.IsFortified, TradeNeed.Walls);
         If(town.IsCapital, TradeNeed.Seat);
         If(!town.ReligionId.IsNone && world.Religions[town.ReligionId].HasPriests, TradeNeed.Priests);
+        If(known == SettlementSpecialization.Trade, TradeNeed.Trading);
+        If(known == SettlementSpecialization.Shrine, TradeNeed.Shrine);
+        If(known == SettlementSpecialization.Military, TradeNeed.Garrison);
+        if (known == SettlementSpecialization.Crafts) offers |= MadeHere(region, supply);
         return offers;
+    }
+
+    /// <summary>How rich the ground has to be for a town to be known for its metal.</summary>
+    /// <remarks>
+    /// Well above <see cref="Specializations.OreThreshold"/>, where a mine pays: at that line three craft towns in
+    /// four would be smiths' towns, and cloth was the commoner by far.
+    /// </remarks>
+    private const double PlentyOfOre = 0.60;
+
+    /// <summary>What a place known for its workshops makes, by what its own land gives it.</summary>
+    /// <remarks>
+    /// Its own land and not its routes, or most places would have everything. Tanning wants hides, the bark of its
+    /// own oaks and running water; open country has sheep before cattle, so it weaves. Cloth is the rest, as it was
+    /// the commonest thing a town made.
+    /// </remarks>
+    private static TradeNeed MadeHere(Region region, Crafts.Supply supply)
+    {
+        if (supply.Metal && region.OreRichness >= PlentyOfOre) return TradeNeed.Metalwork;
+        bool tans = supply.Hides && supply.WaterPower && Crafts.HasTimber(region)
+            && region.Biome is Biome.TemperateForest or Biome.Taiga or Biome.TropicalForest;
+        return (tans && Crafts.Weight(Craft.Tanner, supply) > 0.0) || !supply.Wool ? TradeNeed.Leatherwork : TradeNeed.Clothmaking;
     }
 }

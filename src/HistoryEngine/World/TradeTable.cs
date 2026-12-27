@@ -35,6 +35,9 @@ internal sealed class TradeTable
     /// <summary>The trade of this id, or null when there is none.</summary>
     public TownTrade? Find(string id) => _index.TryGetValue(id, out int at) ? All[at] : null;
 
+    /// <summary>The row of this id, or null when there is none.</summary>
+    public int? At(string id) => _index.TryGetValue(id, out int at) ? at : null;
+
     /// <summary>Trades of the same town this one cannot do without.</summary>
     public int[] Needed(int at) => _needed[at];
 

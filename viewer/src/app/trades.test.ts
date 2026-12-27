@@ -38,7 +38,7 @@ test('the list is the one of the year asked for', () => {
 
 test('every trade of the engine has a name in both languages, and every family is listed', () => {
   const table = readFileSync(new URL('../../../src/HistoryEngine/World/TownTrades.cs', import.meta.url), 'utf8');
-  const ids = [...table.matchAll(/(?:Main|Land|Shop)\("(\w+)"/g)].map((found) => found[1])
+  const ids = [...table.matchAll(/(?:Keep|Main|Land|Shop)\("(\w+)"/g)].map((found) => found[1])
     .concat([...table.matchAll(/Of\(Craft\.(\w+)/g)].map((found) => found[1].toLowerCase()));
   assert.ok(ids.length > 100);
   assert.deepEqual(ids.filter((id) => !TRADE_NAMES[id]), []);
