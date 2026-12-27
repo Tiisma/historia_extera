@@ -68,6 +68,7 @@ export const TRADE_NAMES: Record<string, readonly [string, string]> = {
   priest: ['Priests', 'Prêtres'], reeve: ['Reeves', 'Baillis'], watchman: ['Watchmen', 'Gens du guet'], gatekeeper: ['Gatekeepers', 'Gardiens des portes'],
   crier: ['Town criers', 'Crieurs publics'], clerk: ['Clerks', 'Greffiers'], judge: ['Judges', 'Juges'], gaoler: ['Gaolers', 'Geôliers'],
   tollkeeper: ['Toll keepers', 'Péagers'], musician: ['Musicians', 'Musiciens'],
+  monk: ['Monks and nuns', 'Moines et moniales'], badgemaker: ['Pilgrim badge makers', 'Fabricants d’enseignes de pèlerinage'], soldier: ['Soldiers', 'Soldats'],
 };
 
 /**
@@ -101,6 +102,9 @@ export const SPECIALTIES: Record<string, readonly [string, string]> = {
 };
 
 export const specialtyName = (id: string, language: Language, own?: TradeNames): string => wordFor(SPECIALTIES, id, language, own);
+
+/** Those who keep no workshop and often have no family there: counted by the head. */
+export const BY_THE_HEAD: ReadonlySet<string> = new Set(['priest', 'monk', 'soldier', 'watchman', 'gatekeeper']);
 
 export interface TradeNow {
   trade: string;
