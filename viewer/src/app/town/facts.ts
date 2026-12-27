@@ -53,16 +53,24 @@ const TRADES: Partial<Record<Settlement['specialization'], Trade>> = {
   Military: 'Military',
 };
 
+/** How many people a town had in a year. Without its series there is one number for every year. */
+export function peopleOf(world: World, town: Settlement): (year: number) => number {
+  const series = seriesOf(world, town);
+  return (year) =>
+    series?.values[Math.min(series.values.length - 1, Math.max(0, year - series.fromYear))]
+    ?? (town.abandonedYear === undefined ? town.population : town.peakPopulation);
+}
+
+const seriesOf = (world: World, town: Settlement) => world.seriesFor(town.id).find((one) => one.metric === 'population');
+
 export function factsOf(world: World, town: Settlement): TownFacts {
   const data = world.export;
   const events = world.eventsFor(town.id);
   const own = events.filter((event) => event.subject === town.id);
   const lastYear = data.meta.endYear;
 
-  const series = world.seriesFor(town.id).find((one) => one.metric === 'population');
-  const population = (year: number) =>
-    series?.values[Math.min(series.values.length - 1, Math.max(0, year - series.fromYear))]
-    ?? (town.abandonedYear === undefined ? town.population : town.peakPopulation);
+  const series = seriesOf(world, town);
+  const population = peopleOf(world, town);
   const peak = Math.max(1, series ? Math.max(...series.values) : town.peakPopulation);
 
   const grown = own.find((event) => event.kind === 'SettlementPromoted' && /^(town|city)$/i.test(event.data?.tier ?? ''));

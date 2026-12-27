@@ -8984,3 +8984,33 @@ costs terrain samples. A region nobody has looked at may therefore still be held
 A weapon or a manual made in memory of a lifted siege said that it came from a battle, and the chronicle has none under
 that name. It now names the lifted siege. Seed 42 has one such work and the golden moves for that word alone. Seeds 2, 7,
 11 and 99 are unchanged.
+
+---
+
+## Miners who stay when the village grows (27 December 2026)
+
+Miners and fishers shared one number of households with the ploughmen, and that number fell from 70% of the people to 25%
+in the year a village became a town. Five worlds of 600 years, the year before and the year after a mining or a fishing
+place changed its rank:
+
+| | Changes | Households before | After | Fell by half or more |
+|---|---:|---:|---:|---:|
+| Miners, before this | 65 | 3,390 | 1,320 | 63 |
+| Miners, now | 65 | 3,630 | 3,750 | 0 |
+| Fishers, before this | 80 | 5,195 | 1,865 | 77 |
+| Fishers, now | 80 | 7,250 | 7,440 | 0 |
+
+**A share of their own.** `miner`, `orewasher` and `fisher` are the mainstay of the place and are counted apart. In a
+mining town miners were 11% of the people and are now 21%; fishers went from 11% to 23% in a fishing town.
+
+**Points on a line, not steps.** How many live off the land, and how many by the mainstay, is read between a few sizes.
+The number of miners never falls because a place has grown. Ore washers may now live in a hamlet: they used to arrive all
+at once with the rank of village, and took the place of miners.
+
+**What the share stands on.** Little. In 1526 a list counted 4,576 workers in one of the three mining districts of Schwaz,
+in a country that may have held well over 10,000 people. In 1687, long after the best years, 14% of the 111 owners and
+tenants recorded in the neighbouring village of Vomp worked in the mines (Unterkircher, *Der Anschnitt* 60, 2008, issue
+5-6). A third of a town of 1,000 lies between the two. For fishing no figure was found, and it follows mining.
+
+**Nothing in the history moved.** Ten worlds, seeds 2, 7, 11, 42 and 99 at 300 and 600 years, are the same but for
+`settlements[].trades`. The golden moves for those lists alone.

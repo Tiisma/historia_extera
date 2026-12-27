@@ -557,8 +557,8 @@ abandoned. There is one house for five inhabitants. Size, walls, gates, temples 
 sea and the roads lie on the sides the map shows, and fields and woods follow the climate; streets and houses are
 imagined. The plan has two looks, and **Save as SVG** writes it as shown.
 
-Below the plan are the trades of the town in the same year, by family and with about how many households or shops each
-had. They follow the plan as you move the year, and trades that have gone are folded at the end. On the plan, numbers
+Below the plan are the trades of the town in the same year, by family, with how many households or workshops each had
+and about how many people that makes. A last line counts everybody else: labourers, servants and the poor. They follow the plan as you move the year, and trades that have gone are folded at the end. On the plan, numbers
 mark a house for the best known ones. These people are estimated from the town's size, land, routes and crafts: the
 chronicle does not name them. A named craftsman may have a specialty, shown beside the craft. A pack can [rename,
 forbid or add trades](peoples.md#trades-of-your-own).

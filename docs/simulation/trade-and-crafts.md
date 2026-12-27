@@ -242,12 +242,16 @@ Techniques such as the windmill or the compass are a separate, optional subject:
 ## The trades of a town
 
 The chronicle names very few craftsmen, though a village of 300 people had its miller and its ploughmen all the same.
-For every town the engine therefore works out how many households live off the land and how, and how many shops sell
-what they make or do. The table it uses has 137 trades in fifteen families. The 21 crafts are among them, under the same
+For every town the engine therefore works out how many households live off the land and how, how many live by its mine
+or its fishing, and how many shops sell what they make or do. The table it uses has 137 trades in fifteen families. The 21 crafts are among them, under the same
 rules.
 
 - A household is five people. About one person in 18 heads a shop; in a hamlet, half as many.
-- 85% of the households of a hamlet live off the land, 70% in a village, 25% in a town and 8% in a city.
+- 85% of the people of a hamlet live off the land, 70% in a village, 27% in a town of 1,900 and 8% in a city. Between
+  these sizes the number changes little by little, whatever the place is called.
+- A place known for its mine or its fishing has miners or fishers on top of that: 40% of the people in a village of 400,
+  36% in a town of 1,000, 20% in one of 4,000 and 10% in a city of 10,000. Fewer people then live off the land. The
+  number of miners never falls because the place has grown.
 - Shops are shared out by how common each trade is where the place allows it. A trade too small to be a living is left
   out, so a city has many more trades than a village.
 - The list is read every ten years, and at once when a town changes its rank or its living. Counts are round numbers and

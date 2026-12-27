@@ -74,6 +74,51 @@ public sealed class TownTradesTests
         foreach (string gone in new[] { "tanner", "saddler", "miller", "baker", "pastrycook" }) Assert.Equal(0, without[at[gone]]);
     }
 
+    /// <summary>A mining town is one because of its mine, and a birth more does not empty the pit.</summary>
+    [Theory]
+    [InlineData("miner", TradeNeed.Fishery)]
+    [InlineData("fisher", TradeNeed.Mine)]
+    public void WhatAPlaceLivesByStaysItsMainTrade(string main, TradeNeed other)
+    {
+        TradeNeed offers = Everything & ~other;
+        int at = TownTrades.All.Select((trade, i) => (trade.Id, i)).Single(pair => pair.Id == main).i;
+        int[] Of(int people, IReadOnlyList<int>? before)
+        {
+            SettlementTier tier = SettlementTiers.ForPopulation(people);
+            return TownTrades.Share(tier, people, Plenty(tier), offers, before);
+        }
+
+        int[]? before = null;
+        for (int people = 100; people <= 6_000; people++)
+        {
+            int[] now = Of(people, before);
+            Assert.True(now.Sum() * 5 <= people, $"{people} people, {now.Sum()} households");
+            if (people < 4_000) Assert.Equal(now.Max(), now[at]);
+            if (before is not null)
+            {
+                Assert.True(now[at] >= before[at] - 1, $"{people} people: {before[at]} to {now[at]}");
+                if (before[at] >= 10) Assert.InRange(now[at], before[at] * 0.9, before[at] * 1.1);
+            }
+
+            before = now;
+        }
+    }
+
+    /// <summary>The other livings off the land follow the people too, and not the word for the place.</summary>
+    [Fact]
+    public void NobodyLeavesTheLandBecauseOfOneBirth()
+    {
+        const TradeNeed ordinary = Everything & ~(TradeNeed.Mine | TradeNeed.Fishery);
+        int Fields(int people)
+        {
+            SettlementTier tier = SettlementTiers.ForPopulation(people);
+            int[] counts = TownTrades.Share(tier, people, Plenty(tier), ordinary);
+            return TownTrades.All.Select((trade, i) => trade.OnTheLand ? counts[i] : 0).Sum();
+        }
+
+        foreach (int edge in new[] { 180, 900, 4_000 }) Assert.InRange(Fields(edge) - Fields(edge - 1), -1, 1);
+    }
+
     /// <summary>A trade that no world has is a word, not a trade.</summary>
     [Fact]
     public void EveryTradeIsSomewhereAndTheFileReadsAsItShould()
