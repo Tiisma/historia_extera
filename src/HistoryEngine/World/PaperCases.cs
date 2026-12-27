@@ -506,6 +506,7 @@ internal static partial class Papers
                 answer.Tag(true, about);
                 answer.Names["town"] = town;
                 answer.Bends.Add("AnswerSilent");
+                answer.Tag(draft.Numbers.GetOrDefault("told", 0) <= draft.Numbers.GetOrDefault("dead", 0), "Modest");
                 if (draft.Words.TryGetValue("metal", out string? metal)) answer.Words["metal"] = metal!;
                 if (draft.Names.TryGetValue("partner", out EntityId partner)) answer.Names["partner"] = partner;
                 return new[] { draft, answer };
@@ -767,6 +768,8 @@ internal static partial class Papers
             var draft = new Draft("Notice.Lost", entry.Year, After(entry, 10, 60), entry.Location, EntityId.None, entry.Location, entry.Id) { Realm = facts.RealmOf(entry.Location, entry.Year) };
             draft.Names["thing"] = entry.Subject;
             draft.Tag(world.Artifacts[entry.Subject].Kind == ArtifactKind.Tome, "Book");
+            draft.Tag(entry.DataValue("cause") == "in the sack", "InSack");
+            draft.Tag(entry.DataValue("cause") == "taken from its keeper on the road", "OnRoad");
             HistoryEvent? found = Next(EventKind.ArtifactFound, entry, one => one.Subject == entry.Subject) ?? Next(EventKind.ArtifactRecovered, entry, one => one.Subject == entry.Subject);
             draft.Bends.Add(found is null ? "ThingNever" : "ThingFound");
             if (found is not null) draft.Numbers["later"] = found.Year - entry.Year;
@@ -818,6 +821,7 @@ internal static partial class Papers
             if (!facts.Stands(entry.Subject, entry.Year)) return null;
             var draft = new Draft("Notice.Water", entry.Year, After(entry, 5, 40), entry.Subject, EntityId.None, entry.Subject, entry.Id) { Realm = entry.Location };
             draft.Words["water"] = entry.DataValue("water") ?? string.Empty;
+            draft.Tag(draft.Words["water"].Contains("wells", StringComparison.Ordinal), "Wells");
             draft.Numbers["dead"] = Count(entry, "lost");
             draft.Bends.Add("NoticeDead");
             return new[] { draft };
@@ -1004,6 +1008,7 @@ internal static partial class Papers
             {
                 draft.Names["heir"] = living[0].Id;
                 draft.Tag(true, "Heir");
+                draft.Tag(living[0].AgeIn(year) < 12, "SmallHeir");
             }
 
             if (living.Count > 1)

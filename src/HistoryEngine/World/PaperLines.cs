@@ -70,14 +70,14 @@ internal static class PaperLines
         ("Petition.Road", "@open.petition / fact Grass?!War Inn?!War Closed?War Carts?War / loss Salt Fair / ask Guard?War Bridge?!War Toll / promise Wheels Count / @close.petition"),
         ("Petition.Fire", "@open.petition / fact Oven Candle Hay / loss Part Dead / ask Timber Years / promise Tile Buckets / @close.petition"),
         ("Letter.Answer", "open Read Late Secretary / feel Harsh?Harsh Mild?Mild Pray?Devout Coin?Mercantile Plain Fathers?Traditional"
-            + " / famine Carts?Famine Year?Famine / mine Tax?Mine Dig?Mine / sacked Wall?Sacked Asked?Sacked / road Guard?Road Bridge?Road / fire Timber?Fire Tile?Fire / end Shortly Thank Bearer"),
+            + " / famine Carts?Famine Year?Famine / mine Tax?Mine Dig?Mine / sacked Wall?Sacked Asked?Sacked Men?Sacked Names?Sacked / road Guard?Road Bridge?Road / fire Timber?Fire Tile?Fire / end Shortly Thank Bearer"),
 
         // Between people
         ("Letter.Grief", "@open.close / fact Young?Cradle Small?Cradle Grown?Grown Blood?Violent Fever?Sick Empty?Grown Spouse?Spouse Sea?Sea / house Shoes?Cradle Bed Dog Neighbours / faith Pray?Devout Angry?Worldly Quiet / ask Come Dates Nothing / @close.close"),
         ("Letter.Comfort", "open Read Three Rode / word Useless Cradle?Cradle Name Spouse?Spouse Years?Old / pray Pray?Devout Bread Work / @close.close"),
         ("Letter.Love", "open Folded Knows Walked / fact Years Window Neighbours / self Soldier?Soldier Coin?Mercantile Book?Learned Hands?Craft Pray?Devout Plain / ask Yes Father Door / @close.close"),
         ("Letter.Posting", "@open.close / town Farming?Farming Mining?Mining Fishing?Fishing Trade?Trade Crafts?Crafts Shrine?Shrine Hamlet?Small Plain?None Wall?Military / people Council Hate Honest / wish Send Wine Visit / ~@aside.close / @close.close"),
-        ("Letter.Protest", "@open.report / fact Told Seal Road / plea War?War Emptied?Emptied Counted?Emptied Raised?Raised Served / tone Proud?Harsh Meek?Mild Pray?Devout Plain / ask Hear Name Land / @close.report"),
+        ("Letter.Protest", "@open.report / fact Told Seal Road / plea War?War Emptied?Emptied Counted?Emptied Raised?Raised Served / tone Proud?Harsh Meek?Mild Pray?Devout Plain / ask Hear Name Land / close Home Signed Answer"),
         ("Letter.Passed", "@open.close / fact Heard Bow Name / rival Horse Uncle Teeth / plan Smile Wait Speak?Harsh Fields?Mild / ~@aside.close / @close.close"),
         ("Letter.Plot", "open Mill Fish Unsigned / why Throne?Lost Office?Office Kin?Kin Quarrel?Quarrel / plan Kill?Kill Depose?Depose Guard / fear Dogs Third Sleep / end Eat River Name"),
         ("Letter.Heretic", "@open.close / fact Said Asked Kitchen / claim Claim Plain / fear Knock Priests Few / ask Tell Hide Sing / @close.close"),
@@ -93,7 +93,7 @@ internal static class PaperLines
 
         // Nailed to a gate
         ("Notice.Robbers", "@open.notice / fact Crossing Road / look Voices Horse Scar / pay Silver Goods / @close.notice"),
-        ("Notice.Lost", "@open.notice / fact Sack Taken / look Mark Weight Book?Book / pay Silver Quiet / @close.notice"),
+        ("Notice.Lost", "@open.notice / fact Sack Taken Road / look Mark Weight Book?Book / pay Silver Quiet / @close.notice"),
         ("Notice.Forbidden", "@open.notice / fact Say Kitchens / leader Shelter?Leader Hear?Leader / pain Fine House Gate / @close.notice"),
         ("Notice.Coin", "@open.notice / fact Same Weigh / pain Refuse Bakers / why War Trust / @close.notice"),
         ("Notice.Water", "@open.notice / fact Draw Boil / rule Beasts Tanners Bucket / pain Fine Neighbour / @close.notice"),
@@ -102,11 +102,103 @@ internal static class PaperLines
 
         // On the road, at the end, and in the margin
         ("Travel.Road", "@open.travel / why Trade?TradeTrip Cart?TradeTrip Pray?Pilgrim Vow?Pilgrim Preach?Mission Visit?VisitTrip Look?Wander / one Farming?1Farming Mining?1Mining Fishing?1Fishing Trade?1Trade Crafts?1Crafts Shrine?1Shrine Military?1Military Plain?1None Hunger?1Hunger Burnt?1Burnt Sick?1Sick"
-            + " / two Farming?2Farming Mining?2Mining Fishing?2Fishing Trade?2Trade Crafts?2Crafts Shrine?2Shrine Military?2Military Plain?2None Hunger?2Hunger Burnt?2Burnt Sick?2Sick"
+            + " / two Farming?2Farming Fence?2Farming Mining?2Mining Fishing?2Fishing Trade?2Trade Crafts?2Crafts Shrine?2Shrine Military?2Military Plain?2None Hunger?2Hunger Burnt?2Burnt Sick?2Sick"
             + " / road Robbers?Robbed Mud Dogs Ferry Company / there Smaller Asked Bed / @close.travel"),
         ("Will.Life", "@open.will / heir House?Heir Tools?Heir+Craft Sword?Heir+Soldier Shop?Heir+Mercantile Books?Heir+Learned Nephews?!Heir / spouse Bed?Married Keys?Married"
             + " / thing Thing?Thing / other Second?Second Even?Second / friend Friend?Friend / soul Bury?Devout Feast Debts Stone?Worldly Dog / @close.will"),
         ("Account.Trade", "@open.account / out Load Weather / margin Robbed?Robbed Sick?Sick Dear?Dear War?War Toll Partner Mule Measure / sum Gain?Up Thin?Up Lesson?Down Shame?Down / @close.account"),
+    };
+
+    // What is true of a paper beside the tags above. See Papers.Setting.
+    internal const string Near = "Near";
+    internal const string Far = "Far";
+    internal const string NoSeason = "NoSeason";
+    internal const string NoFrost = "NoFrost";
+    internal const string Walled = "Walled";
+    internal const string NoWalls = "NoWalls";
+    internal const string Inland = "Inland";
+
+    /// <summary>
+    /// What is not written together. <see cref="Clash.With"/> holds passages of the paper or of the one it answers, tags, seasons, or the
+    /// name of a case.
+    /// </summary>
+    internal static readonly Clash[] Clashes =
+    {
+        // Somebody in the same town needs no messenger, and knows the prices and the child.
+        new("open.close.Slow", Near),
+        new("open.close.Snow", Near),
+        new("open.report.Rider", Near),
+        new("close.report.Orders", Near),
+        new("aside.close.Child", Near),
+        new("aside.close.Coin", Near),
+
+        // Somebody in another town cannot walk past the door.
+        new("Letter.Love.open.Walked", Far),
+        new("Letter.Love.fact.Neighbours", Far),
+        new("Letter.Love.self.Hands", Far),
+        new("Letter.Love.ask.Yes", Far),
+        new("Letter.Love.ask.Door", Far),
+
+        // Whoever has a scribe did not write alone at night, and tells a scribe no secret.
+        new("close.close.Hand", "open.close.Eyes", "open.close.Clerk", "open.close.Quiet", "open.close.Grief", "open.close.Snow", "Letter.Heretic"),
+
+        // No thin news of a death, a lost war or a lost library.
+        new("open.close.Ink", "Letter.Grief", "Letter.After", "Letter.Keeper"),
+        new("close.close.Burn", "Letter.Keeper"),
+
+        // Allies and vassals have met.
+        new("open.equal.Cold", "Letter.Break", "Homage"),
+        new("open.notice.Gate", "Notice.Plague.fact.Gates"),
+        new("close.notice.Stands", "Notice.Missing"),
+        new("open.trial.Clerk", "Trial.Plot.end.Sentence"),
+        new("Trial.Plot.found.Letter", "Trial.Plot.said.Silent"),
+
+        // The year
+        new("Letter.Defiance.threat.Spring", "Summer"),
+        new("Letter.After.land.River", "Winter", "Spring"),
+        new("Letter.Grief.house.Shoes", "Spring"),
+        new("Letter.Mason.ask.Rain", NoFrost),
+        new("Report.Siege.fact.Around", "Winter"),
+        new("Petition.Famine.promise.Return", "Spring", NoSeason),
+        new("Travel.Road.two.Farming", "Winter", "Spring", "Autumn"),
+
+        // The place
+        new("Letter.Defied.stand.Walls", NoWalls),
+        new("Notice.Plague.pain.Wall", NoWalls),
+        new("Petition.Sacked.fact.Gate", NoWalls),
+        new("Petition.Sacked.ask.Wall", Walled),
+        new("Report.Plague.fact.Carts", Inland),
+        new("Notice.Water.rule.Beasts", "Wells"),
+
+        // What happened
+        new("Treaty.Peace.even.Keep", "Back"),
+        new("Letter.After.blame.Purse", "Even"),
+        new("Report.Won.ask.Leave", "Took", "Autumn", "Winter"),
+        new("Report.Lost.blame.Guides", "Took"),
+        new("Report.Lost.loss.Names", "Took"),
+        new("Report.Lost.ask.Boats", "Took"),
+        new("Report.Lost.ask.Hold", "Took", "Relieved"),
+        new("Notice.Lost.fact.Sack", "OnRoad"),
+        new("Notice.Lost.fact.Taken", "OnRoad"),
+        new("Notice.Lost.fact.Road", "InSack"),
+        new("Will.Life.heir.Books", "SmallHeir"),
+        new("Will.Life.heir.Sword", "SmallHeir"),
+        new("Will.Life.heir.Shop", "SmallHeir"),
+
+        // One passage against another
+        new("Letter.After.ask.Hide", Near, "Letter.After.land.River"),
+        new("Letter.Grief.fact.Spouse", "Letter.Grief.house.Bed"),
+        new("Letter.Keeper.fact.Burned", "Letter.Keeper.books.Cart"),
+        new("Letter.Passed.fact.Name", "Letter.Passed.plan.Speak"),
+        new("Notice.Water.fact.Boil", "Notice.Water.pain.Neighbour"),
+
+        // An answer answers what was asked.
+        new("Letter.Answer.sacked.Wall", "Petition.Sacked.ask.Men", "Petition.Sacked.ask.Names"),
+        new("Letter.Answer.sacked.Asked", "Petition.Sacked.ask.Men", "Petition.Sacked.ask.Names", "Letter.Answer.feel.Fathers"),
+        new("Letter.Answer.sacked.Men", "Petition.Sacked.ask.Wall", "Petition.Sacked.ask.Names"),
+        new("Letter.Answer.sacked.Names", "Petition.Sacked.ask.Wall", "Petition.Sacked.ask.Men"),
+        new("Letter.Answer.feel.Fathers", "Petition.Sacked.ask.Wall"),
+        new("Letter.Answer.feel.Coin", "Petition.Mine", "Petition.Road", "Modest"),
     };
 
     private static readonly DetMap<string, Slot[]> Parsed = Parse();

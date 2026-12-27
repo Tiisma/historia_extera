@@ -16,6 +16,7 @@ internal sealed class PaperFacts
     private readonly DetMap<EntityId, List<HistoryEvent>> _cessions = new();
     private readonly DetMap<EntityId, List<HistoryEvent>> _battles = new();
     private readonly DetMap<EntityId, List<HistoryEvent>> _journeys = new();
+    private readonly DetMap<EntityId, List<HistoryEvent>> _walls = new();
 
     internal PaperFacts(WorldState world)
     {
@@ -31,6 +32,7 @@ internal sealed class PaperFacts
 
         foreach (HistoryEvent entry in world.Chronicle.Events)
         {
+            if (entry.Kind is EventKind.SettlementFortified or EventKind.SettlementSacked) Add(_walls, entry.Subject, entry);
             switch (entry.Kind)
             {
                 case EventKind.FigureDied: _deaths[entry.Subject] = entry; break;
@@ -63,6 +65,17 @@ internal sealed class PaperFacts
     /// <summary>The bad years of a town, in order.</summary>
     internal IReadOnlyList<HistoryEvent> Blows(EntityId town) =>
         _towns.TryGetValue(town, out List<HistoryEvent>? list) ? list! : Array.Empty<HistoryEvent>();
+
+    /// <summary>Whether a town had walls just before an event. A sack pulls them down.</summary>
+    /// <remarks>An earthquake may do so too. Nothing says it but the walls that are raised again, so until then they are taken to stand.</remarks>
+    internal bool HadWalls(EntityId town, int before)
+    {
+        bool had = false;
+        if (!_walls.TryGetValue(town, out List<HistoryEvent>? list)) return had;
+        foreach (HistoryEvent entry in list!)
+            if (entry.Id < before) had = entry.Kind == EventKind.SettlementFortified;
+        return had;
+    }
 
     /// <summary>The events of a battle, in order.</summary>
     internal IReadOnlyList<HistoryEvent> OfBattle(EntityId battle) =>

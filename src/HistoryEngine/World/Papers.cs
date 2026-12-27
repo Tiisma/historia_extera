@@ -162,7 +162,9 @@ internal static partial class Papers
         {
             int first = papers.Count;
             for (int i = 0; i < group.Length; i++)
-                papers.Add(Write(world, facts, group[i], group.Length == 1 ? -1 : first + (1 - i), used));
+            {
+                papers.Add(Write(world, facts, group[i], group.Length == 1 ? -1 : first + (1 - i), i == 0 ? null : papers[first], used));
+            }
         }
 
         return papers;
@@ -263,16 +265,24 @@ internal static partial class Papers
     // The writing
     // -----------------------------------------------------------------------
 
-    private static Paper Write(WorldState world, PaperFacts facts, Draft draft, int other, DetMap<string, int> used)
+    private static Paper Write(WorldState world, PaperFacts facts, Draft draft, int other, Paper? first, DetMap<string, int> used)
     {
         IRng rng = world.Root.Fork("papers", draft.Year).Fork(draft.Case, draft.Author.ToDiscriminator()).Fork("text", draft.Events.Count == 0 ? 0 : draft.Events[0]);
         Persona(world, facts, draft);
+        List<string> beside = Setting(world, facts, draft);
+        if (first is not null)
+        {
+            beside.Add(first.Case);
+            beside.AddRange(first.Lines);
+        }
+
         var lines = new List<string>();
         foreach (PaperLines.Slot slot in PaperLines.Of(draft.Case))
         {
             if (slot.Maybe && !rng.Fork("maybe", lines.Count).Chance(0.55)) continue;
             List<PaperLines.Line> fit = slot.Lines.Where(line => Array.TrueForAll(
-                line.Needs, need => need[0] == '!' ? !draft.Tags.Contains(need.Substring(1)) : draft.Tags.Contains(need))).ToList();
+                line.Needs, need => need[0] == '!' ? !draft.Tags.Contains(need.Substring(1)) : draft.Tags.Contains(need))
+                && Clash.Fits(PaperLines.Clashes, line.Key, beside)).ToList();
             if (fit.Count == 0) continue;
 
             // The least used first. Between two of those, the one that was written for this very fact.
@@ -281,6 +291,7 @@ internal static partial class Papers
             string key = rng.Fork("line", lines.Count).Pick(fit.Where(line => Cost(line) == least).ToList()).Key;
             used[key] = used.GetOrDefault(key, 0) + 1;
             lines.Add(key);
+            beside.Add(key);
         }
 
         string bend = "None";
@@ -295,7 +306,7 @@ internal static partial class Papers
         }
 
         (string dating, int count) = Dating(world, facts, draft);
-        string? season = SeasonOf(world, draft);
+        string? season = SeasonOf(world, draft.Place, draft.Day);
         int day = 1 + (season is null ? draft.Day : draft.Day % world.Config.Calendar.DaysPerSeason);
         (PaperKeeper keeper, EntityId at, EntityId by) = Kept(world, facts, draft, rng.Fork("kept"));
         (string? damage, int cause) = DamageOf(world, facts, draft, keeper, at, by, lines.Count, rng.Fork("damage"));
@@ -313,6 +324,24 @@ internal static partial class Papers
             draft.Kind, draft.Case, draft.Year, day, season, dating, count, draft.Author, draft.To, draft.Place, draft.Realm, lines,
             draft.Names, draft.Numbers, draft.Words, draft.Events, bend, other, keeper, at, by, damage, cause, draft.Goods);
     }
+
+    /// <summary>What a passage must not contradict: the case and its tags, the season, the place, and how far the letter goes.</summary>
+    internal static List<string> Setting(WorldState world, PaperFacts facts, string name, IEnumerable<string> tags, int year, int day, EntityId place, EntityId to, int before)
+    {
+        var all = new List<string>(tags) { name };
+        Region country = world.Regions[world.Settlements[place].RegionId];
+        all.Add(SeasonOf(world, place, day) ?? PaperLines.NoSeason);
+        double Warmth(int season) => Seasons.Warmth(country, season, 4, world.Config.WorldSize, world.Config.Latitudes);
+        if (Math.Min(Warmth(0), Warmth(2)) > Seasons.CampaignFloor) all.Add(PaperLines.NoFrost);
+        if (!country.IsCoastal) all.Add(PaperLines.Inland);
+        all.Add(facts.HadWalls(place, before) ? PaperLines.Walled : PaperLines.NoWalls);
+        if (to.Kind == EntityKind.Figure) all.Add(facts.Home(world.Figures[to], year) == place ? PaperLines.Near : PaperLines.Far);
+        else if (to == place) all.Add(PaperLines.Near);
+        return all;
+    }
+
+    private static List<string> Setting(WorldState world, PaperFacts facts, Draft draft) => Setting(
+        world, facts, draft.Case, draft.Tags, draft.Year, draft.Day, draft.Place, draft.To, draft.Events.Count == 0 ? int.MaxValue : draft.Events[0]);
 
     /// <summary>What sort of person writes: temper, values, age, wounds, grief and quarrels, as the history has them that year.</summary>
     private static void Persona(WorldState world, PaperFacts facts, Draft draft)
@@ -392,11 +421,11 @@ internal static partial class Papers
         if (id.Kind == EntityKind.Figure && facts.OfficeOf(world.Figures[id], draft.Year) is { } office) draft.Words[slot + "Title"] = office.Title;
     }
 
-    private static string? SeasonOf(WorldState world, Draft draft)
+    private static string? SeasonOf(WorldState world, EntityId place, int day)
     {
         Calendar calendar = world.Config.Calendar;
         string? name = Seasons.Name(
-            world.Regions[world.Settlements[draft.Place].RegionId], draft.Day / calendar.DaysPerSeason, calendar.SeasonsPerYear,
+            world.Regions[world.Settlements[place].RegionId], day / calendar.DaysPerSeason, calendar.SeasonsPerYear,
             world.Config.WorldSize, world.Config.Latitudes);
         return name switch
         {

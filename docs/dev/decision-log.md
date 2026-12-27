@@ -8865,6 +8865,12 @@ before, with no such pair left. A burned book has three marvels of its own, beca
 still lies somewhere. A test holds every fact to three reasons, three marvels and three customs at least, so a teller always
 has a line to choose.
 
+**The same for secrets and papers.** `Secrets.Clashes` and `PaperLines.Clashes` do for them what `Folklore.Clashes` does for
+legends. Beside what happened, they look at the season, at whether two people live in the same town, at the walls a town had that
+year and at what a petition asked. All eight thefts laid at one person's door had happened on the road, and were told with a
+window or a lock, so thefts on the road have two truths of their own. Such an old secret or paper is told in other words when its
+world is written again. The history is the same.
+
 ## Summary sheets and levels of truth (26 December 2026)
 
 **Pure data first.** A sheet is built from the last year of the export, apart from the page, so that the page and its Markdown
