@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { errorMessage, frenchName, namePeople, phrase, withArticle } from './i18n/french.ts';
+import { fillLine } from './features/legends.ts';
+import { paperText, plainParts, type Paper, type PaperWorld } from './features/papers.ts';
+import { elide, errorMessage, frenchName, namePeople, phrase, withArticle } from './i18n/french.ts';
 import { loreLabel, terrainFields } from './i18n/lore.ts';
 import { getNarrationTemplates } from './i18n/narration.ts';
 import { proseHeading, proseText } from './i18n/prose.ts';
@@ -193,4 +195,74 @@ test('a realm named after its people is written in the plural', () => {
   assert.equal(withArticle('de', 'Tobbins, avec son siège à Quell'), 'des Tobbins, avec son siège à Quell');
   assert.equal(withArticle('de', 'Tobbinsk'), 'de Tobbinsk');
   assert.equal(withArticle('de', 'Quell'), 'de Quell');
+});
+
+test('"que" and "de" are cut short before a vowel, and only they are', () => {
+  assert.equal(elide('Ce que ', 'Aurel'), 'Ce qu’');
+  assert.equal(elide('lorsque ', 'Irjatta'), 'lorsqu’');
+  assert.equal(elide('le conseil de ', 'Ostberg'), 'le conseil d’');
+  assert.equal(elide('Ce que ', 'Sonka'), 'Ce que ');
+  assert.equal(elide('Le roi revendique ', 'Aurel'), 'Le roi revendique ');
+});
+
+test('no French line of a legend, a secret or a custom stumbles on the name put into it', () => {
+  const lines: [string, string][] = [];
+  const collect = (at: unknown, key: string) => {
+    if (typeof at === 'string') lines.push([key, at]);
+    else for (const [name, below] of Object.entries(at ?? {})) collect(below, `${key}.${name}`);
+  };
+  collect(translationTree('fr', 'folklore'), 'folklore');
+  collect(translationTree('fr', 'secrets'), 'secrets');
+  collect(translationTree('fr', 'customs'), 'customs');
+  assert.ok(lines.length > 500, `${lines.length} lines`);
+
+  for (const name of ['Aurel', 'Irjatta', 'Sonka']) {
+    for (const [key, line] of lines) {
+      const slots = [...line.matchAll(/\{(?:cap:)?(?:(?:le|de|a|the):)?(\w+)\}/g)].map(([, slot]) => slot);
+      // Endings and pronouns are words of their own. Every other slot can hold a name.
+      const ids = Object.fromEntries(slots.filter((slot) => !/^(?:il|Il|le|lb|lui|e|ea|se)$/.test(slot)).map((slot) => [slot, 'fig:1']));
+      const told = fillLine('fr', line, () => name, ids, {}).map((part) => (part.type === 'text' ? part.text : name)).join('');
+      assert.doesNotMatch(told, /(?<!\p{L})(?:(?:lors|puis|quoi|jus)?que|de) (?:Aurel|Irjatta)/iu, `${key}: ${told}`);
+    }
+  }
+});
+
+test('no French line of a paper stumbles on the name put into it', () => {
+  const lines: [string, string][] = [];
+  const collect = (at: unknown, key: string) => {
+    if (typeof at === 'string') lines.push([key, at]);
+    else for (const [name, below] of Object.entries(at ?? {})) collect(below, key ? `${key}.${name}` : name);
+  };
+  collect(translationTree('fr', 'papers').lines, '');
+  assert.ok(lines.length > 500, `${lines.length} lines`);
+
+  for (const name of ['Aurel', 'Irjatta', 'Sonka']) {
+    const readers: PaperWorld = { nameOf: () => name, sexOf: () => 'Female' };
+    for (const [key, line] of lines) {
+      const slots = [...line.matchAll(/\{(?:cap:)?(?:(?:le|de|a):)?(\w+?)(?:Full|Call)?[}:|]/g)].map(([, slot]) => slot);
+      const paper: Paper = {
+        kind: 'Letter', case: 'Letter.Love', year: 212, day: 3, dating: 'Reign', datingCount: 1, authorId: 'fig:1', placeId: 'set:1',
+        lines: [key], names: Object.fromEntries(['author', 'to', 'by', ...slots].map((slot) => [slot, 'fig:1'])),
+        eventIds: [], bend: 'None', keeper: 'Town', keptAt: 'set:1',
+      };
+      const told = plainParts(paperText('fr', readers, paper).lines[0].parts, readers);
+      assert.ok(!/[{}]/.test(told), `${key}: ${told}`);
+      assert.doesNotMatch(told, /(?<!\p{L})(?:(?:lors|puis|quoi|jus)?que|de) (?:Aurel|Irjatta)/iu, `${key}: ${told}`);
+    }
+  }
+});
+
+test('a dedication reads on from the kind of place it was raised as', () => {
+  const world = { eventsFor: () => [], export: { narration: {} }, nameOf } as unknown as World;
+  const told = (text: string) => proseText(world, 'fr', text);
+  assert.equal(
+    told('It is a church, raised for Built for a God. Dedicated to Otavi, who first preached the Skionenes at Sonka in 179..'),
+    'C’est une église, élevée pour un dieu et dédiée à Otavi, qui prêcha en premier la foi Skionenes à Sonka en 179.',
+  );
+  assert.equal(
+    told('It is a shrine, raised for Built for a Nature Spirit..'),
+    'C’est un petit sanctuaire, élevé pour un esprit de la nature.',
+  );
+  assert.equal(told('The record preserved 0 changes of hands.'), 'Le registre ne signale aucun changement de mains.');
+  assert.equal(told('The record preserved 2 changes of hands.'), 'Le registre conserve 2 changements de mains.');
 });

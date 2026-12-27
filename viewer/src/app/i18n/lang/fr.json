@@ -7016,7 +7016,7 @@
       "Built for a Nature Spirit.": "Élevé pour un esprit de la nature.",
       "Built for a Cosmic Force.": "Élevé pour une force cosmique.",
       "Built for a Divine Concept.": "Élevé pour un concept divin.",
-      "Built for a Martyr.": "Élevé en mémoire d’un martyre.",
+      "Built for a Martyr.": "Élevé en mémoire d’un martyr.",
       "Built for a Saint of the Common Folk.": "Élevé pour une figure sainte du petit peuple.",
       "Built for a Sage.": "Élevé pour une figure de sagesse.",
       "Built for an Ancestral {title}.": "Élevé pour un {title} des ancêtres.",
@@ -7089,6 +7089,7 @@
       "{name} had been lost by the writing of this account.": "Quand ce récit est écrit, on a perdu {le:name}.",
       "Its last recorded location was {name}; it was lost there in {year}, {how}.": "Dernier lieu consigné : {name}, où l’objet est perdu en {year} ({how}).",
       "When this account was written in {year}, {name} was last recorded at {name2}.": "Quand ce récit est écrit, en {year}, la dernière mention {de:name} se trouve à {name2}.",
+      "The record preserved 0 changes of hands.": "Le registre ne signale aucun changement de mains.",
       "The record preserved {count}.": "Le registre conserve {count}.",
       "The {name} was first preached in {year} at {name2} by {name3}.": "La foi {name} est prêchée pour la première fois en {year} à {name2}, par {name3}.",
       "The {name} was first preached in {year} at {name2}.": "La foi {name} est prêchée pour la première fois en {year} à {name2}.",
@@ -7115,8 +7116,8 @@
       "The greatest wanderer is drawn girdled — a band of {ring} standing off the body itself, which the scribes hold to be no part of it.": "Le plus grand astre errant est dessiné avec une ceinture : une bande {de:ring}, détachée du corps, qui selon les scribes n’en fait pas partie.",
       "The {name} holds that {creed}.": "La foi {name} enseigne {creed}.",
       "{name} was established in {year} for the {name2}.": "Fondation {de:name} en {year}, au service de la foi {name2}.",
-      "It is a {siteKind}, raised for {dedication}.": "C’est {siteKind}. {dedication}",
-      "The living record names {name}.": "Le registre vivant nomme {name}.",
+      "It is a {siteKind}, raised for {dedication}.": "C’est {siteKind}{raised:dedication}",
+      "The living record names {name}.": "Son nom figure dans la chronique : {name}.",
       "It stands at {name}.": "Le lieu se trouve à {name}.",
       "{name} was founded in {year} by {name2} in {name3}.": "Fondation {de:name} en {year} par {name2}, dans la région {de:name3}.",
       "{name} was founded in {year}.": "Fondation {de:name} en {year}.",
@@ -8142,7 +8143,7 @@
           "1": "{who} entra dans la mêlée au premier rang, et y est encore, dit-on.",
           "2": "De tous ceux qui tombèrent ce jour-là, on ne demande plus que {who}."
         },
-        "Murder": "{who} mourut d’une main serrée la veille.",
+        "Murder": "{who} mourut de la main qu’{il} avait serrée la veille.",
         "Executed": "On fit mettre {who} à genoux, et {il} demanda que le bourreau n’ait pas le soleil dans les yeux.",
         "Sea": "{who} prit la mer un jour calme, et la mer garda le jour et {who} avec.",
         "Road": "{who} prit la route un matin, et la route revint seule.",
@@ -8232,7 +8233,7 @@
         "Name": "{Il} avait promis à sa mère un nom plus durable que la pierre.",
         "Alone": "{Il} voulait que les grands oublient où {il} habitait.",
         "Know": "{Il} avait posé une question de trop, et voulait tout de même la réponse.",
-        "Love": "C’était pour quelqu’un dont le récit a perdu le nom, et il le dit.",
+        "Love": "C’était pour quelqu’un dont le récit avoue avoir perdu le nom.",
         "Debt": "{Il} payait une dette qui n’était pas la sienne.",
         "Bargain": "{Il} avait conclu un marché à un carrefour, et l’avait mal lu.",
         "Home": "{Il} voulait seulement rentrer, et tout le monde prit cela pour de l’ambition."
@@ -8256,8 +8257,8 @@
         "Older": "Il était là le premier. Il ne lui faut pas d’autre raison."
       },
       "LostThing": {
-        "Stolen": "C’était volé depuis longtemps à ceux qui l’avaient fait.",
-        "Unworthy": "C’était passé à quelqu’un qui ne le méritait pas, et cela ne voulut pas rester.",
+        "Stolen": "On l’avait volé, longtemps avant, à ceux qui l’avaient fait.",
+        "Unworthy": "L’objet était passé à quelqu’un qui ne le méritait pas, et ne voulut pas rester.",
         "Hidden": "Un serviteur l’avait caché pour le sauver, et mourut avec l’endroit sur le bout de la langue.",
         "Price": "Quelqu’un y avait mis un prix, et il y a des choses qui entendent leur prix.",
         "Asked": "La personne qui l’avait fait l’avait réclamé."
@@ -8318,10 +8319,10 @@
         "Dead": "On l’a tué quatre fois, et ceux qui l’ont enterré peuvent montrer l’endroit."
       },
       "LostThing": {
-        "Dreams": "Qui dort à côté rêve de ce qui faisait peur à la dernière main qui l’a tenu.",
+        "Dreams": "Qui dort à côté rêve de ce qui faisait peur à la dernière personne qui l’a eu.",
         "Warm": "Ceux qui disent l’avoir touché disent que c’était tiède, comme une chose qu’on vient de poser.",
-        "Returns": "Cela rentre à la maison tout seul, un peu chaque année.",
-        "Weeps": "Cela pleure le jour où on l’a perdu. L’eau n’a aucun goût.",
+        "Returns": "L’objet rentre chez lui tout seul, un peu chaque année.",
+        "Weeps": "Chaque année, l’objet pleure le jour où on l’a perdu. L’eau n’a aucun goût.",
         "Heavy": "Un voleur peut le soulever. Aucun n’a pu passer la porte avec.",
         "Weather": "Où que cela se trouve, c’est là qu’il pleut en premier."
       },
@@ -8359,7 +8360,7 @@
       "Disaster": {
         "Night": "Cette nuit-là, chaque maison garde une lampe allumée jusqu’à l’aube.",
         "Water": "Ce jour-là, un seau d’eau attend près de la porte, et personne n’y boit.",
-        "Knock": "Là-bas, on frappe deux coups. Un seul, c’est ainsi que cela avait frappé.",
+        "Knock": "Là-bas, on frappe toujours deux coups à la porte. Le malheur, lui, n’en avait frappé qu’un.",
         "Fast": "Ce jour-là, on mange froid, et la personne la plus âgée commence.",
         "Seat": "À chaque mariage, une place reste vide.",
         "Ash": "Les mariées portent une pincée de cendre de cette année-là. Il y en a bien plus qu’il ne peut y en avoir."
@@ -9175,7 +9176,7 @@
       "DikeDay": {
         "name": "La corvée d’eau",
         "rule": "Quand la rivière dépasse la pierre entaillée, tous les métiers s’arrêtent et creusent, et ce qui se gâte dans les échoppes n’est la faute de personne.",
-        "broken": "Les plaideurs. Ils creusent les derniers et discutent de l’entaille."
+        "broken": "Les avocats. Ils creusent les derniers et discutent de l’entaille."
       },
       "SickDoor": {
         "name": "La paille à la porte",
@@ -9275,7 +9276,7 @@
       "BooksWhole": {
         "name": "Les livres ne se partagent pas",
         "rule": "Une étagère de livres s’hérite entière ou pas du tout, et celui qui la prend nourrit ceux qui viennent lire.",
-        "broken": "Des héritiers qui sortent un livre à la fois, et pas de soupe. Les déçus viennent leur faire la lecture à voix haute."
+        "broken": "Des héritiers qui sortent un livre à la fois et ne servent pas de soupe. Les déçus viennent leur faire la lecture à voix haute."
       },
       "SevenNames": {
         "name": "L’appel {de:place}",
@@ -9677,7 +9678,7 @@
       },
       "OwnDoor": {
         "name": "La Porte à soi",
-        "rite": "Chaque famille repeint sa porte, sans demander l’avis de personne. On le lui donne."
+        "rite": "Chaque famille repeint sa porte, sans demander l’avis de personne. On le lui donne quand même."
       },
       "LongReign": {
         "name": "Les Années {de:who}",
@@ -9749,7 +9750,7 @@
       },
       "PaperDay": {
         "name": "La Lecture dehors",
-        "rite": "Qui sait lire lit dans la rue ce qu’il possède, et qui ne sait pas s’assied et le reprend."
+        "rite": "Qui sait lire lit dans la rue ce qu’il possède, et qui ne sait pas lire s’assied et le corrige."
       },
       "EmptyThrone": {
         "name": "La Chaise vide",
@@ -9900,7 +9901,7 @@
         "meaning": "Une mauvaise nouvelle se regarde de bonne heure. Se dit à qui remet sa visite au prêteur."
       },
       "RopeShort": {
-        "text": "Une corde a la longueur du jour où il l’a fallu.",
+        "text": "Une corde n’a que la longueur qu’elle avait ce jour-là.",
         "meaning": "Seul compte ce qu’on avait alors. Se dit à ceux qui expliquent ce qu’ils auraient fait."
       },
       "HarbourWife": {
@@ -10056,7 +10057,7 @@
         "meaning": "Trop facile pour être honnête. Se dit d’un marché que personne n’a discuté."
       },
       "RobbersTen": {
-        "text": "Voyage en dixième, pas en premier.",
+        "text": "Voyage le dixième, pas le premier.",
         "meaning": "Laisse les autres essayer. Se dit à qui veut tâter d’une route, d’un plat ou d’un médecin inconnus."
       },
       "MarketGhost": {
@@ -10329,7 +10330,7 @@
       },
       "CraftTown": {
         "text": "La Ville aux coudes",
-        "meaning": "{place}, toujours à l’ouvrage, et où il n’y a jamais de place pour un visiteur au bord de l’établi."
+        "meaning": "{place}, toujours à l’ouvrage, et jamais une place pour un visiteur au bord de l’établi."
       },
       "MineTown": {
         "text": "La Colline à l’envers",
@@ -10337,7 +10338,7 @@
       },
       "FarmTown": {
         "text": "Le Couche-tôt",
-        "meaning": "{place}, endormie une heure après la nuit. Le reste du pays mange grâce à elle, et rit quand même."
+        "meaning": "{place}, endormie une heure après la tombée de la nuit. Le reste du pays mange grâce à elle, et rit quand même."
       },
       "HerdTown": {
         "text": "La Ville à quatre pattes",
@@ -11874,7 +11875,7 @@
           "Book": "J’ai emprunté un livre et j’en ai copié la moitié. Son propriétaire le réclame : je ne saurai donc jamais la fin.",
           "Temper": "J’ai perdu patience deux fois cette semaine. La première, c’était une erreur.",
           "Custom": "On fait tout un peu autrement que du temps où nous étions petits, et un peu moins bien.",
-          "Child": "{child} demande à quoi tu ressembles. J’ai répondu : grand. Ne déçois personne.",
+          "Child": "{child} demande à quoi tu ressembles. J’ai répondu que tu étais {to|grand|grande}. Ne déçois personne.",
           "Wound": "Ma vieille blessure m’annonce le temps un jour d’avance. Les voisins viennent maintenant la consulter avant la lessive."
         },
         "report": {
@@ -12017,7 +12018,7 @@
             "Border": "Vos troupeaux boivent de notre côté, vos garçons coupent notre bois, et vos bornes marchent la nuit. J’ai fait mesurer la frontière. Elle n’est pas là où vous la gardez.",
             "Faith": "Vous raillez en public ce que nous tenons pour sacré, et vous laissez vos prêtres en faire commerce. On m’a dit d’attendre. J’ai attendu, et j’ai fini.",
             "Relic": "Vous détenez {le:relic}, qui est à nous. On vous l’a demandé, et vous avez répondu qu’on en prenait soin. On prend soin aussi d’un cheval volé.",
-            "Revanche": "Vous vous rappelez la dernière fois. Nous aussi. Nous avons élevé des enfants avec, et ils sont en âge de monter à cheval.",
+            "Revanche": "Vous vous rappelez la dernière fois. Nous aussi. Nous avons élevé nos enfants dans ce souvenir, et ils sont en âge de monter à cheval.",
             "Throne": "Vous êtes {to|assis|assise} dans un siège qui revient à mon sang. J’ai ici les noms des aïeux, dans l’ordre, et je les apporterai.",
             "Take": "Vous tenez plus de terre que vous ne pouvez en soigner. Je la regarde depuis des années, comme on regarde le toit d’un voisin, et je viens m’en occuper.",
             "Free": "Nous avons plié le genou devant vous une fois, et on ne nous a plus laissés nous relever. Je vous écris debout. Cela se voit peut-être à l’écriture."
@@ -12045,7 +12046,7 @@
             "Map": "Vous parlez de la frontière comme si vous l’aviez trouvée dans un champ. Elle fut convenue. Si vos bornes ont bougé, voyez vos autres voisins, ou votre gel.",
             "Gods": "Vous dites que nous raillons le sacré. Nous prions comme nos grands-mères. Si les vôtres priaient autrement, qu’elles en discutent là où elles sont.",
             "Box": "{cap:le:relic} reste où {relic|il|elle} est. On en prenait soin ici pendant que les vôtres en oubliaient le nom. Vous vous en êtes {to|souvenu|souvenue} quand on vous en a dit la valeur.",
-            "Old": "Vous avez élevé des enfants avec une vieille défaite. Je plains les enfants. Aux nôtres, nous avons donné du pain.",
+            "Old": "Vous avez nourri vos enfants d’une vieille défaite. Je les plains. Aux nôtres, nous avons donné du pain.",
             "Blood": "Vous m’envoyez une liste d’aïeux. J’en ai aussi. Je ne les fais pas sortir à cheval par ce temps.",
             "Honest": "Vous voulez ce que nous avons, et vous le dites. Mon conseil fut choqué. Moi, j’y ai vu la seule ligne propre de la lettre.",
             "Oath": "Vous avez juré. On m’a remis la coupe où vous avez bu. Je l’ai regardée ce matin : elle a toujours un fond."
@@ -12086,8 +12087,8 @@
             "Knee": "J’ai dû m’agenouiller. Le sol était propre, au moins. J’ai gardé les yeux sur un clou, et ce clou, je pourrais te le dessiner."
           },
           "blame": {
-            "Captains": "Mes capitaines me disent tous qu’eux n’ont rien perdu, que ce sont les autres. J’ai fait l’addition : personne n’a perdu, et nous en sommes là.",
-            "Self": "Je pourrais te citer des noms. Je les passe en revue la nuit, et je reviens toujours à qui donnait les ordres, et qui porte mes bottes.",
+            "Captains": "Chacun de mes capitaines me dit qu’il n’a rien perdu, et que ce sont les autres. J’ai fait l’addition : personne n’a perdu, et nous en sommes là.",
+            "Self": "Je pourrais te citer des noms. Je les passe en revue la nuit, et je reviens toujours à la personne qui donnait les ordres. Elle porte mes bottes.",
             "Wait": "Ils croient que c’est fini parce qu’il y a de la cire dessus. J’ai bonne mémoire et l’estomac solide.",
             "Purse": "Ne laisse personne te dire que {enemy} nous a battus. C’est notre bourse qui nous a battus, et ils se tenaient à côté."
           },
@@ -12141,7 +12142,7 @@
           "fact": {
             "Young": "{gone} est {gone|mort|morte}. Vous ne vous étiez jamais vus. À cet âge il n’y a encore rien à décrire, et je m’aperçois que je pourrais en parler toute la nuit.",
             "Small": "Nous avons enterré {gone}. Le menuisier n’a pas voulu d’argent. Il a dit qu’il y avait à peine de bois.",
-            "Grown": "{gone} est {gone|mort|morte}, à {years} ans. On se prépare pour les petits. Personne ne vous dit que faire des bottes d’un enfant adulte.",
+            "Grown": "{gone} est {gone|mort|morte}, à {years} ans. Pour les petits, on s’y prépare. Mais personne ne dit que faire des bottes d’un enfant devenu grand.",
             "Blood": "{gone} est {gone|mort|morte}, et pas dans son lit. D’autres te diront comment. Ils le racontent bien, paraît-il, avec les mains.",
             "Fever": "{gone} est {gone|mort|morte}. Cela a duré neuf jours. Le septième, l’appétit était revenu, et je t’avais déjà écrit que tout allait bien. N’ouvre pas cette lettre-là.",
             "Empty": "{gone} est {gone|mort|morte}. Voilà, je l’ai écrit, et c’est une ligne comme une autre. Je m’attendais à ce que la page fasse quelque chose.",
@@ -12157,7 +12158,7 @@
           "faith": {
             "Pray": "Je prie. Ce sont les mêmes mots qu’avant, mais je m’arrête à présent sur ceux que je disais trop vite.",
             "Angry": "Le prêtre a dit que c’était voulu. J’ai demandé par qui, il a regardé le plafond, alors j’ai regardé aussi. Il faudrait le replâtrer.",
-            "Quiet": "Les gens baissent la voix quand j’entre. J’aimerais que quelqu’un continue à crier à cause des poules."
+            "Quiet": "Les gens baissent la voix quand j’entre. J’aimerais que quelqu’un continue à crier après les poules."
           },
           "ask": {
             "Come": "Viens si tu peux. N’apporte rien. S’il faut absolument apporter quelque chose, apporte du bruit.",
@@ -12176,7 +12177,7 @@
             "Cradle": "On te dira que {gone} était trop {gone|petit|petite} pour manquer longtemps. À ces gens-là, il faut indiquer le mauvais chemin.",
             "Name": "J’ai dit le nom {de:gone} à voix haute, ici, dans une ville où personne ne le connaissait. Il sonnait bien. J’ai pensé que tu voudrais le savoir.",
             "Spouse": "Je ne te l’ai jamais dit, mais j’ai eu un temps du mal à aimer {gone}. J’avais tort, et l’on m’a pardonné sans un mot. Je n’ai pas fini de payer.",
-            "Years": "À mon âge, on a enterré la plupart de ceux à qui l’on pouvait se plaindre. Ce n’est pas plus léger. On trouve seulement une meilleure prise."
+            "Years": "À mon âge, on a enterré la plupart de ceux à qui l’on pouvait se plaindre. Cela ne devient pas plus léger. On apprend seulement à mieux le porter."
           },
           "pray": {
             "Pray": "J’ai fait dire les prières, et je suis {author|resté|restée} jusqu’au bout, ce qui, tu le sais, n’est pas mon habitude.",
@@ -12625,7 +12626,7 @@
           },
           "loss": {
             "Part": "Le feu a pris {part}, et {told} personnes. Nous marchons de mémoire, et nous tournons à des coins qui n’existent plus.",
-            "Dead": "Il y a {told} morts, et nous avons perdu {part}. Le reste sent encore. Nous avons tout lavé deux fois, et nous nous levons encore la nuit pour regarder."
+            "Dead": "Il y a {told} morts, et nous avons perdu {part}. Le reste en garde l’odeur. Nous avons tout lavé deux fois, et nous nous levons encore la nuit pour regarder."
           },
           "ask": {
             "Timber": "Nous demandons du bois de vos forêts, et le droit de le choisir, car la dernière fois on nous a envoyé ce dont les forêts ne voulaient plus.",
@@ -12689,7 +12690,7 @@
             "Throne": "La cause est une succession. {one} exposa la famille sur la table avec des fèves. Une fève fut contestée.",
             "Kin": "La cause est une mort dans la famille {de:one}. Quand on la nomma, l’assistance se découvrit, et {other} avant tout le monde.",
             "Word": "La cause est un mot dit devant témoins. Le tribunal demanda à l’entendre. On le lui apporta sur un papier, qui passa de juge en juge, et qu’on garda.",
-            "Old": "La cause est si ancienne qu’il fallut la rappeler aux deux parties, qui ne s’entendirent pas alors sur celle dont c’était le tour.",
+            "Old": "La cause est si ancienne qu’il fallut la rappeler aux deux parties, qui se disputèrent alors pour savoir à qui était le tour.",
             "Chair": "La cause est un siège que deux personnes voulaient, et il n’y en avait qu’un. Le tribunal a déjà entendu cette affaire, avec d’autres gens dedans."
           },
           "said": {
@@ -12722,7 +12723,7 @@
         "Lost": {
           "fact": {
             "Sack": "{thing|Perdu|Perdue} : {le:thing}. C’était ici, puis les troubles sont venus, puis ce n’était plus ici.",
-            "Taken": "{cap:le:thing} a disparu {de:place}. Nous ne disons pas : {thing|volé|volée}. Nous disons que cela ne marche pas tout seul."
+            "Taken": "{cap:le:thing} a disparu {de:place}. Nous ne disons pas : {thing|volé|volée}. Nous disons que cela n’est pas parti tout seul."
           },
           "look": {
             "Mark": "On ne peut pas s’y tromper. Si vous vous demandez si c’est bien cela, ce n’est pas cela.",
@@ -12935,13 +12936,13 @@
       "AllyHeld": "L’alliance n’a jamais été rompue, jusqu’à la dernière année de la chronique.",
       "AllyBroken": "L’alliance fut rompue {years:after}.",
       "BreakYears": "La lettre ne dit pas que l’alliance avait tenu {years:years}.",
-      "MoreFoes": "Le rapport compte {foesTold} ennemis. La chronique en a {foes}, contre {ours}.",
+      "MoreFoes": "Le rapport compte {foesTold} ennemis. La chronique en compte {foes}, contre {ours}.",
       "HidOdds": "Passé sous silence : les vainqueurs étaient {ours}, contre {foes}.",
       "HidSack": "Passé sous silence : {town} fut mise à sac ensuite, et {killed} personnes y périrent.",
       "SiegeSacked": "La ville tint encore {more} jours. Puis elle fut prise et mise à sac.",
       "SiegeTaken": "La ville tint encore {more} jours, puis fut prise.",
       "SiegeHeld": "Les assiégeants partirent au bout de {more} jours encore. La ville ne fut pas prise.",
-      "RevoltCause": "Le rapport ne dit pas la raison. La chronique, si : {cause}.",
+      "RevoltCause": "Le rapport ne donne pas la raison. La chronique la donne : {cause}.",
       "PlagueAll": "Le mal n’avait pas fini. Il tua {all} personnes en tout, ici et ailleurs.",
       "PlagueYears": "Le mal dura jusqu’en l’an {until}, et tua {all} personnes en tout, ici et ailleurs.",
       "NoticeDead": "L’avis ne donne pas de chiffre. Il y avait déjà {dead} morts.",
@@ -12951,7 +12952,7 @@
       "RoadThin": "La chronique note que le commerce s’est fait rare sur cette route. Elle ne dit pas à qui la faute.",
       "FireCause": "Sur le départ du feu, c’est la ville qui parle. La chronique n’en sait rien.",
       "AnswerSilent": "La chronique ne garde pas trace de ce qui est promis ici, ni de ce qui fut tenu.",
-      "GriefHow": "La lettre ne dit pas comment. La chronique, si : {death}.",
+      "GriefHow": "La lettre ne dit pas comment. La chronique le dit : {death}.",
       "GriefCount": "La lettre ne dit pas que c’était le {buried:ord} enfant que ce parent enterrait.",
       "NeverAgain": "Aucune charge ne fut jamais rendue à l’auteur.",
       "OfficeAgain": "L’auteur reçut de nouveau une charge {later:after} : {next}.",
@@ -12966,7 +12967,7 @@
       "KeeperLost": "La chronique chiffre la perte à {lost} ouvrages.",
       "SkyRight": "L’avenir a donné raison à l’auteur, {later:after}.",
       "SkyWrong": "L’avenir a donné tort à l’auteur, {later:after}.",
-      "SkyOpen": "Personne n’a jamais tranché si l’auteur avait raison.",
+      "SkyOpen": "On n’a jamais su si l’auteur avait raison.",
       "DebtOpen": "La chronique connaît le prêt. Elle ne dit pas s’il fut rendu.",
       "ChargePeace": "Les deux ont fini par faire la paix.",
       "ChargeBlood": "Le tribunal n’a rien réglé. L’affaire a fini par le fer.",
@@ -13017,7 +13018,7 @@
     },
     "dating": {
       "Reign": "{count:ordf} année {de:byFull}",
-      "Founding": "{count:ordf} année {de:place}",
+      "Founding": "{count:ordf} année depuis la fondation {de:place}",
       "Faith": "{count:ordf} année depuis l’enseignement {de:by}",
       "Fire": "{count:years} après le grand feu",
       "Sack": "{count:years} après le sac",
@@ -13075,7 +13076,7 @@
         "Lost": "{author} annonce une défaite",
         "Siege": "{author}, du dedans {de:town}",
         "Revolt": "{author}, sur la révolte {de:town}",
-        "Plague": "{author}, {de:town} malade"
+        "Plague": "{author} : la maladie est à {town}"
       },
       "Petition": {
         "Famine": "{town} demande du pain",
@@ -13289,7 +13290,7 @@
       "Informer": {
         "Informer": "C’est {who} qui les livra. {Il} en était, et personne ne lui demanda jamais d’où {il} le savait.",
         "Overheard": "{who} l’entendit par le conduit d’une cheminée, et l’avait vendu avant midi.",
-        "Bill": "Ils furent négligents avec une note de vin. {who} la lut, compta les coupes, et demanda pour qui étaient les deux autres."
+        "Bill": "Ils furent négligents avec une note de vin. {who} la lut, compta les coupes, et demanda pour qui étaient les deux de trop."
       },
       "Road": {
         "Sold": "{who} vendit le jour et la route, pour le prix d’un manteau d’hiver.",
@@ -13613,10 +13614,10 @@
         "0": "Sous {le:at}, il y a une rayure soignée. C’est une date : {when}.",
         "1": "{cap:le:at} était à {place} en {when}. Un linge venu d’une autre maison l’enveloppait, et l’on garda le linge.",
         "2": "Ceux qui font briller {le:at} laissent un endroit terni. On le leur a demandé en {when}, sans leur dire pourquoi.",
-        "3": "Dans l’inventaire de {when}, {le:at} figure deux fois, de deux mains. L’une des deux n’a rien écrit d’autre."
+        "3": "Dans l’inventaire de {when}, {le:at} figure deux fois, de deux écritures. L’une des deux n’apparaît nulle part ailleurs."
       },
       "House": {
-        "0": "Le registre des lecteurs {de:at} a, pour {when}, un nom sous une goutte d’encre. La goutte est très ronde.",
+        "0": "Dans le registre des lecteurs {de:at}, à l’an {when}, un nom est caché sous une goutte d’encre. La goutte est très ronde.",
         "1": "{cap:le:at} garde une boîte de lettres de {when}, donnée à une condition : qu’on la demande par son nom.",
         "2": "Un scribe {de:at} copia neuf fois la même page en {when}. La neuvième diffère d’un mot.",
         "3": "En {when}, quelqu’un vint demander {a:at} combien de temps il faut à l’encre pour paraître vieille."
@@ -13630,12 +13631,12 @@
       "Road": {
         "0": "En {when}, les péages de cette route comptent un chariot de plus que tous les témoins.",
         "1": "En {when}, un charretier de cette route fut payé pour attendre. Il ne dit pas qui, et se plaignit du froid.",
-        "2": "À une halte de cette route, l’aubergiste garde un manteau oublié en {when}. Quelqu’un est venu le réclamer, à qui il n’allait pas.",
+        "2": "À une halte de cette route, l’aubergiste garde un manteau oublié en {when}. Quelqu’un est venu le réclamer, mais le manteau ne lui allait pas.",
         "3": "Les chevaux loués sur cette route en {when} revinrent par une autre."
       },
       "Maker": {
         "0": "En {when}, on commanda à {who} deux fois la même pièce, en lui disant d’oublier la seconde.",
-        "1": "Le livre de commandes {de:who} a, pour {when}, un travail avec un prix, une date, et pas de client.",
+        "1": "Dans le livre de commandes {de:who}, à l’an {when}, un travail a un prix et une date, mais pas de client.",
         "2": "En {when}, {who} fut bien payé{e} pour une réparation, et encore une fois pour ne pas dire ce qui était cassé.",
         "3": "En {when}, {who} travailla trois nuits volets fermés, et donna congé aux apprentis."
       },
@@ -13650,7 +13651,7 @@
         "0": "Sur la face intérieure du mur {de:at}, à hauteur de quelqu’un à genoux, on a gravé l’an {when}.",
         "1": "Une pierre du mur {de:at} est descellée. On la remet en place avec soin depuis {when}.",
         "2": "La liste de garde {de:at}, pour {when}, place le même homme sur deux tours à la fois.",
-        "3": "En {when}, à {at}, on déplaça d’une main un anneau de torche sur le mur. De là, on voit une autre rue."
+        "3": "En {when}, à {at}, on déplaça sur le mur un anneau de torche, de la largeur d’une main. De là, on voit une autre rue."
       },
       "Ledger": {
         "0": "Les comptes {de:at}, pour {when}, ont un paiement « pour le silence dans la rue ». Il s’agit de paille, dit le greffier.",
@@ -13671,7 +13672,7 @@
         "0": "{who} était là en {when}, et le raconta souvent. Le nombre de gens dans la pièce changeait. Celui près de la porte, jamais.",
         "1": "En {when}, {who} jura n’avoir rien vu, et décrivit très bien l’endroit d’où {il} n’avait rien vu.",
         "2": "On entendit {who} en {when}, tout un après-midi. Le procès-verbal fait quatre lignes.",
-        "3": "Cette nuit-là, {who} dormait, à l’entendre, et sait à quelle heure les chiens ont aboyé.",
+        "3": "À l’entendre, {who} dormait cette nuit-là, mais sait à quelle heure les chiens ont aboyé.",
         "4": "En {when}, on demanda à {who} à quoi ressemblait l’inconnu. La réponse vint avant qu’on ait parlé d’un inconnu.",
         "5": "{who} savait nommer tous ceux qui étaient là en {when}, et en comptait toujours un de plus.",
         "6": "Après {when}, {who} ne voulut plus traverser {place} par le plus court chemin.",
@@ -13694,7 +13695,7 @@
       },
       "Office": {
         "0": "Voir ensuite ce que reçut {who}.",
-        "1": "Cette année-là réussit à {who}."
+        "1": "Cette année-là profita bien à {who}."
       },
       "Wedding": {
         "0": "Il y eut un mariage peu après.",
@@ -13713,7 +13714,7 @@
         "1": "La suite a été écrite, un jour."
       },
       "Work": {
-        "0": "Un objet qui était dans la pièce se regarde encore.",
+        "0": "Un objet qui était dans la pièce existe encore, et peut s’examiner.",
         "1": "Il faut alors retourner {le:at}."
       },
       "House": {
@@ -13725,7 +13726,7 @@
         "1": "On prie aussi pour cela."
       },
       "Road": {
-        "0": "Qui venait devait bien venir par une route.",
+        "0": "Ceux qui vinrent durent bien prendre une route.",
         "1": "Les chevaux en disent plus que les cavaliers."
       },
       "Maker": {
@@ -13754,7 +13755,7 @@
       },
       "Sign": {
         "0": "Il ne reste qu’un dessin.",
-        "1": "Encore une chose, et elle est sans paroles."
+        "1": "Il reste une chose, et aucun mot ne l’accompagne."
       },
       "Tell": {
         "0": "Il reste une chose, et elle est petite.",
@@ -13829,7 +13830,7 @@
         "0": "choisir qui viendra ensuite, et laisser croire que c’est l’œuvre d’un autre",
         "1": "lire chaque lettre avant celui à qui elle est écrite",
         "2": "garder le trône faible et les intendants riches",
-        "3": "ramener une maison qui, disent-ils, fut trompée",
+        "3": "rendre sa place à une famille qui, disent-ils, fut trahie",
         "4": "veiller à ce qu’aucune guerre ne finisse avant d’avoir rapporté"
       }
     },
