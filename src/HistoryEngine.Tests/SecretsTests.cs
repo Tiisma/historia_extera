@@ -19,9 +19,13 @@ public sealed class SecretsTests : IDisposable
 
     private static readonly WorldConfig Acting = Config with { Features = WorldFeatures.Secrets | WorldFeatures.Plots };
 
-    private static readonly Lazy<WorldExport> Read = new(() => HistoryRun.Execute(Config).ToExport());
+    private static readonly Lazy<HistoryRun> Quiet = new(() => HistoryRun.Execute(Config));
 
-    private static readonly Lazy<WorldExport> Acted = new(() => HistoryRun.Execute(Acting).ToExport());
+    private static readonly Lazy<HistoryRun> Busy = new(() => HistoryRun.Execute(Acting));
+
+    private static readonly Lazy<WorldExport> Read = new(() => Quiet.Value.ToExport());
+
+    private static readonly Lazy<WorldExport> Acted = new(() => Busy.Value.ToExport());
 
     private readonly string _directory = Directory.CreateTempSubdirectory("historia-secrets-").FullName;
 
@@ -82,6 +86,84 @@ public sealed class SecretsTests : IDisposable
         {
             Assert.All(group.Members, one => Assert.InRange(one.Year, figures[one.FigureId].BirthYear, figures[one.FigureId].DeathYear ?? world.Meta.EndYear));
             Assert.All(group.EventIds, id => Assert.InRange(world.Events[id].Year, group.Year, (group.EndedYear ?? world.Meta.EndYear) + 1));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NothingIsToldBesideWhatItContradicts(bool acted)
+    {
+        WorldState world = (acted ? Busy : Quiet).Value.World;
+        SecretsOfAWorld made = Secrets.Of(world);
+        foreach (Secret one in made.All)
+        {
+            List<string> known = Secrets.TrueOf(world, one.Kind, one.Year, one.SubjectId, one.Events, one.Group < 0 ? null : made.Groups[one.Group].Year);
+            string truth = $"truth.{one.Kind}.{one.Truth}", cover = $"cover.{one.Kind}.{one.Cover}";
+            // What a plot is known to have been is told as it was.
+            if (!one.Recorded || one.Group >= 0) Fits(truth, known.Append(cover));
+            Fits(cover, known.Append(truth));
+            foreach (SecretClue clue in one.Clues)
+                Fits($"clue.{clue.Kind}.{clue.Line}", known.Concat(Secrets.TrueOfClue(world, clue)).Append(truth));
+        }
+
+        static void Fits(string line, IEnumerable<string> beside)
+        {
+            List<string> all = beside.ToList();
+            Assert.True(Clash.Fits(Secrets.Clashes, line, all), $"{line} beside {string.Join(' ', all)}");
+        }
+    }
+
+    /// <summary>Whatever is true of a secret, there is a truth for it where there was one before, a cover, and a line for each clue.</summary>
+    [Fact]
+    public void ThereIsAlwaysSomethingToTell()
+    {
+        var lives = new[] { new string[0], new[] { "FromCoast", "WentBack" }, new[] { "NoTrade", "NoReturn" }, new[] { "Accident" } };
+        foreach (SecretKind kind in Enum.GetValues<SecretKind>())
+        {
+            string[][] facts = kind switch
+            {
+                SecretKind.Theft => new[] { new[] { "OnRoad" }, new[] { "Indoors" } },
+                SecretKind.Well => new[] { new[] { "Wells" }, new[] { "River" } },
+                SecretKind.Heresy => new[] { new[] { "Named" }, new[] { "Named", "Untried", "TooYoung" }, new[] { "TooYoung" } },
+                _ => new[] { new string[0] },
+            };
+            foreach (string[] fact in facts)
+            foreach (bool group in new[] { false, true })
+            {
+                List<string> known = fact.Append(kind.ToString()).Append("Alive").ToList();
+                if (group) known.Add("NewGroup");
+                string[] truths = Secrets.Truths.Where(one => one.Kind == kind && one.Needs.HasFlag(Secrets.Needs.Group) == group).Select(one => $"truth.{kind}.{one.Truth}").ToArray();
+                if (truths.Length == 0) continue;
+                string[] left = truths.Where(line => Clash.Fits(Secrets.Clashes, line, known)).ToArray();
+                Assert.True(left.Length > 0, string.Join(' ', known));
+                foreach (string truth in left)
+                {
+                    List<string> beside = known.Append(truth).ToList();
+                    Assert.True(Enumerable.Range(0, Secrets.Covers).Count(i => Clash.Fits(Secrets.Clashes, $"cover.{kind}.{i}", beside)) >= 2, truth);
+                    foreach ((string clue, int lines) in Secrets.ClueLines)
+                    foreach (string[] life in lives)
+                        Assert.True(Enumerable.Range(0, lines).Any(i => Clash.Fits(Secrets.Clashes, $"clue.{clue}.{i}", beside.Concat(life).ToList())), $"{clue} {truth} {string.Join(' ', life)}");
+                }
+            }
+        }
+    }
+
+    /// <summary>A name spelt wrong would forbid nothing, and nobody would know.</summary>
+    [Fact]
+    public void EveryClashNamesSomethingThatExists()
+    {
+        HashSet<string> lines = Secrets.Truths.Select(one => $"truth.{one.Kind}.{one.Truth}")
+            .Concat(Enum.GetValues<SecretKind>().SelectMany(kind => Enumerable.Range(0, Secrets.Covers).Select(i => $"cover.{kind}.{i}")))
+            .Concat(Secrets.ClueLines.SelectMany(clue => Enumerable.Range(0, clue.Lines).Select(i => $"clue.{clue.Kind}.{i}"))).ToHashSet();
+        HashSet<string> facts = Enum.GetNames<SecretKind>().Concat(new[]
+        {
+            "OnRoad", "Indoors", "NewGroup", "Named", "TooYoung", "Untried", "Wells", "River", "Alive", "FromCoast", "WentBack", "NoTrade", "NoReturn", "Accident",
+        }).ToHashSet();
+        foreach (Clash one in Secrets.Clashes)
+        {
+            Assert.Contains(one.Line, lines);
+            Assert.All(one.With, with => Assert.True(lines.Contains(with) || facts.Contains(with), $"{one.Line}: {with}"));
         }
     }
 

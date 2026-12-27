@@ -7246,7 +7246,9 @@
           },
           "sacked": {
             "Wall": "You will have your wall. I know that it comes after the need for it. Most walls do.",
-            "Asked": "You write that you had asked before. I have had the letter looked for, and it was found. The one who put it away no longer works here."
+            "Asked": "You write that you had asked before. I have had the letter looked for, and it was found. The one who put it away no longer works here.",
+            "Men": "You will have men until the roofs are on. I asked for some who snore, and there was no lack of them.",
+            "Names": "I have your list of names. I shall buy back everyone who can be found, and I have told nobody what each of them can do."
           },
           "road": {
             "Guard": "I cannot open the road to {partner} by writing to you. I would have to write to the other side, and we are not on those terms.",
@@ -7380,6 +7382,11 @@
             "Hear": "Let me be heard, once, with the door open. After that you may shut it.",
             "Name": "Keep the office. Give me back the word that was said about me when it was taken. I should like to know which word it was.",
             "Land": "I ask for a small field and no neighbours. I have governed enough people to know how many I want."
+          },
+          "close": {
+            "Home": "I shall be at home. It is a new feeling, and I do not recommend it.",
+            "Signed": "I sign with my name and nothing after it. It looks short.",
+            "Answer": "There is no need to answer. I have learned to read what you do not write."
           }
         },
         "Passed": {
@@ -7847,7 +7854,8 @@
         "Lost": {
           "fact": {
             "Sack": "Lost: {le:thing}. It was here, and then the trouble came, and then it was not here.",
-            "Taken": "{cap:le:thing} is missing from {place}. We do not say stolen. We say that it did not walk."
+            "Taken": "{cap:le:thing} is missing from {place}. We do not say stolen. We say that it did not walk.",
+            "Road": "{cap:le:thing} left {place} with its owner. The owner has come back."
           },
           "look": {
             "Mark": "It cannot be mistaken for another. If you have to ask yourself whether it is the one, it is not.",
@@ -7969,7 +7977,8 @@
             "Plain": "I passed through {town2} in the rain and have nothing to say against it except the rain.",
             "Hunger": "There was hunger in {town2}. The dogs had gone, and nobody spoke of where. I said that I had eaten, which was not true.",
             "Burnt": "One smells {town2} before one sees it. It burned. A girl showed me her house, room by room, with her arm, in the air.",
-            "Sick": "We went round {town2} by the fields, for it was sick. Somebody waved to us from a window for as long as we could see it."
+            "Sick": "We went round {town2} by the fields, for it was sick. Somebody waved to us from a window for as long as we could see it.",
+            "Fence": "{town2}: somebody was mending a fence, and I held the post. They told me that I hold a post like a person from a town."
           },
           "road": {
             "Robbers": "We were robbed. They were polite and took their time. They left me this book, after reading a little of it.",
@@ -8430,7 +8439,9 @@
         "Shown": "{who} had shown a stranger where it was kept, and was given a pair of gloves for {his} trouble.",
         "Group": "It was taken for {group}, through a window that somebody had left on the latch.",
         "GroupTwo": "It went to {group}. Every year it changed houses, carried by somebody who had not been told what was in the box.",
-        "GroupThree": "Nobody wanted it. It was taken for {group}, so that a certain person should know that they could."
+        "GroupThree": "Nobody wanted it. It was taken for {group}, so that a certain person should know that they could.",
+        "Bag": "{who} had told the wrong person which bag it was in.",
+        "Halt": "{who} had chosen the inn. The room had two doors, and only one of them was mentioned."
       },
       "LeftBehind": {
         "Walled": "{who} had it walled up, so that nobody else should have it.",
@@ -8454,7 +8465,8 @@
       "Heresy": {
         "Wrote": "{who} had written the teaching {himself}, years before, and spoke against it in public.",
         "Names": "{who} gave the names, and left one out.",
-        "Group": "The teaching was not gone. It had moved under a floor, with {group}."
+        "Group": "The teaching was not gone. It had moved under a floor, with {group}.",
+        "Warned": "{who} had warned half of them the evening before, and had chosen which half."
       },
       "Conversion": {
         "Dream": "The dream that was read out from the steps had taken {who} two evenings to write.",
@@ -8463,7 +8475,8 @@
       "Schism": {
         "Seat": "It began over who should sit nearest the lamp. {who} found the doctrine afterwards.",
         "Letter": "A letter that offered peace had come in time. {who} kept it back until it was too late, and then kept it.",
-        "Group": "Those who left had been meeting for years already, under the name of {group}."
+        "Group": "Those who left had been meeting for years already, under the name of {group}.",
+        "GroupTwo": "Both sides had been paid to shout, out of one purse, by {group}."
       },
       "Crown": {
         "Line": "The will was one line longer than what was read aloud. {who} did the reading.",
@@ -8488,7 +8501,8 @@
       },
       "Well": {
         "Knew": "{who} had known about the water for months, and had been drinking wine.",
-        "Hides": "{who} was having hides washed upstream, at night, because it was forbidden by day."
+        "Hides": "{who} was having hides washed upstream, at night, because it was forbidden by day.",
+        "Pit": "{who} had dug a pit where there was no room for one, four paces from the well."
       },
       "Hunger": {
         "Sold": "The grain had been sold across the border before the harvest failed, and {who} had counted out the sacks.",
@@ -8532,7 +8546,9 @@
       "Theft": {
         "Sold": "The lock had been changed a week before, and both keys were signed for in the same hand.",
         "Pledged": "A lender’s book has a line without a name: “came back to me, as agreed, by the window”.",
-        "Shown": "There were two sets of footprints in the dust. One went straight to the place, and the other followed it."
+        "Shown": "There were two sets of footprints in the dust. One went straight to the place, and the other followed it.",
+        "Bag": "Of all the bags on the cart, one had been opened, and it was not the one on top.",
+        "Halt": "An innkeeper was paid for a room with two doors, and paid again to speak of one."
       },
       "LeftBehind": {
         "Walled": "One wall is thicker than it has any reason to be, and its mortar is better than the rest.",
@@ -8551,7 +8567,8 @@
       },
       "Heresy": {
         "Wrote": "An old copy of the teaching survives. Its letters lean the way they do in a sermon against it.",
-        "Names": "The list of names goes street by street. In one street a house is missing."
+        "Names": "The list of names goes street by street. In one street a house is missing.",
+        "Warned": "On the night before the arrests, eleven houses had no light, and no supper was cooked in them."
       },
       "Conversion": {
         "Dream": "There are two drafts of the dream. In the first there is no lion.",
@@ -8580,7 +8597,8 @@
       },
       "Well": {
         "Knew": "One house at {place} had stopped sending for water long before anybody fell ill.",
-        "Hides": "Upstream, the stones of one landing are brown, and nobody will say who works there."
+        "Hides": "Upstream, the stones of one landing are brown, and nobody will say who works there.",
+        "Pit": "The ground beside one well has sunk, in the shape of a pit that nobody remembers."
       },
       "Hunger": {
         "Sold": "The toll book has forty carts going out heavy and coming back light, some weeks before.",
