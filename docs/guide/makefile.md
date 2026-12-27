@@ -13,7 +13,7 @@ packaging, and version updates. Run `make` or `make help` for the current target
 | `terrain-bake` | Write procedural terrain as a reference raster set. |
 | `terrain-worldengine` | Generate a WorldEngine map and convert it to the raster interchange format. |
 | `terrain-generate` | Run a history over the raster set named by `TERRAIN`. |
-| `test` | Run .NET tests with per-test progress; accepts `FILTER`. The whole suite takes about a quarter of an hour. |
+| `test` | Run .NET tests with per-test progress; accepts [`FILTER`](#test-and-version-examples). The whole suite takes about a quarter of an hour. |
 | `test-quiet` | Run the same .NET suite with summary output. |
 | `build` | Build the .NET solution and static Astro viewer. |
 | `viewer` | Start the Astro development server. |
@@ -65,11 +65,16 @@ make terrain-generate TERRAIN=build/terrain-worldengine
 ## Test and version examples
 
 ```bash
-make test FILTER=Affinity
+make test FILTER=AffinityTests
 make test-quiet
 make bump-dry PART=minor
 make bump-patch
 ```
+
+`FILTER` is looked for anywhere in a test's full name, `namespace.class.method`, whatever the case. Give it the name of a
+class, which is also its file name, or of a method. For one class and no other, put a dot on each side:
+`FILTER=.AffinityTests.`. Words that are in every namespace, such as `History`, `Engine` or `Tests`, would run the whole
+suite, so they are refused.
 
 Version targets update files but do not commit or tag the result. They require
 `uv tool install bump-my-version`. Publishing a GitHub Release then patch-bumps
