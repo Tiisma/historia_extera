@@ -243,7 +243,8 @@ public sealed record WorldExport(
     // EarlyCenturies in Meta.Generation.
     // Version 78 adds Features, what a world made with optional features has beyond the others, their names in
     // Meta.Generation, and the EventKinds from 740 to 879.
-    public const int CurrentSchemaVersion = 78;
+    // Version 79 adds Features.Refugees and the EventKinds from 900 to 902 (#426).
+    public const int CurrentSchemaVersion = 79;
 }
 
 public sealed record ExportMeta(
