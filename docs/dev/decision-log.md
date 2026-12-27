@@ -9014,3 +9014,51 @@ tenants recorded in the neighbouring village of Vomp worked in the mines (Unterk
 
 **Nothing in the history moved.** Ten worlds, seeds 2, 7, 11, 42 and 99 at 300 and 600 years, are the same but for
 `settlements[].trades`. The golden moves for those lists alone.
+
+---
+
+## Every place shows what it is known for (27 December 2026)
+
+A town known for its crafts had the same trades as a farming town: 4% of its people made cloth, in both. A trading town had
+2% of its people on the roads, a shrine town 2% at the shrine and its inns, and a garrison had no soldier, as the table had
+none. Mining and fishing were set right just before this, and the others now work the same way.
+
+Share of the people in the trades of the place, five worlds of 600 years:
+
+| Known for | Village | Town | City |
+|---|---:|---:|---:|
+| Crafts | 17% | 25% | 29% |
+| Trade | 9% | 14% | 15% |
+| A shrine | 10% | 11% | 8% |
+| Soldiers | 11% | 11% | none in these worlds |
+
+**What the shares stand on.**
+
+- Crafts: between two towns. In York 25% of the men who became freemen in 1351-1400 were in textiles, 15% in leather and
+  10% in metal (Swanson, thesis, York, 1980, table 1:1). In Ghent weavers and fullers were 54% of the guildsmen in 1358, about half of the
+  people with their families (Nicholas, *The Population of Fourteenth-Century Ghent*). Ghent was among the greatest cloth
+  towns there were, and its figures are partly worked out from ratios.
+- Trade: merchants and carriers were 17% of the same freemen of York. Freemen are not the whole of a town, so a little less.
+- A shrine: York had at least 500 clergy among about 11,000 people in 1377 (Cutts, *Parish Priests and Their People*, 1898),
+  so about 5%. How many lived by the pilgrims is an estimate.
+- Soldiers: Roxburgh castle mostly held 55 to 170 men, and Berwick town close to 800 in 1311-12 (Cornell, thesis, Durham,
+  2006). A garrison follows the place to be held more than its people, so the share is an estimate: about 180 men in a town.
+
+**Cloth, leather or metal.** The land decides: metal where ore is plentiful, leather in forest with water and hides, cloth
+elsewhere. The line for metal is an ore richness of 0.60. At 0.35, where a mine pays, 21 of the 27 craft places worked
+metal. Now 12 make cloth, 9 leather and 6 metal, the order York had.
+
+**Fewer ploughmen.** With these shares alone a garrison town of 2,000 still had 200 ploughmen and 200 soldiers, and a
+shrine town more ploughmen than monks. They had as many as a farming town of the same size, though such a place buys its
+bread. From 500 people to 1,000 the number falls to 35% of the usual one, an estimate. A trade of its own is now the
+largest in 81 of 85 such towns and cities. Three are level, and in one shrine town of 1,053 people ploughmen still lead.
+
+**A guard for the ruler, and none for other walls.** In Ghent the guilds were the army, and 89 sergeants, archers and guards
+are counted beside them, for about 60,000 people. So a capital keeps 20 to 50 soldiers, and other walled towns their
+watchmen.
+
+**One by one.** Priests, monks, soldiers and watchmen are shown as people and not as workshops. The export still counts them in fives,
+so the schema does not change.
+
+**Nothing in the history moved.** The same ten worlds are the same but for `settlements[].trades`. The golden moves for
+those lists alone.

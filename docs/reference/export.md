@@ -573,7 +573,7 @@ These are the trades of the engine. A star marks a craft that figures take up.
 | `Wood` | `woodcutter`, `pitchburner`, `charcoalburner`*, `carpenter`*, `sawyer`, `joiner`, `cabinetmaker`, `turner`, `cooper`*, `wheelwright`*, `basketmaker`, `millwright`, `bowyer` |
 | `Building` | `quarryman`, `mason`*, `stonecutter`, `limeburner`, `plasterer`, `thatcher`, `tiler`, `paver`, `welldigger` |
 | `Mines` | `miner`, `orewasher`, `prospector`, `smelter` |
-| `Metal` | `smith`*, `farrier`, `nailmaker`, `cutler`, `locksmith`, `armourer`*, `swordsmith`, `mailmaker`, `founder`, `pewterer`, `goldsmith`*, `moneyer` |
+| `Metal` | `smith`*, `farrier`, `nailmaker`, `cutler`, `locksmith`, `armourer`*, `swordsmith`, `mailmaker`, `founder`, `pewterer`, `goldsmith`*, `moneyer`, `badgemaker` |
 | `Fire` | `potter`*, `brickmaker`, `tilemaker`, `glassblower`*, `glazier`, `spectaclemaker`, `candlemaker`, `soapmaker` |
 | `Cloth` | `spinner`, `weaver`*, `linenweaver`, `fuller`, `dyer`*, `tailor`, `hatter`, `embroiderer`, `tapestryweaver`, `ropemaker`, `sailmaker` |
 | `Leather` | `tanner`*, `shoemaker`, `saddler`, `beltmaker`, `glover`, `furrier`, `parchmentmaker` |
@@ -582,7 +582,7 @@ These are the trades of the engine. A star marks a craft that figures take up.
 | `Letters` | `scribe`, `notary`, `schoolmaster`, `bookbinder`*, `illuminator`, `mapmaker`, `astronomer` |
 | `Roads` | `merchant`, `moneychanger`, `pedlar`, `carter`, `muleteer`, `stablekeeper`, `messenger`, `porter` |
 | `Water` | `fisher`, `riverfisher`, `netmaker`, `boatbuilder`, `boatman`, `ferryman`, `sailor`*, `shipwright`*, `docker`, `pilot` |
-| `Civic` | `priest`, `reeve`, `watchman`, `gatekeeper`, `crier`, `clerk`, `judge`, `gaoler`, `tollkeeper`, `musician` |
+| `Civic` | `priest`, `reeve`, `watchman`, `gatekeeper`, `crier`, `clerk`, `judge`, `gaoler`, `tollkeeper`, `musician`, `monk`, `soldier` |
 
 ## Relationship history (schema 72)
 

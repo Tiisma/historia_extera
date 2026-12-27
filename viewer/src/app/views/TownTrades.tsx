@@ -4,7 +4,7 @@ import { useLanguage } from '../i18n/LanguageProvider';
 import { translateIn } from '../i18n/translations.ts';
 import type { World } from '../store';
 import { peopleOf } from '../town/facts.ts';
-import { byFamily, othersAt, TRADES_SINCE, tradeName, tradesAt, type TradeNow } from '../trades.ts';
+import { BY_THE_HEAD, byFamily, othersAt, TRADES_SINCE, tradeName, tradesAt, type TradeNow } from '../trades.ts';
 import type { Settlement } from '../types';
 
 const TownPlan = lazy(() => import('../components/TownPlan'));
@@ -55,7 +55,9 @@ function Trades({ world, settlement, year }: { world: World; settlement: Settlem
                 {trades.map((one) => (
                   <dd key={one.trade} className="flex justify-between gap-3" title={tr('since', { year: one.since })}>
                     <span>{nameOf(one.trade)}</span>
-                    <span className="text-right tabular-nums text-[var(--ink-soft)]">{tr('living', { homes: homes(one), people: number(one.people) })}</span>
+                    <span className="text-right tabular-nums text-[var(--ink-soft)]">
+                      {BY_THE_HEAD.has(one.trade) ? tr('heads', { people: number(one.people) }) : tr('living', { homes: homes(one), people: number(one.people) })}
+                    </span>
                   </dd>
                 ))}
               </div>

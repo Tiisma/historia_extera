@@ -243,7 +243,7 @@ Techniques such as the windmill or the compass are a separate, optional subject:
 
 The chronicle names very few craftsmen, though a village of 300 people had its miller and its ploughmen all the same.
 For every town the engine therefore works out how many households live off the land and how, how many live by its mine
-or its fishing, and how many shops sell what they make or do. The table it uses has 137 trades in fifteen families. The 21 crafts are among them, under the same
+or its fishing, and how many shops sell what they make or do. The table it uses has 140 trades in fifteen families. The 21 crafts are among them, under the same
 rules.
 
 - A household is five people. About one person in 18 heads a shop; in a hamlet, half as many.
@@ -252,6 +252,22 @@ rules.
 - A place known for its mine or its fishing has miners or fishers on top of that: 40% of the people in a village of 400,
   36% in a town of 1,000, 20% in one of 4,000 and 10% in a city of 10,000. Fewer people then live off the land. The
   number of miners never falls because the place has grown.
+- A place known for its workshops, its trade, its shrine or its soldiers has a share of its people in those trades too, and
+  keeps the shops that any place of its size has:
+
+  | Known for | Its trades | Village | Town | City |
+  |---|---|---:|---:|---:|
+  | Crafts | cloth, leather or metal | 15% | 25% | 30% |
+  | Trade | merchants, carters, porters, muleteers, pedlars, stable keepers | 8% | 15% | 15% |
+  | A shrine | priests, monks and nuns, innkeepers, taverners, candle and pilgrim badge makers | 10% | 12% | 8% |
+  | Soldiers | soldiers, watchmen, armourers, bowyers | 12% | 12% | 8% |
+
+- Such a place buys its bread as it grows. From 500 people to 1,000 the number who live off the land falls to about a third
+  of what it is elsewhere, so in a town of 1,500 or more the largest trade is one of its own.
+- A place known for its crafts works metal where the ore under it is plentiful, leather in wooded country with water and
+  hides, and cloth elsewhere.
+- A capital that is no garrison keeps a guard of 20 to 50 soldiers. Other walled towns have watchmen and gatekeepers.
+- Priests, monks, soldiers and watchmen are shown one by one, as many of them have no family there.
 - Shops are shared out by how common each trade is where the place allows it. A trade too small to be a living is left
   out, so a city has many more trades than a village.
 - The list is read every ten years, and at once when a town changes its rank or its living. Counts are round numbers and
