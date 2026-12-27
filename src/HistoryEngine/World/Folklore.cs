@@ -110,6 +110,99 @@ internal static class Folklore
 
     internal static readonly string[] UnderCustoms = { "UnderCrust", "UnderDig", "UnderGreet", "UnderKey", "UnderToast" };
 
+    /// <summary>For a book that burned, in place of the lines about a thing that still lies somewhere.</summary>
+    internal static readonly string[] BurnedMarvels = { "Smoke", "ByHeart", "Page" };
+
+    /// <summary>A line that says the opposite of a fact, or of another line, or nothing at all beside it.</summary>
+    /// <param name="Line">The slot and the name: <c>marvel:Iron</c>.</param>
+    /// <param name="With">
+    /// Other lines, written the same way, or what is true of the legend: its fact, its beast, and
+    /// <see cref="Ruled"/> or <see cref="Dry"/>.
+    /// </param>
+    internal sealed record Clash(FolktaleKind Kind, string Line, params string[] With);
+
+    internal const string Ruled = "Ruled";
+
+    /// <summary>No river and no coast.</summary>
+    internal const string Dry = "Dry";
+
+    /// <summary>What is not told together. Everything else is.</summary>
+    internal static readonly Clash[] Clashes =
+    {
+        // A ruler is one of the great. Nobody grows old for love, or dies in bed for a debt.
+        new(FolktaleKind.Person, "reason:Alone", Ruled, "Reign"),
+        new(FolktaleKind.Person, "reason:Love", "Old", "Reign", "Life"),
+        new(FolktaleKind.Person, "reason:Debt", "Old"),
+
+        // Iron did cut them. Those who never came back have no grave, and the sea keeps its own.
+        new(FolktaleKind.Person, "marvel:Iron", "Battle", "Murder", "Executed", "Duel"),
+        new(FolktaleKind.Person, "marvel:Walked", "Sea", "Road"),
+        new(FolktaleKind.Person, "marvel:Hill", "Sea"),
+        new(FolktaleKind.Person, "marvel:Horse", "Sea"),
+        new(FolktaleKind.Person, "marvel:Drowned", Dry),
+
+        // "That night" has to be one that was told of.
+        new(FolktaleKind.Person, "custom:Door", "marvel:Hill", "marvel:Twice", "marvel:Iron", "marvel:Drowned", "marvel:Birds"),
+
+        new(FolktaleKind.Ruin, "reason:Nobody", "Famine", "Sack", "Fire", "Fields", "Mine"),
+        new(FolktaleKind.Ruin, "reason:Foe", "Decline", "Fields", "Mine"),
+        new(FolktaleKind.Ruin, "marvel:Bells", Dry),
+
+        // Nobody is paid for an earthquake.
+        new(FolktaleKind.Disaster, "reason:Foe", "Earthquake", "Eruption", "Flood", "Storm", "Winter"),
+
+        // A winter has no day and no hour, and swallows leave before any of them.
+        new(FolktaleKind.Disaster, "marvel:Before", "Winter"),
+        new(FolktaleKind.Disaster, "marvel:Child", "Winter"),
+        new(FolktaleKind.Disaster, "marvel:Animals", "Winter"),
+        new(FolktaleKind.Disaster, "marvel:Rider", "Winter"),
+        new(FolktaleKind.Disaster, "custom:Night", "Winter"),
+
+        // Only the sea and the sickness came to a door, and only a fire leaves ash.
+        new(FolktaleKind.Disaster, "custom:Knock", "Fire", "Murrain", "Earthquake", "Eruption", "Flood", "Wildfire", "Winter"),
+        new(FolktaleKind.Disaster, "custom:Ash", "Plague", "Murrain", "Earthquake", "Flood", "Storm", "Winter"),
+
+        // A serpent has no feet and no ears, a pike does not walk behind anybody, and neither lives in a wood.
+        new(FolktaleKind.Beast, "reason:Woods", "WhiteBear", "Hound", "Serpent", "Cat", "Eel", "Goat"),
+        new(FolktaleKind.Beast, "reason:Young", "Eel"),
+        new(FolktaleKind.Beast, "marvel:Print", "Serpent", "Eel"),
+        new(FolktaleKind.Beast, "marvel:Old", "Serpent", "Eel"),
+        new(FolktaleKind.Beast, "marvel:Follows", "Serpent", "Eel"),
+
+        // What was forgotten had not been hidden, and what burned is nowhere.
+        new(FolktaleKind.LostThing, "reason:Hidden", "LeftBehind", "BookLeftBehind", "BookDestroyed"),
+        new(FolktaleKind.LostThing, "reason:Unworthy", "Destroyed", "BookDestroyed"),
+        new(FolktaleKind.LostThing, "marvel:Dreams", "BookDestroyed"),
+        new(FolktaleKind.LostThing, "marvel:Warm", "BookDestroyed"),
+        new(FolktaleKind.LostThing, "marvel:Returns", "BookDestroyed"),
+        new(FolktaleKind.LostThing, "marvel:Heavy", "BookDestroyed", "Taken", "BookTaken", "reason:Stolen"),
+        new(FolktaleKind.LostThing, "marvel:Weather", "BookDestroyed"),
+        new(FolktaleKind.LostThing, "custom:Speak", "BookDestroyed"),
+
+        // Nobody dusts a shelf in a town that was left.
+        new(FolktaleKind.LostThing, "custom:Empty", "LeftBehind", "BookLeftBehind"),
+
+        // Nobody carries a fire out of the sea.
+        new(FolktaleKind.Origin, "marvel:Fire", "reason:Sea"),
+    };
+
+    /// <summary>Whether a line can be told beside all of these.</summary>
+    internal static bool Fits(FolktaleKind kind, string line, IReadOnlyCollection<string> beside) => !Clashes.Any(one =>
+        one.Kind == kind
+        && ((one.Line == line && one.With.Any(beside.Contains)) || (beside.Contains(one.Line) && one.With.Contains(line))));
+
+    /// <summary>What is true of a legend, whoever tells it. The names are those of <see cref="Clash.With"/>.</summary>
+    internal static List<string> TrueOf(WorldState world, FolktaleKind kind, string fact, EntityId subject, EntityId place, string? beast)
+    {
+        var all = new List<string> { fact };
+        if (beast is not null) all.Add(beast);
+        if (kind == FolktaleKind.Person && world.Figures[subject].Offices.Any(office => office.Kind == OfficeKind.Ruler)) all.Add(Ruled);
+
+        Region country = world.Regions[world.Settlements[place].RegionId];
+        if (!country.IsCoastal && !country.HasRiver) all.Add(Dry);
+        return all;
+    }
+
     /// <summary>What is said to live in each country.</summary>
     internal static string BeastOf(Region region) => region.Biome switch
     {
@@ -382,6 +475,8 @@ internal static class Folklore
         bool newMarvel = heard is null || rng.Chance(0.45);
         bool newCustom = heard is null || rng.Chance(0.55) || !(newReason || newMarvel);
 
+        List<string> known = TrueOf(world, seed.Kind, seed.Fact, seed.SubjectId, seed.Place.Id, seed.Beast);
+
         EntityId foe = heard?.FoeId ?? EntityId.None;
         string reason = heard?.Reason ?? string.Empty;
         if (newReason || (foe == teller.CivilizationId && !foe.IsNone))
@@ -402,30 +497,42 @@ internal static class Folklore
                 }
             }
 
-            fit.Remove(reason);
-            reason = Fresh("reason", fit);
+            reason = Fresh("reason", fit, reason, newMarvel ? null : "marvel:" + heard!.Marvel, newCustom ? null : "custom:" + heard!.Custom);
             if (reason != "Foe") foe = EntityId.None;
         }
 
         string marvel = heard?.Marvel ?? string.Empty;
         if (newMarvel)
         {
-            Region country = world.Regions[seed.Place.RegionId];
-            bool wet = country.IsCoastal || country.HasRiver;
-            marvel = Fresh("marvel", (under ? UnderMarvels : Marvels[kind]).Where(one => one != marvel && (wet || one is not ("Bells" or "Drowned"))).ToList());
+            IEnumerable<string> fit = under ? UnderMarvels : Marvels[kind];
+            if (seed.Fact == "BookDestroyed") fit = fit.Concat(BurnedMarvels);
+            marvel = Fresh("marvel", fit, marvel, "reason:" + reason, newCustom ? null : "custom:" + heard!.Custom);
         }
 
         string custom = heard?.Custom ?? string.Empty;
-        if (newCustom) custom = Fresh("custom", (under ? UnderCustoms : Customs[kind]).Where(one => one != custom).ToList());
+        if (newCustom || (reason == heard!.Reason && marvel == heard.Marvel))
+        {
+            custom = Fresh("custom", under ? UnderCustoms : Customs[kind], custom, "reason:" + reason, "marvel:" + marvel);
+        }
 
         int said = heard?.Said ?? seed.Lost;
         if (said > 0) said = Rounded(said * rng.NextDouble(1.4, 2.6));
         return new FolktaleTelling(
             teller.Id, year, reason, marvel, custom, foe, said, heard is null && seed.Book is { } book ? book.Id : EntityId.None);
 
-        string Fresh(string slot, List<string> lines)
+        // One of the least told, other than the one that was heard, among those that can stand beside the rest.
+        string Fresh(string slot, IEnumerable<string> all, string last, params string?[] others)
         {
             string Key(string line) => slot + kind.ToString(CultureInfo.InvariantCulture) + line;
+            var beside = new List<string>(known);
+            foreach (string? other in others)
+            {
+                if (other is not null) beside.Add(other);
+            }
+
+            List<string> lines = all.Where(line => line != last && Fits(seed.Kind, slot + ":" + line, beside)).ToList();
+            if (lines.Count == 0) return last;
+
             int least = lines.Min(line => used.GetOrDefault(Key(line), 0));
             string chosen = rng.Fork(slot).Pick(lines.Where(line => used.GetOrDefault(Key(line), 0) == least).ToList());
             used[Key(chosen)] = least + 1;

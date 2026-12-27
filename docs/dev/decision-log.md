@@ -8858,6 +8858,13 @@ does not ask for it.
 **Whole sentences, not a grammar.** A few hundred lines written by hand in each language read better than sentences built from parts.
 The cost is that lines come back in a long history.
 
+**Say what does not fit, not what does.** The parts of a legend were drawn without a look at each other, and a quarter of the
+tellings contradicted themselves: 336 of 1,344 on seeds 2, 7, 11, 42 and 99 over 600 years. `Folklore.Clashes` lists the pairs
+that are not told together, and everything else stays allowed. Those worlds have the same 551 legends and 1,344 tellings as
+before, with no such pair left. A burned book has three marvels of its own, because most of the others speak of a thing that
+still lies somewhere. A test holds every fact to three reasons, three marvels and three customs at least, so a teller always
+has a line to choose.
+
 ## Summary sheets and levels of truth (26 December 2026)
 
 **Pure data first.** A sheet is built from the last year of the export, apart from the page, so that the page and its Markdown

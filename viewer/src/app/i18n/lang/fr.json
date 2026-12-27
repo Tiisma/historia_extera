@@ -8112,7 +8112,10 @@
         "Returns": "Le chemin du retour",
         "Weeps": "Ce qui pleure",
         "Heavy": "Trop lourd pour les voleurs",
-        "Weather": "Ce qui sait le temps"
+        "Weather": "Ce qui sait le temps",
+        "Smoke": "Ce que disait la fumée",
+        "ByHeart": "Le livre sans papier",
+        "Page": "La page qui revient"
       },
       "Origin": {
         "Stone": "La première pierre {de:place}",
@@ -8249,7 +8252,7 @@
         "Home": "{Il} voulait seulement rentrer, et tout le monde prit cela pour de l’ambition."
       },
       "Town": {
-        "Stranger": "On avait chassé une vieille femme de la porte, sous la neige.",
+        "Stranger": "On avait chassé une vieille femme de la porte, à la nuit tombée.",
         "Graves": "On avait bâti sur des tombes qui n’étaient pas les leurs.",
         "Nobody": "Personne n’avait rien fait de mal, et c’est cela qui fait peur.",
         "Proud": "Ils étaient devenus si fiers qu’ils ne saluaient plus les premiers.",
@@ -8278,7 +8281,7 @@
         "Hunger": "Ils marchaient pour fuir la faim, et la faim se fatigua la première.",
         "Brothers": "Ils étaient deux, d’une même mère, et un seul pouvait rester.",
         "Star": "Ils suivaient une lumière que tous les autres prenaient pour une lampe.",
-        "Beast": "Une bête marchait devant eux, et là où elle se coucha, ils s’arrêtèrent.",
+        "Beast": "Une bête marchait devant eux, et personne ne lui demanda où elle allait.",
         "Flight": "Ils fuyaient un roi dont personne ne veut dire le nom."
       }
     },
@@ -8334,7 +8337,10 @@
         "Returns": "Cela rentre à la maison tout seul, un peu chaque année.",
         "Weeps": "Cela pleure le jour où on l’a perdu. L’eau n’a aucun goût.",
         "Heavy": "Un voleur peut le soulever. Aucun n’a pu passer la porte avec.",
-        "Weather": "Où que cela se trouve, c’est là qu’il pleut en premier."
+        "Weather": "Où que cela se trouve, c’est là qu’il pleut en premier.",
+        "Smoke": "La fumée monta en lignes droites, dit le récit, et un vieil homme la lut jusqu’au bout.",
+        "ByHeart": "À chaque génération, quelqu’un le sait par cœur, et refuse de dire qui le lui a appris.",
+        "Page": "Une page reparaît de temps en temps, jamais la même, et toujours tiède."
       },
       "Origin": {
         "Stone": "La première pierre était déjà là, tiède à un endroit, comme si quelqu’un venait de se lever.",
