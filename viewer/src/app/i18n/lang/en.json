@@ -3220,7 +3220,10 @@
         "Returns": "It will come home",
         "Weeps": "The thing that weeps",
         "Heavy": "Too heavy for thieves",
-        "Weather": "The thing that knows the weather"
+        "Weather": "The thing that knows the weather",
+        "Smoke": "What the smoke said",
+        "ByHeart": "The book without paper",
+        "Page": "The page that comes back"
       },
       "Origin": {
         "Stone": "The first stone of {place}",
@@ -3357,7 +3360,7 @@
         "Home": "{He} only wanted to go home, and everybody took it for ambition."
       },
       "Town": {
-        "Stranger": "They had turned an old woman from the gate in the snow.",
+        "Stranger": "They had turned an old woman from the gate after dark.",
         "Graves": "They had built over graves that were not theirs.",
         "Nobody": "Nobody had done anything wrong, and that is the part that frightens people.",
         "Proud": "They had grown so proud that they greeted no one first.",
@@ -3386,7 +3389,7 @@
         "Hunger": "They were walking away from hunger, and hunger got tired first.",
         "Brothers": "There were two children of one mother, and only one of them could stay.",
         "Star": "They followed a light that everybody else took for a lamp.",
-        "Beast": "An animal walked ahead of them, and where it lay down they stopped.",
+        "Beast": "An animal walked ahead of them, and nobody asked it where it was going.",
         "Flight": "They were running from a king whose name nobody will say."
       }
     },
@@ -3442,7 +3445,10 @@
         "Returns": "It is on its way home, by itself, a little every year.",
         "Weeps": "It weeps on the day it was lost. The water tastes of nothing.",
         "Heavy": "A thief can lift it. No thief has been able to carry it out of the door.",
-        "Weather": "Wherever it lies, it rains there first."
+        "Weather": "Wherever it lies, it rains there first.",
+        "Smoke": "The smoke went up in straight lines, says the tale, and one old man read it to the end.",
+        "ByHeart": "In every generation somebody knows it by heart, and will not say who taught them.",
+        "Page": "One page turns up now and then, never the same, and always still warm."
       },
       "Origin": {
         "Stone": "The first stone was already lying there, with a warm place on it, as if somebody had just got up.",

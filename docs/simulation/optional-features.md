@@ -428,6 +428,8 @@ beginnings of peoples.
 - There are at most 142: 36 about people, 30 about ruins, 24 about disasters, 16 about beasts, 20 about lost things
   and 16 about origins.
 - Each has up to four tellings, 60 to 149 years apart, and changes as it moves to a town nearby.
+- Its reason, marvel and custom are drawn at random, but never one that contradicts what happened or another part of the
+  same telling. Nobody says that no iron would cut a person who was stabbed.
 
 **In the export:** `features.legends`. See the [reference](../reference/export.md#legends-schema-78-featureslegends).
 **In the viewer:** the Legends page, with what really happened beside each tale, and panels on the pages of whoever it
