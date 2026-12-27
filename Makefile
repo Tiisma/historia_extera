@@ -4,7 +4,7 @@
 #   make viewer            # Astro dev server
 #   make docs-serve        # ProperDocs live reload
 #   make test              # xunit suite, reporting each test as it finishes
-#   make test FILTER=Affinity   # one class or method
+#   make test FILTER=AffinityTests   # tests whose name contains this; give a class or a method
 #   make generate SEED=7 YEARS=500 CIVS=12
 
 .DEFAULT_GOAL := help
@@ -60,7 +60,7 @@ ifneq ($(SAMPLE),)
 endif
 CLI_FLAGS += $(ARGS)
 
-.PHONY: help golden bump bump-patch bump-minor bump-major bump-dry generate fingerprint terrain-bake terrain-worldengine terrain-generate test test-quiet build viewer install preview macos-app macos-run macos-install macos-release macos-release-upload windows-release docs-build docs-serve clean
+.PHONY: help golden bump bump-patch bump-minor bump-major bump-dry generate fingerprint terrain-bake terrain-worldengine terrain-generate check-filter test test-quiet build viewer install preview macos-app macos-run macos-install macos-release macos-release-upload windows-release docs-build docs-serve clean
 
 help:
 	@echo "Historia Extera"
@@ -70,7 +70,7 @@ help:
 	@echo "  make terrain-bake  # bake the noise world to rasters (TERRAIN, TERRAIN_RES)"
 	@echo "  make terrain-worldengine  # convert a WorldEngine world into a raster set"
 	@echo "  make terrain-generate  # then run a history over them"
-	@echo "  make test [FILTER=Affinity]   # streams each test as it finishes"
+	@echo "  make test [FILTER=AffinityTests]   # streams each test as it finishes"
 	@echo "  make test-quiet    # summary only"
 	@echo "  make build"
 	@echo "  make viewer        # npm run dev in viewer/"
@@ -160,11 +160,24 @@ terrain-generate:
 # indistinguishable from a hang; the console logger prints each test and its
 # duration as it finishes, and xunit.runner.json adds a heartbeat for any single
 # test still running after thirty seconds.
-test:
+#
+# FILTER is looked for anywhere in "namespace.class.method". Every namespace starts with
+# HistoryEngine and ends with Tests, so FILTER=History would quietly run everything:
+# a filter that no test can escape is refused.
+check-filter:
+	@filter="$$(printf '%s' '$(FILTER)' | tr '[:upper:]' '[:lower:]')"; \
+		if [ -z "$$filter" ]; then exit 0; fi; \
+		case "historyengine.tests." in *"$$filter"*) ;; *) exit 0 ;; esac; \
+		case "historyengine.localserver.tests." in *"$$filter"*) ;; *) exit 0 ;; esac; \
+		echo "FILTER=$(FILTER) is part of every test's namespace, so it would run the whole suite."; \
+		echo "Give the name of a test class or method, such as FILTER=AffinityTests."; \
+		exit 1
+
+test: check-filter
 	dotnet test -l "console;verbosity=normal" $(if $(FILTER),--filter "FullyQualifiedName~$(FILTER)",)
 
 # The same suite with only the summary, for a CI log that nobody watches live.
-test-quiet:
+test-quiet: check-filter
 	dotnet test $(if $(FILTER),--filter "FullyQualifiedName~$(FILTER)",)
 
 build:
