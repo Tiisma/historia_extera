@@ -116,7 +116,7 @@ bent away from those of its culture.
 readings it
 `carries` (`claimantId`, `claimId`), its `copies`, and `sections` of text with `heading`, `references` and `year`.
 Later sections of
-this page describe `basis`, `teaches`, `authorTitle`, `authorHouseId`, `told` and `sources`. A copy has `year`,
+this page describe `basis`, `slips`, `teaches`, `authorTitle`, `authorHouseId`, `told` and `sources`. A copy has `year`,
 `settlementId`,
 `sourceSettlementId`, and when they apply `lostYear`, `lostCause`, `lostFate`, `illuminated`, `recovered` and `houseId`.
 
@@ -690,17 +690,28 @@ robbery on the road. Every step but `Start` is one journey of kind `Quest`, with
 `viaId`. How far a trail has been followed is not stored: it is the furthest `leadId` among all the
 quests for that artifact since it was last lost.
 
-## What a written life rests on (schema 72)
+## What a written life or campaign rests on (schemas 72 and 79)
 
-`artifacts[].tomeContents.basis` says how the writer of a `Biography` came by it:
+`artifacts[].tomeContents.basis` says how the writer of a `Biography`, or since schema 79 of a `Campaign`, came by it:
 
-- `Witness`: the writer knew the person, wrote about themselves, or took the life down from the
-  person's own mouth.
+- `Witness`: the writer knew the person, wrote about themselves, or took the account down from the
+  person's own mouth. For a campaign, also somebody who fought in that war.
 - `Record`: the writer did not know them, and the town kept a book that names them.
 - `Hearsay`: neither.
 
 It is absent on every other kind of book. It says what the writer had to go on, and nothing about
 whether a line is true: a witness can still give a wrong year.
+
+`artifacts[].tomeContents.slips` lists what a `Biography` or a `Campaign` has wrong, and why. It is absent when
+nothing is. The book does not know it, and the viewer does not show it.
+
+| Field | Values |
+|---|---|
+| `kind` | `Year` (a year that moved), `Number` (a number of people that grew), `Culprit` (the wrong side is said to have begun the war), `Motive`, `Omission` (somebody close is left out) |
+| `cause` | `Memory` (a witness), `Copying` (a writer with books), `Retelling` (hearsay), `Loyalty` (the writer took a side) |
+| `aboutId` | the battle, the war or the person |
+
+Round numbers, such as "about 1,600", are not slips.
 
 ## Legends, and what an account says (schema 75)
 
