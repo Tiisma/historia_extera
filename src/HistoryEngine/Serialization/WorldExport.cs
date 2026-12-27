@@ -244,7 +244,8 @@ public sealed record WorldExport(
     // Version 78 adds Features, what a world made with optional features has beyond the others, their names in
     // Meta.Generation, and the EventKinds from 740 to 879.
     // Version 79 adds Features.Refugees and the EventKinds from 900 to 902 (#426).
-    public const int CurrentSchemaVersion = 79;
+    // Version 80 adds Tribes to the origins, what the groups learned and why they ended, and the EventKinds from 910 to 914 (#427).
+    public const int CurrentSchemaVersion = 80;
 }
 
 public sealed record ExportMeta(
