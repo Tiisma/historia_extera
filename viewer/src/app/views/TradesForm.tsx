@@ -88,6 +88,10 @@ export function TradesForm({ pack, onChange }: { pack: Pack; onChange: (next: Pa
                 <input type="checkbox" className={BOX} checked={one.onTheLand ?? false} onChange={(event) => put({ ...one, onTheLand: event.target.checked || undefined })} />
                 {t('A living off the land, not a shop')}
               </label>
+              <label className="flex items-center gap-2 sm:mt-7">
+                <input type="checkbox" className={BOX} checked={one.mainstay ?? false} onChange={(event) => put({ ...one, mainstay: event.target.checked || undefined })} />
+                {t('Only for what a place is known for')}
+              </label>
               <fieldset className="sm:col-span-2 lg:col-span-3">
                 <legend className="text-[var(--ink-faint)]">{t('What the place must have, all of it')}</legend>
                 <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">

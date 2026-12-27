@@ -68,6 +68,7 @@ export const TRADE_NAMES: Record<string, readonly [string, string]> = {
   priest: ['Priests', 'Prêtres'], reeve: ['Reeves', 'Baillis'], watchman: ['Watchmen', 'Gens du guet'], gatekeeper: ['Gatekeepers', 'Gardiens des portes'],
   crier: ['Town criers', 'Crieurs publics'], clerk: ['Clerks', 'Greffiers'], judge: ['Judges', 'Juges'], gaoler: ['Gaolers', 'Geôliers'],
   tollkeeper: ['Toll keepers', 'Péagers'], musician: ['Musicians', 'Musiciens'],
+  monk: ['Monks and nuns', 'Moines et moniales'], badgemaker: ['Pilgrim badge makers', 'Fabricants d’enseignes de pèlerinage'], soldier: ['Soldiers', 'Soldats'],
 };
 
 /**
@@ -102,13 +103,22 @@ export const SPECIALTIES: Record<string, readonly [string, string]> = {
 
 export const specialtyName = (id: string, language: Language, own?: TradeNames): string => wordFor(SPECIALTIES, id, language, own);
 
+/** Those who keep no workshop and often have no family there: counted by the head. */
+export const BY_THE_HEAD: ReadonlySet<string> = new Set(['priest', 'monk', 'soldier', 'watchman', 'gatekeeper']);
+
 export interface TradeNow {
   trade: string;
   family: TradeFamily;
+  /** Households for those who live off the country, workshops for the others. */
   count: number;
+  onTheLand: boolean;
+  people: number;
   /** The year it came, or came back. */
   since: number;
 }
+
+/** People in a household, as the engine counts them. A workshop is a household too: its master's. */
+export const HOUSEHOLD = 5;
 
 export interface TradeGone { trade: string; from: number; to: number }
 
@@ -121,12 +131,21 @@ export function tradesAt(town: Settlement, year: number): { here: TradeNow[]; go
   for (const span of town.trades ?? []) {
     const now = readSpan(span, year);
     if (!now) continue;
-    if (now.count > 0) here.push({ trade: span.trade, family: span.family, count: now.count, since: now.since });
-    else gone.push({ trade: span.trade, from: now.since, to: now.until });
+    if (now.count > 0) {
+      here.push({
+        trade: span.trade, family: span.family, count: now.count, onTheLand: span.onTheLand, people: now.count * HOUSEHOLD, since: now.since,
+      });
+    } else gone.push({ trade: span.trade, from: now.since, to: now.until });
   }
   here.sort((a, b) => b.count - a.count);
   gone.sort((a, b) => b.to - a.to);
   return { here, gone };
+}
+
+/** Those with no trade on the list, in tens. Nobody where the round figures already make up the town. */
+export function othersAt(here: readonly TradeNow[], population: number): number {
+  const rest = population - here.reduce((sum, { people }) => sum + people, 0);
+  return Math.max(0, Math.round(rest / 10) * 10);
 }
 
 function readSpan({ steps }: TownTradeSpan, year: number): { count: number; since: number; until: number } | null {

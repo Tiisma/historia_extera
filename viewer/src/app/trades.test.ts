@@ -5,7 +5,7 @@ import { layoutOf } from './town/layout.ts';
 import { shopMarks, shopsOf } from './town/shops.ts';
 import { stateAt } from './town/state.ts';
 import type { TownFacts } from './town/facts.ts';
-import { byFamily, FAMILIES, SPECIALTIES, specialtyName, TRADE_NAMES, tradeName, tradesAt } from './trades.ts';
+import { byFamily, FAMILIES, othersAt, SPECIALTIES, specialtyName, TRADE_NAMES, tradeName, tradesAt } from './trades.ts';
 import type { Settlement, TownTradeSpan } from './types.ts';
 
 const span = (trade: string, family: TownTradeSpan['family'], steps: number[]): TownTradeSpan => ({ trade, family, onTheLand: false, steps });
@@ -23,6 +23,11 @@ test('the list is the one of the year asked for', () => {
   assert.deepEqual(later.here.map(({ trade, count, since }) => [trade, count, since]), [['smith', 5, 20], ['miller', 1, 40]]);
   assert.deepEqual(later.gone, [{ trade: 'tanner', from: 30, to: 80 }]);
 
+  // Six households and workshops of five in a town of 100: seventy have no trade on the list.
+  assert.deepEqual(later.here.map(({ people }) => people), [25, 5]);
+  assert.equal(othersAt(later.here, 100), 70);
+  assert.equal(othersAt(later.here, 28), 0);
+
   const back = tradesAt(town(), 130);
   assert.equal(back.here.find(({ trade }) => trade === 'tanner')!.since, 120);
   assert.deepEqual(back.gone, []);
@@ -33,7 +38,7 @@ test('the list is the one of the year asked for', () => {
 
 test('every trade of the engine has a name in both languages, and every family is listed', () => {
   const table = readFileSync(new URL('../../../src/HistoryEngine/World/TownTrades.cs', import.meta.url), 'utf8');
-  const ids = [...table.matchAll(/(?:Land|Shop)\("(\w+)"/g)].map((found) => found[1])
+  const ids = [...table.matchAll(/(?:Keep|Main|Land|Shop)\("(\w+)"/g)].map((found) => found[1])
     .concat([...table.matchAll(/Of\(Craft\.(\w+)/g)].map((found) => found[1].toLowerCase()));
   assert.ok(ids.length > 100);
   assert.deepEqual(ids.filter((id) => !TRADE_NAMES[id]), []);
@@ -73,7 +78,7 @@ test('a workshop stands in a house with people in it, one to a house, and stays 
   const layout = layoutOf(facts);
   const before = JSON.stringify(layout.houses);
   const here = ['smith', 'miller', 'tanner', 'baker', 'innkeeper', 'clerk']
-    .map((trade) => ({ trade, family: 'Metal' as const, count: 1, since: 30 }));
+    .map((trade) => ({ trade, family: 'Metal' as const, count: 1, onTheLand: false, people: 5, since: 30 }));
 
   const at = (year: number) => shopsOf(layout, stateAt(layout, year), here);
   assert.deepEqual(at(200).map(({ trade }) => trade).sort(), ['baker', 'innkeeper', 'miller', 'smith', 'tanner']);
@@ -85,7 +90,7 @@ test('a workshop stands in a house with people in it, one to a house, and stays 
   assert.deepEqual(at(150), at(300));
 
   // A trade the author forbade leaves its number to the next, and one the author added has none.
-  const own = here.filter(({ trade }) => trade !== 'tanner').concat({ trade: 'bellwright', family: 'Metal', count: 9, since: 30 });
+  const own = here.filter(({ trade }) => trade !== 'tanner').concat({ trade: 'bellwright', family: 'Metal', count: 9, onTheLand: false, people: 45, since: 30 });
   assert.deepEqual(shopsOf(layout, stateAt(layout, 200), own).map(({ trade }) => trade).sort(), ['baker', 'innkeeper', 'miller', 'smith']);
   assert.equal(JSON.stringify(layout.houses), before);
 

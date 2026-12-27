@@ -545,7 +545,8 @@ The list is omitted where nothing was recorded.
 
 - `trade` is the id of the trade, such as `ploughman`, `smith` or `innkeeper`. `family` is the kind of work it
   belongs to, a way to sort the list.
-- `onTheLand` says whether the trade lives off the country. If so its number counts households, and shops if not.
+- `onTheLand` says whether the trade lives off the country, its mine or its water. If so its number counts households,
+  and shops if not. Both stand for five people.
 - `steps` holds a year and a number by turns: `[120, 2, 180, 3, 240, 0]` is about two from year 120, about three
   from 180, and none from 240.
 
@@ -572,7 +573,7 @@ These are the trades of the engine. A star marks a craft that figures take up.
 | `Wood` | `woodcutter`, `pitchburner`, `charcoalburner`*, `carpenter`*, `sawyer`, `joiner`, `cabinetmaker`, `turner`, `cooper`*, `wheelwright`*, `basketmaker`, `millwright`, `bowyer` |
 | `Building` | `quarryman`, `mason`*, `stonecutter`, `limeburner`, `plasterer`, `thatcher`, `tiler`, `paver`, `welldigger` |
 | `Mines` | `miner`, `orewasher`, `prospector`, `smelter` |
-| `Metal` | `smith`*, `farrier`, `nailmaker`, `cutler`, `locksmith`, `armourer`*, `swordsmith`, `mailmaker`, `founder`, `pewterer`, `goldsmith`*, `moneyer` |
+| `Metal` | `smith`*, `farrier`, `nailmaker`, `cutler`, `locksmith`, `armourer`*, `swordsmith`, `mailmaker`, `founder`, `pewterer`, `goldsmith`*, `moneyer`, `badgemaker` |
 | `Fire` | `potter`*, `brickmaker`, `tilemaker`, `glassblower`*, `glazier`, `spectaclemaker`, `candlemaker`, `soapmaker` |
 | `Cloth` | `spinner`, `weaver`*, `linenweaver`, `fuller`, `dyer`*, `tailor`, `hatter`, `embroiderer`, `tapestryweaver`, `ropemaker`, `sailmaker` |
 | `Leather` | `tanner`*, `shoemaker`, `saddler`, `beltmaker`, `glover`, `furrier`, `parchmentmaker` |
@@ -581,7 +582,7 @@ These are the trades of the engine. A star marks a craft that figures take up.
 | `Letters` | `scribe`, `notary`, `schoolmaster`, `bookbinder`*, `illuminator`, `mapmaker`, `astronomer` |
 | `Roads` | `merchant`, `moneychanger`, `pedlar`, `carter`, `muleteer`, `stablekeeper`, `messenger`, `porter` |
 | `Water` | `fisher`, `riverfisher`, `netmaker`, `boatbuilder`, `boatman`, `ferryman`, `sailor`*, `shipwright`*, `docker`, `pilot` |
-| `Civic` | `priest`, `reeve`, `watchman`, `gatekeeper`, `crier`, `clerk`, `judge`, `gaoler`, `tollkeeper`, `musician` |
+| `Civic` | `priest`, `reeve`, `watchman`, `gatekeeper`, `crier`, `clerk`, `judge`, `gaoler`, `tollkeeper`, `musician`, `monk`, `soldier` |
 
 ## Relationship history (schema 72)
 

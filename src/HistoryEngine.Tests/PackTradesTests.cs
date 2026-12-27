@@ -147,6 +147,7 @@ public sealed class PackTradesTests : IDisposable
     [InlineData("""{ "add": [{ "id": "q", "name": "Quell", "family": "Cloth", "tier": "Town", "weight": 0 }] }""", "weight must be above 0")]
     [InlineData("""{ "add": [{ "id": "q", "name": "Quell", "family": "Cloth", "tier": "Town", "weight": 1, "needs": ["Magic"] }] }""", "no need 'Magic'; known: Ore")]
     [InlineData("""{ "add": [{ "id": "q", "name": "Quell", "family": "Cloth", "tier": "Town", "weight": 1, "craft": "Hatter" }] }""", "no craft 'Hatter'")]
+    [InlineData("""{ "add": [{ "id": "q", "name": "Quell", "family": "Mines", "tier": "Town", "weight": 1, "needs": ["Ore"], "mainstay": true }] }""", "a 'mainstay' needs what the place is known for")]
     [InlineData("""{ "add": [{ "id": "q", "name": "Quell", "family": "Cloth", "tier": "Town", "weight": 1, "colour": 1 }] }""", "trades.add, 'q': unknown key 'colour'")]
     [InlineData("""{ "add": [{ "id": "q", "name": "Quell", "family": "Cloth", "tier": "Town", "weight": 1 }, { "id": "q", "name": "Quell", "family": "Cloth", "tier": "Town", "weight": 1 }] }""", "id used twice")]
     public void AMistakeIsRefusedAndNamed(string trades, string said) =>

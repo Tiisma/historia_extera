@@ -74,6 +74,109 @@ public sealed class TownTradesTests
         foreach (string gone in new[] { "tanner", "saddler", "miller", "baker", "pastrycook" }) Assert.Equal(0, without[at[gone]]);
     }
 
+    /// <summary>A mining town is one because of its mine, and a birth more does not empty the pit.</summary>
+    [Theory]
+    [InlineData("miner", TradeNeed.Fishery)]
+    [InlineData("fisher", TradeNeed.Mine)]
+    public void WhatAPlaceLivesByStaysItsMainTrade(string main, TradeNeed other)
+    {
+        TradeNeed offers = Everything & ~other;
+        int at = TownTrades.All.Select((trade, i) => (trade.Id, i)).Single(pair => pair.Id == main).i;
+        int[] Of(int people, IReadOnlyList<int>? before)
+        {
+            SettlementTier tier = SettlementTiers.ForPopulation(people);
+            return TownTrades.Share(tier, people, Plenty(tier), offers, before);
+        }
+
+        int[]? before = null;
+        for (int people = 100; people <= 6_000; people++)
+        {
+            int[] now = Of(people, before);
+            Assert.True(now.Sum() * 5 <= people, $"{people} people, {now.Sum()} households");
+            if (people < 4_000) Assert.Equal(now.Max(), now[at]);
+            if (before is not null)
+            {
+                Assert.True(now[at] >= before[at] - 1, $"{people} people: {before[at]} to {now[at]}");
+                if (before[at] >= 10) Assert.InRange(now[at], before[at] * 0.9, before[at] * 1.1);
+            }
+
+            before = now;
+        }
+    }
+
+    private const TradeNeed AnyCalling = TradeNeed.Mine | TradeNeed.Fishery | TradeNeed.Metalwork | TradeNeed.Leatherwork
+        | TradeNeed.Clothmaking | TradeNeed.Trading | TradeNeed.Shrine | TradeNeed.Garrison;
+
+    /// <summary>A place known for something shows it, at every size, and keeps the shops that any place has.</summary>
+    [Theory]
+    [InlineData(TradeNeed.Metalwork, "smith nailmaker cutler locksmith armourer founder", 0.15, 0.25, 0.30)]
+    [InlineData(TradeNeed.Leatherwork, "shoemaker tanner saddler glover beltmaker furrier", 0.15, 0.25, 0.30)]
+    [InlineData(TradeNeed.Clothmaking, "weaver spinner tailor fuller dyer linenweaver", 0.15, 0.25, 0.30)]
+    [InlineData(TradeNeed.Trading, "merchant carter porter muleteer pedlar stablekeeper", 0.08, 0.15, 0.15)]
+    [InlineData(TradeNeed.Shrine, "priest monk innkeeper taverner candlemaker badgemaker", 0.10, 0.12, 0.08)]
+    [InlineData(TradeNeed.Garrison, "soldier watchman armourer bowyer", 0.12, 0.12, 0.08)]
+    public void APlaceShowsWhatItIsKnownFor(TradeNeed calling, string trades, double village, double town, double city)
+    {
+        const TradeNeed ordinary = Everything & ~AnyCalling & ~TradeNeed.Seat;
+        var own = trades.Split(' ').ToHashSet();
+        int before = 0;
+        for (int people = 100; people <= 6_500; people += 5)
+        {
+            SettlementTier tier = SettlementTiers.ForPopulation(people);
+            int[] plain = TownTrades.Share(tier, people, Plenty(tier), ordinary);
+            int[] known = TownTrades.Share(tier, people, Plenty(tier), ordinary | calling);
+            int theirs = 0;
+            for (int i = 0; i < known.Length; i++)
+            {
+                TownTrade trade = TownTrades.All[i];
+                if (own.Contains(trade.Id)) theirs += known[i];
+                else if (!trade.OnTheLand) Assert.Equal(plain[i], known[i]);
+            }
+
+            Assert.True(known.Sum() * 5 <= people + 5, $"{people} people, {known.Sum()} households");
+            if (before > 0) Assert.InRange(theirs, before - 2, before + 3);
+            before = theirs;
+
+            // A village has more ploughmen than anybody. A town has more of its own.
+            if (people >= 1_500)
+            {
+                int most = known.Max();
+                Assert.Contains(TownTrades.All.Where((trade, i) => known[i] == most), trade => own.Contains(trade.Id));
+            }
+
+            double? due = people switch { 600 => village, 2_000 => town, 6_000 or 6_500 when calling != TradeNeed.Shrine || people == 6_500 => city, _ => null };
+            if (due is { } share) Assert.InRange(theirs * 5.0 / people, share - 0.02, share + 0.02);
+        }
+    }
+
+    /// <summary>A ruler has a guard. A walled town that is no capital is watched by its own people.</summary>
+    [Theory]
+    [InlineData(600, 20)]
+    [InlineData(3_000, 35)]
+    [InlineData(20_000, 50)]
+    public void OnlyACapitalKeepsAGuard(int people, int soldiers)
+    {
+        SettlementTier tier = SettlementTiers.ForPopulation(people);
+        int at = TownTrades.All.Select((trade, i) => (trade.Id, i)).Single(pair => pair.Id == "soldier").i;
+        Assert.Equal(soldiers, TownTrades.Share(tier, people, Plenty(tier), Everything & ~AnyCalling)[at] * 5);
+        Assert.Equal(0, TownTrades.Share(tier, people, Plenty(tier), Everything & ~AnyCalling & ~TradeNeed.Seat)[at]);
+    }
+
+    /// <summary>The other livings off the land follow the people too, and not the word for the place.</summary>
+    [Fact]
+    public void NobodyLeavesTheLandBecauseOfOneBirth()
+    {
+        const TradeNeed ordinary = Everything & ~(TradeNeed.Mine | TradeNeed.Fishery);
+        int Fields(int people)
+        {
+            SettlementTier tier = SettlementTiers.ForPopulation(people);
+            int[] counts = TownTrades.Share(tier, people, Plenty(tier), ordinary);
+            return TownTrades.All.Select((trade, i) => trade.OnTheLand ? counts[i] : 0).Sum();
+        }
+
+        foreach (int edge in new[] { 180, 900, 4_000 }) Assert.InRange(Fields(edge) - Fields(edge - 1), -1, 1);
+    }
+
     /// <summary>A trade that no world has is a word, not a trade.</summary>
     [Fact]
     public void EveryTradeIsSomewhereAndTheFileReadsAsItShould()

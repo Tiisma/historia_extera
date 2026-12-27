@@ -163,6 +163,9 @@ test('what is wrong with the trades is said as the engine would', () => {
   assert.deepEqual(wrong({ add: [quell, quell] }), ['This trade is there twice: {name}.']);
   assert.deepEqual(wrong({ add: [{ ...quell, id: 'hatter' }] }), ['The engine has a trade of this id. Rename that one instead: {name}.']);
   assert.deepEqual(wrong({ add: [{ ...quell, weight: 0 }] }), ['How common it is goes from just above 0 to 10: {name}.']);
+  assert.deepEqual(wrong({ add: [{ ...quell, mainstay: true, needs: ['Ore'] }] }), ['This trade is there only for what a place is known for, so it needs one of those: {name}.']);
+  assert.deepEqual(wrong({ add: [{ ...quell, mainstay: true, needs: ['Ore', 'Mine'] }] }), []);
+  assert.deepEqual(wrong({ add: [{ ...quell, mainstay: true, needs: ['Garrison'] }] }), []);
   assert.deepEqual(wrong({ add: [{ ...quell, tier: undefined }] }), ['Choose the kind of work and the smallest place: {name}.']);
 });
 
