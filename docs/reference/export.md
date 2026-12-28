@@ -871,6 +871,12 @@ The event list is chronological. Event ids are assigned in append order and equa
 indices, so an event's id is also its position, and a consumer can build an index of integers into
 `events`.
 
+`day` is 0 for everything that is worked out once a year, which is most of the record. `likelyDay` (schema 87) is an estimate for
+some of those events, from 0 to 359: births, deaths, weddings, journeys, moves, coronations, building work, famines and
+disasters. It is drawn from the seasons of the place, and keeps the order of cause and effect: nobody does anything before their birth or
+after their death, and a ruler follows the one before. It is absent where `day` is a real date, and where nothing says
+when in the year something happened. No event depends on it.
+
 Most top-level entity records describe final state. The viewer replays ownership,
 settlement-tier, capital, reign, and faith-change events to answer earlier-year questions.
 `TerritoryTests` verifies that replaying the event log reaches the exported final political
