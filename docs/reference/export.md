@@ -199,6 +199,7 @@ schema 55.
 | `refugees` | [`refugees`](#refugees-schema-81-featuresrefugees) (schema 81) | yes |
 | `first-peoples` | none here, but [`authored.origins.tribes`](#first-peoples-schema-82) (schema 82) | yes |
 | `contact` | none here, but [`authored.origins.ties`](#first-peoples-schema-82) (schema 83) | yes |
+| `raids` | none here, but [`authored.origins.raids` and `answers`](#first-peoples-schema-82) (schema 84) | yes |
 
 A part whose lists are all empty is written as `{}`. `omens` is absent when no sign was seen, `ruins` when nothing was
 left behind,
@@ -524,6 +525,20 @@ town the group had it from.
 
 The events `EarlyRefugeesJoined`, `EarlyRefugeesSettled`, `EarlyTradeBegan`, `EarlyTradeEnded`, `EarlyMarriage` and
 `EarlyPeopleSettled` have the region as `subject` and the town as `object`.
+
+Schema 84 adds, with `raids` only:
+
+| Field | Meaning |
+|---|---|
+| `raids[]` | `year`, `tribe`, `town`, and the `realm` that held it that day. `took` says what the tribe carried off, and is omitted when it was driven off. |
+| `raids[].townLost`, `tribeLost` | The dead on each side. |
+| `raids[].walled`, `garrison`, `givenUp` | Whether the town had walls, whether it lived by its soldiers, and whether its people left it for good. |
+| `answers[]` | What a realm did after a raid: `year`, `tribe`, `realm`, `town` and `reply` (`Walls`, `Hunt`, `Tribute` or `Peace`). |
+| `answers[].until` | The first year a tribute or a peace no longer held. |
+| `answers[].tribeLost` | Those a hunt killed. Zero when it found nobody. |
+
+The events `TownRaided` and `RaidBeatenOff` have the town as `subject` and its realm as `object`. `TribeHunted`,
+`TribePaid` and `TribePeace` have the realm as `subject`. The last two have the town as `object`.
 
 The events are `EarlyWayLearned` (with the town that taught as `object`, if one did), `EarlyWayLost`, `EarlyPeopleLeft`
 and `EarlyTribeFormed` (with the realm as `object`) and `EarlyTribeEnded` (with the realm that took its country as
