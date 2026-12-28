@@ -9042,3 +9042,27 @@ great fishing ports of their coast. Above 2,500 people nothing was found, and th
 curve.
 
 **Nothing in the history moved.** Only `settlements[].trades` differs, in fishing places alone.
+
+---
+
+## Life while the plates move (27 December 2026)
+
+Every planet's plates ran for 1,200 million years and people appeared when they stopped. Nothing was told of life in
+between, and every world seemed to take the same time.
+
+**The plates keep their 1,200 million years.** A length of its own for each world was considered. Short histories have
+less time for old mountain belts and ores, the youngest stars have no room for longer ones, and saved planets were
+grown for 1,200. What differs is when the first animals appear: 300 to 800 million years before the present, 500 on
+average.
+
+**A story, not a simulation.** Dates and causes come from the log of plate events in the planet file. The living things
+are invented from the seed and the page says so. Real logs hold about a thousand events, so at most five of the largest
+are told, two of a kind, with room between them. The second of a kind has words of its own.
+
+**No tree of life for each continent.** The plates count landmasses but do not follow one through its splits and mergers.
+
+**The same roll in two places.** The engine dates the first animals in `world.formation`, and the viewer repeats the roll
+so that saved planets have the story too. Tests on both sides pin the same values.
+
+**Nothing in the history moved.** `world.formation` has one more entry, `ComplexLife`, and the golden moves for that alone.
+No field is new, so the schema stays at 78.
