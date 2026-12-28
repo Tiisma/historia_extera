@@ -70,7 +70,7 @@ public sealed record RunParams(long Seed, long Years, long Civs, long Size, bool
             civs,
             size,
             Flag("eastWestPeriodic", field("eastWestPeriodic"), false),
-            Flag("realWays", field("realWays"), false)) 
+            Flag("realWays", field("realWays"), false))
         {
             Features = features, Harshness = FeatureChoice.Harshness(field("harshness"), features),
         };
