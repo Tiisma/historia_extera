@@ -200,6 +200,8 @@ schema 55.
 | `first-peoples` | none here, but [`authored.origins.tribes`](#first-peoples-schema-82) (schema 82) | yes |
 | `contact` | none here, but [`authored.origins.ties`](#first-peoples-schema-82) (schema 83) | yes |
 | `raids` | none here, but [`authored.origins.raids` and `answers`](#first-peoples-schema-82) (schema 84) | yes |
+| `working-lives` | none here, but the person who led a work is in the `extra` of its event (schema 85) | yes |
+| `common-trades` | none here, but `occupation` can be `Miner`, `Fisher`, `Farmer` or `Shepherd` (schema 85) | yes |
 
 A part whose lists are all empty is written as `{}`. `omens` is absent when no sign was seen, `ruins` when nothing was
 left behind,
