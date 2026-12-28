@@ -174,8 +174,16 @@ public static class TownTrades
     /// what it stands on. The part falls as the place comes to live by more than one thing, but the number never
     /// does, so no place loses miners by growing. The same is true of every line below.
     /// </remarks>
-    private static readonly (double People, double Living)[] OfTheMineOrTheSea =
+    private static readonly (double People, double Living)[] OfTheMine =
         { (100, 45), (400, 160), (1_000, 360), (4_000, 800), (10_000, 1_000) };
+
+    /// <summary>The same of fishing, which holds a bigger part of a town than a mine does.</summary>
+    /// <remarks>
+    /// 45% up to 1,300 people and 37% of 2,500, a little under two great fishing ports of 1565: 52% of the
+    /// households of Hastings and 42% of those of Rye. Above that nothing was found, and it is a guess.
+    /// </remarks>
+    private static readonly (double People, double Living)[] OfTheSea =
+        { (100, 45), (1_300, 585), (2_500, 925), (4_000, 1_200), (10_000, 1_500) };
 
     /// <summary>15% of a village, 25% of a town and 30% of a city.</summary>
     private static readonly (double People, double Living)[] OfTheWorkshops =
@@ -183,8 +191,8 @@ public static class TownTrades
 
     private static readonly Calling[] Callings =
     {
-        new(TradeNeed.Mine, OfTheMineOrTheSea),
-        new(TradeNeed.Fishery, OfTheMineOrTheSea),
+        new(TradeNeed.Mine, OfTheMine),
+        new(TradeNeed.Fishery, OfTheSea),
         new(TradeNeed.Metalwork, OfTheWorkshops,
             ("smith", 0.80), ("nailmaker", 0.30), ("cutler", 0.30), ("locksmith", 0.20), ("armourer", 0.20), ("founder", 0.20)),
         new(TradeNeed.Leatherwork, OfTheWorkshops,
