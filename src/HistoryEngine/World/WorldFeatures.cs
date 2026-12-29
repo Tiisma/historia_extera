@@ -104,7 +104,7 @@ public enum WorldFeatures : long
     /// <summary>Armies and settlers wait for the seasons a place really has, the rains among them.</summary>
     LocalSeasons = 1 << 29,
 
-    /// <summary>Realms born on the steppe follow their herds from winter ground to summer pasture.</summary>
+    /// <summary>Peoples of the steppe, the desert and the ice move with the seasons.</summary>
     Nomads = 1 << 30,
 
     /// <summary>Harvests fail for a reason, hunger comes before the next one, and winters kill.</summary>
@@ -115,6 +115,9 @@ public enum WorldFeatures : long
 
     /// <summary>People are born, die and move from one town to another, and towns grow no faster than that allows.</summary>
     BirthsAndDeaths = 1L << 33,
+
+    /// <summary>Now and then a chief unites the herders of <see cref="Nomads"/>, and they plunder towns or are paid to stay away.</summary>
+    Hordes = 1L << 34,
 }
 
 /// <summary>The names the command line and the export use, and the event kinds that belong to each feature.</summary>
@@ -159,6 +162,7 @@ public static class FeatureNames
         new(WorldFeatures.HardSeasons, "hard-seasons", 970, 979),
         new(WorldFeatures.MovedGoods, "moved-goods", 980, 989),
         new(WorldFeatures.BirthsAndDeaths, "births-and-deaths", 990, 999),
+        new(WorldFeatures.Hordes, "hordes", 1000, 1009),
     };
 
     /// <summary>Those that read the history and never change it.</summary>
@@ -201,6 +205,7 @@ public static class FeatureNames
         if (features.HasFlag(WorldFeatures.OldOmens)) features |= WorldFeatures.Omens;
         if (features.HasFlag(WorldFeatures.Plots)) features |= WorldFeatures.Secrets;
         if (features.HasFlag(WorldFeatures.Contact) || features.HasFlag(WorldFeatures.Raids)) features |= WorldFeatures.FirstPeoples;
+        if (features.HasFlag(WorldFeatures.Hordes)) features |= WorldFeatures.Nomads;
         return features.HasFlag(WorldFeatures.FreeLegends) ? features | WorldFeatures.Legends : features;
     }
 
