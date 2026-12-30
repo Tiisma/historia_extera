@@ -38,7 +38,7 @@ internal static class Program
                 return 0;
             }
 
-            return Generate(options);
+            return options.Convert is null ? Generate(options) : Convert(options);
         }
         catch (CliException ex)
         {
@@ -52,6 +52,24 @@ internal static class Program
             Console.Error.WriteLine($"error: {ex.Message}");
             return 1;
         }
+    }
+
+    /// <summary>Writes a world that exists in the form the name of the new file asks for.</summary>
+    private static int Convert(CliOptions options)
+    {
+        string source = options.Convert!;
+        if (!File.Exists(source)) throw new CliException($"there is no world at '{source}'");
+        if (!options.OutputGiven) throw new CliException("'--convert' needs '--out', the file to write");
+        if (Path.GetFullPath(source) == Path.GetFullPath(options.Output))
+        {
+            throw new CliException("'--convert' needs another file to write than the one it reads");
+        }
+
+        WrittenFile written = WorldFile.Convert(source, options.Output);
+        Console.WriteLine(
+            $"{options.Output}: {written.FileBytes / 1024.0 / 1024.0:F2} MB, " +
+            $"from {new FileInfo(source).Length / 1024.0 / 1024.0:F2} MB");
+        return 0;
     }
 
     private static int Generate(CliOptions options)
@@ -518,7 +536,7 @@ internal static class Program
         Console.WriteLine($"  size           {written.DocumentBytes / 1024.0 / 1024.0:F2} MB");
         if (WorldFile.IsCompressed(path))
         {
-            Console.WriteLine($"  on disk        {written.FileBytes / 1024.0 / 1024.0:F2} MB (gzip)");
+            Console.WriteLine($"  on disk        {written.FileBytes / 1024.0 / 1024.0:F2} MB ({(WorldFile.IsCompact(path) ? "compact" : "gzip")})");
         }
 
         Console.WriteLine($"  written        {path}");
@@ -623,7 +641,10 @@ internal static class Program
         Console.WriteLine($"                    thousandths a year, {WorldConfig.LeastGrowth} to {WorldConfig.MostGrowth} (default {WorldConfig.UsualGrowth})");
         Console.WriteLine("  --raster <n>      map raster resolution per axis (default 256)");
         Console.WriteLine("  --out <path>      output file (default viewer/public/worlds/world.json);");
-        Console.WriteLine("                    a path ending .gz is written gzipped");
+        Console.WriteLine("                    a path ending .gz is written gzipped, one ending .hxw compact,");
+        Console.WriteLine("                    about a third of the gzipped size");
+        Console.WriteLine("  --convert <path>  write the world in this file to --out, in the form that name asks");
+        Console.WriteLine("                    for, and simulate nothing");
         Console.WriteLine("  --continue <path> carry the world in this file on to --years years, instead of");
         Console.WriteLine("                    starting one; grows that file unless --out names another");
         Console.WriteLine("  --no-state        do not keep the .state.gz file that --continue needs");
@@ -726,6 +747,9 @@ internal sealed record CliOptions
     public bool YearsGiven { get; init; }
 
     public bool OutputGiven { get; init; }
+
+    /// <summary>World file to write again in another form.</summary>
+    public string? Convert { get; init; }
 
     /// <summary>Print only the export fingerprint. For regenerating the golden determinism file.</summary>
     public bool FingerprintOnly { get; init; }
@@ -891,6 +915,10 @@ internal sealed record CliOptions
 
                 case "--sample":
                     options = options with { SampleEvents = ParseInt(flag, Next(args, ref i)) };
+                    break;
+
+                case "--convert":
+                    options = options with { Convert = Next(args, ref i) };
                     break;
 
                 case "--out":

@@ -73,6 +73,8 @@ public static class WorldStateFile
     /// <summary>Where the state for a world file is kept: beside it, under the same name.</summary>
     public static string PathFor(string worldPath)
     {
+        if (WorldFile.IsCompact(worldPath)) return worldPath[..^WorldFile.CompactExtension.Length] + ".state.gz";
+
         string stem = WorldFile.IsCompressed(worldPath)
             ? worldPath[..^WorldFile.CompressedExtension.Length]
             : worldPath;

@@ -156,7 +156,7 @@ export function worldByteBudget(): number {
 /** How far opening a world has got. */
 export interface LoadProgress {
   bytes: number;
-  /** Bytes of JSON in all, where the server says. */
+  /** Bytes in all, where the server or the file itself says. */
   total?: number;
   /** The part of the export being read, or `null` once it is all in and being indexed. */
   section: string | null;
@@ -188,7 +188,7 @@ export async function loadWorld(
     throw tooLarge(url, declared, byteBudget);
   }
 
-  const total = jsonLength(response, url);
+  let total = jsonLength(response, url);
   let bytes = 0;
   let reported = 0;
 
@@ -198,6 +198,9 @@ export async function loadWorld(
       skip: UNREAD_SECTIONS,
       maxBytes: byteBudget,
       onTooLarge: (read) => tooLarge(url, read, byteBudget, true),
+      onLength: (length) => {
+        total = length;
+      },
       onProgress: onProgress && ((read, section) => {
         bytes = read;
         const now = performance.now();
@@ -247,7 +250,7 @@ function jsonLength(response: Response, url: string): number | undefined {
   const inflated = Number(response.headers.get('x-historia-inflated-length'));
   if (inflated > 0) return inflated;
   // A compressed body's length says nothing about what comes out of it.
-  if (response.headers.get('content-encoding') || new URL(url, 'http://x').pathname.endsWith('.gz')) return undefined;
+  if (response.headers.get('content-encoding') || new URL(url, 'http://x').pathname.match(/\.(gz|hxw)$/)) return undefined;
   return Number(response.headers.get('content-length')) || undefined;
 }
 
