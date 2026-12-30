@@ -103,14 +103,14 @@ more of them. A learned writer does this less often. When a town hears of the en
 account of a war is about that one, so the two sides can be compared.
 
 The annals of a town and the chronicle of a realm tell at most ten things over their whole period, such as wars, long
-reigns, famines, plagues and fires. Births and journeys are left out of the book, and stay in the chronicle of the world.
+reigns, famines, plagues, fires and the end of a town or a realm. A book kept in another town can tell the end of its own. Births and journeys are left out of the book, and stay in the chronicle of the world.
 The writer remembers their own time. The years before come from a house of letters, from books, or from what people say,
 and the book ends by saying which.
 
 A chronicle may take the side of its realm: it enlarges a victory, blames the enemy and says little of a defeat. Annals
 are plainer, but complain when the realm takes the grain. Somebody who was not there may also give a deed to the ruler
-before or after the right one. The book does not know it, and the viewer does not point it out: compare it with the
-chronicle of the world. A later hand can continue both kinds of book, in the same way.
+before or after the right one. The book does not know it, and the viewer does not call it wrong: the page of the
+book puts what it says beside the chronicle of the world, with what it leaves out and what came after. A later hand can continue both kinds of book, in the same way.
 
 ### Who orders one
 
@@ -211,6 +211,11 @@ A watcher may also say what the comet is. Such a **claim** has one of two forms:
 
 Piety and zealotry make the mythic form more likely. A living author who is proved right gains by it, and one proved
 wrong is humiliated and may gain a rival.
+
+**Books on the sky.** The more a realm has written of comets, the more often a book made there is an account of the heavens: about one in 25 with
+no register, one in eight with a long one. The number of books does not change. Such a book gives up to three readings the realm
+holds, with the years the comet was seen, right or wrong. It says how a reading ended only if that was already known. Most of these books belong to a
+faith, but somebody learned may write one from the register alone. The page of the book puts each reading beside what became of it.
 
 ## How a reading travels
 

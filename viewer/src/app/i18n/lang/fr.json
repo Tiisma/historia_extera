@@ -2059,6 +2059,23 @@
     "invalidYears": "Indiquez des années entre {first} et {last}, de la plus ancienne à la plus récente."
   },
   "historiography": {
+    "sky": {
+      "title": "Le livre et le ciel",
+      "intro": "À côté de ce que ce livre dit des comètes : ce que chaque interprétation est devenue, et quand la comète a de nouveau été notée.",
+      "said": "Ce que dit le livre",
+      "record": "Ce qui s’est passé",
+      "verdict": {
+        "Confirmed": "Confirmée en {year}.",
+        "Refuted": "Démentie en {year}.",
+        "Standing": "L’année annoncée n’est pas encore venue.",
+        "Untested": "L’année annoncée dépasse la période consignée.",
+        "NotTestable": "Le ciel ne peut pas répondre à cette question."
+      },
+      "again": "Comète notée de nouveau en {years}.",
+      "more": "Comète notée de nouveau en {years} et plus tard.",
+      "never": "Personne ne l’a notée de nouveau.",
+      "open": "Voir l’interprétation"
+    },
     "account": {
       "beforeSubject": "Ce récit suit ",
       "betweenEntities": " pendant ",
@@ -2070,6 +2087,88 @@
     "sections": "Passages : ",
     "oneSummarizedEngagement": "Cet engagement figure dans le bilan de service.",
     "manySummarizedEngagements": "{count} de ces engagements figurent dans le bilan de service.",
+    "annals": {
+      "title": "Le récit et la chronique",
+      "intro": "Le livre à côté de la chronique du monde : ce qu’il raconte, ce qu’il passe sous silence dans les années qu’il couvre, et ce qui est venu après. Seul compte ce qu’un tel livre peut raconter.",
+      "told": {
+        "one": "Il raconte {n} fait.",
+        "other": "Il raconte {n} faits."
+      },
+      "left": {
+        "one": "Il en omet {n}.",
+        "other": "Il en omet {n}."
+      },
+      "later": {
+        "one": "{n} fait est venu après.",
+        "other": "{n} faits sont venus après."
+      },
+      "last": "Son dernier passage date de {year}.",
+      "original": "Récit original, {year}",
+      "continuation": "Suite, {year}",
+      "years": "années {from} à {to}",
+      "book": "Ce que dit le livre",
+      "record": "Ce que dit la chronique",
+      "leftHere": "Passé sous silence pour ces années",
+      "afterTitle": "Ce qui est venu après {year}",
+      "fuller": "D’autres livres conservés sur le même sujet racontent une partie de ce qui manque ici :",
+      "adds": {
+        "one": "en raconte {n}",
+        "other": "en raconte {n}"
+      },
+      "otherSide": "L’autre camp raconte les mêmes guerres dans :",
+      "kind": "{kind} : {n}",
+      "warYears": "dure de {from} à {to}.",
+      "warOpen": "commence en {from} et n’est jamais réglée.",
+      "warBy": "Déclarée par ",
+      "warWon": "Victoire : ",
+      "warDrawn": "Aucun camp ne l’emporte.",
+      "warDead": "Morts au combat : ",
+      "moreSacks": {
+        "one": "Et {n} autre ville mise à sac.",
+        "other": "Et {n} autres villes mises à sac."
+      },
+      "toll": {
+        "Famine": "Les récoltes sont perdues.",
+        "FamineLong": "Les récoltes sont perdues, et la faim dure jusqu’en {until}.",
+        "Plague": "Une maladie se répand.",
+        "PlagueLong": "Une maladie se répand, et dure jusqu’en {until}."
+      },
+      "towns": {
+        "one": "{n} localité.",
+        "other": "{n} localités."
+      },
+      "dead": {
+        "one": "{n} mort.",
+        "other": "{n} morts."
+      },
+      "kinds": {
+        "War": "Guerres",
+        "Reign": "Règnes",
+        "House": "Nouvelles maisons régnantes",
+        "Deposed": "Souverains chassés",
+        "Seat": "Siège du pouvoir",
+        "Faith": "Foi",
+        "Revolt": "Révoltes",
+        "Plague": "Maladies",
+        "Famine": "Famines",
+        "Disaster": "Catastrophes",
+        "Fire": "Grands incendies",
+        "Sack": "Villes prises ou mises à sac",
+        "Siege": "Sièges levés",
+        "Levy": "Grain réquisitionné",
+        "Homage": "Hommages",
+        "Alliance": "Alliances",
+        "Horde": "Hordes",
+        "Town": "Villes fondées ou agrandies",
+        "Growth": "Croissance",
+        "Walls": "Remparts",
+        "Lord": "Changement de royaume",
+        "Letters": "Bibliothèques et universités",
+        "Road": "Routes",
+        "Abandoned": "Villes abandonnées",
+        "Fallen": "Royaumes tombés"
+      }
+    },
     "otherSide": "Récits de la même guerre par l’autre camp :",
     "copyingNote": "Les dates de copie ci-dessous ne sont pas de nouvelles dates de rédaction. Une copie ultérieure ne change pas la date du récit original. Les archives ne précisent pas quelles suites ont été intégrées à chaque copie."
   },
@@ -7775,6 +7874,9 @@
       "The faithful mark themselves so that a stranger can name the church they keep.": "Les fidèles portent une marque, pour qu’un étranger puisse nommer leur foi.",
       "Those who take holy office do not marry.": "Ceux qui reçoivent une charge sacrée ne se marient pas.",
       "The scribes record no lesser light at all: the nights here are stars and nothing nearer.": "Les scribes ne consignent aucune lumière mineure : ici, les nuits n’ont que des étoiles et rien de plus proche.",
+      "One lesser light crosses the nights, and the scribes count its months.": "Une lumière mineure traverse les nuits, et les scribes comptent ses mois.",
+      "It came back as foretold.": "Elle revient comme annoncé.",
+      "That year it did not come.": "Cette année-là, elle ne vient pas.",
       "One lesser light crosses the nights, and the rite counts its months.": "Une lumière mineure traverse les nuits, et le rite compte ses mois.",
       "The scribes place the world in a round gathering of lights, far from the crowded heart.": "Les scribes placent le monde dans un amas rond de lumières, loin du cœur encombré.",
       "Yes.": "Oui.",
@@ -7923,6 +8025,19 @@
       "The scribes place the world in a quiet reach between the winding arms of the {galaxy} host.": "Les scribes placent le monde dans une région calme, entre les bras sinueux {de:galaxy}.",
       "The greater light returns in {n} days, and the faithful mark {seasonName} by that turning.": "La grande lumière revient en {n} jours, et les fidèles fixent {seasonName} d’après ce cycle.",
       "Later teachers disagree about the count of days in the greater turning, and some name a second light that the older rite never counted.": "Les maîtres plus tardifs ne s’accordent pas sur le nombre de jours du grand cycle, et certains nomment une seconde lumière que l’ancien rite n’a jamais comptée.",
+      "The greater light returns in {n} days.": "La grande lumière revient en {n} jours.",
+      "Nobody in {name} had written of a comet before.": "Avant ce livre, personne n’avait parlé d’une comète par écrit à {name}.",
+      "The register of {name} begins in {year}, and a comet is entered in it once.": "Le registre {de:name} commence en {year}. Une comète y est notée une fois.",
+      "The register of {name} begins in {year}, and a comet is entered in it {n} times.": "Le registre {de:name} commence en {year}. Une comète y est notée {n} fois.",
+      "A comet was seen in {dates}.": "On voit une comète en {dates}.",
+      "The same comet was seen in {dates}.": "On voit la même comète en {dates}.",
+      "Another comet was seen in {dates}.": "On voit une autre comète en {dates}.",
+      "A comet was seen {n} times between {year} and {year2}.": "On voit une comète {n} fois entre {year} et {year2}.",
+      "The same comet was seen {n} times between {year} and {year2}.": "On voit la même comète {n} fois entre {year} et {year2}.",
+      "Another comet was seen {n} times between {year} and {year2}.": "On voit une autre comète {n} fois entre {year} et {year2}.",
+      "{name} held {reading}, and looked for it in {year}.": "{name} soutient {reading}, et l’attend pour {year}.",
+      "{name} held {reading}.": "{name} soutient {reading}.",
+      "It came back in {year}, too soon for that.": "Elle revient en {year}, plus tôt que prévu.",
       "The scribes count {n} lesser lights crossing the nights, each on its own month.": "Les scribes comptent {n} lumières mineures qui traversent les nuits, chacune selon son propre mois.",
       "Of the great body overhead the copies disagree: some draw a girdle about it, and later hands take the girdle for an error of the pen and strike it out.": "Sur le grand corps suspendu au-dessus du monde, les copies divergent : certaines l’entourent d’une ceinture, que des mains plus tardives prennent pour une erreur de plume et rayent.",
       "Of the great wanderer the copies disagree: some draw a girdle about it, and later hands take the girdle for an error of the pen and strike it out.": "Sur le grand astre errant, les copies divergent : certaines l’entourent d’une ceinture, que des mains plus tardives prennent pour une erreur de plume et rayent.",
@@ -7998,6 +8113,13 @@
       "A horde came to {name} and was beaten off.": "Une horde vient à {name} et se fait repousser.",
       "A horde plundered {name}.": "Une horde pille {name}.",
       "{name} paid a horde to be left alone.": "{name} paie une horde pour avoir la paix.",
+      "Those who were left went to {name}.": "Celles et ceux qui restent partent vers {name}.",
+      "The town was abandoned.": "La ville est abandonnée.",
+      "{name} was abandoned, and those who were left came here.": "{name} est à l’abandon, et celles et ceux qui restent viennent ici.",
+      "{name} was abandoned.": "On abandonne {name}.",
+      "{name}, which had held the town, was no more.": "{name}, qui a tenu la ville, n’existe plus.",
+      "{name} fell to {name2}.": "{name} tombe aux mains {de:name2}.",
+      "{name} came to its end.": "C’est la fin {de:name}.",
       "{name} was founded.": "Fondation {de:name}.",
       "{name} grew into a city.": "{name} devient une ville.",
       "The {name} came to {n} towns and villages.": "Une maladie frappe {n} localités : {name}.",
@@ -8296,6 +8418,8 @@
       "The world": "Le monde",
       "The host": "La galaxie",
       "The lights": "Les lumières",
+      "The register": "Le registre",
+      "What was seen": "Ce qui a été vu",
       "The wanderers": "Les astres errants",
       "Teaching": "Enseignement",
       "The place": "Le lieu",

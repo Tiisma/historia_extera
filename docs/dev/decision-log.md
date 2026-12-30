@@ -9674,3 +9674,72 @@ Measured on seeds 2, 7, 11, 42 and 99, annals and chronicles included:
 | One person given for another, by seed | 1, 3, 0, 4, 1 | 4, 5, 0, 9, 9 |
 
 At 600 years the number of events differs from before the two slices by -5 in seed 7 and +31 in seed 42, for the reason given above.
+
+---
+
+## Nobody is hurt after their death — issue #440 (30 December 2026)
+
+Checking #440 again found five people, in five worlds of 600 years, whose likely day of death came before a wound of the same year. The estimate was
+right and the wound was wrong.
+
+**The end of a siege rolled for the dead.** Everybody in a besieged town is written down when the siege begins. When it ended, each of them could be
+wounded, killed or honoured, even those who had died in the meantime. In seed 11 somebody died of a plague in 371, and again of wounds later that year.
+
+**Now nothing more happens to them.** What became of them in that siege stays `Unresolved`, and their page says nothing about it. They are still named among those
+who were in it.
+
+Seeds 2, 7, 11, 42 and 99 over 600 years, before and after: 236,314 and 236,307 events. People, living towns, wars, famines and fallen realms are the same in all
+five. Nobody is wounded after their death or dies twice.
+
+---
+
+## Annals and chronicles beside the record — issue #209 (30 December 2026)
+
+The first slice compared campaign books only. Annals and realm chronicles now have the same, with their own rules.
+
+**The choice is written down, not guessed.** The viewer cannot know from the text what a writer could have told. Each passage therefore keeps the
+list it was chosen from, with the place in the text of everything it tells. The list holds only what such a book is about. Measuring a book against every
+event of a realm would say that all of them leave out almost everything.
+
+**Side by side, without a verdict.** A year or a number that differs is shown beside the real one and is not called wrong. How the book came to say it is known
+to the engine (`slips`), and stays out of the page.
+
+**Two endings join the books.** The abandonment of a town and the fall of a realm were never told, although little else matters as much to those who
+lived there. A chronicle tells the end of its own towns and of realms it fought. Annals tell the end of the town, of a town whose people came there, and of a
+realm that once held it. Over 600 years, on five seeds, the books tell all 9 realms that fell in their view and 29 abandonments out of 53.
+
+The number of events in each of the five worlds is the same as before. The text of the books changes, so the golden moves, and the schema goes to 94.
+
+---
+
+## A realm that watched the sky writes about it — issue #214 (30 December 2026)
+
+A realm could note comets for centuries and be no likelier to write an account of the heavens. When it wrote one, the book carried the readings
+in the data and said nothing of them.
+
+**A register is material.** Sightings and readings held count together, and eight of them give all they can give. The odds that a book is about the sky go
+from 8 to 16% up to 22 to 30%, by the learning of the town. A scribe or a ruler who orders a book may also ask for one. Only the kind of book moves.
+
+**A book tells what was held.** At most three readings: another comet before another opinion on the same one, a counted return before a guess,
+the newest first. A wrong reading is given as it was held. If the comet had already come back too soon, the book knows.
+
+**A faith is no longer needed.** A learned hand may write from the register alone, and the book is then about the realm. Books of a faith keep their
+own teaching, with the readings among it.
+
+Ten worlds of 600 years (seeds 2, 6, 7, 11, 17, 29, 42, 46, 47 and 99):
+
+| | Before | After |
+|---|---:|---:|
+| Books | 993 | 993 |
+| Accounts of the heavens | 52 | 105 |
+| Of these, carrying a reading | 34 (65%) | 81 (77%) |
+| Of these, telling it in the text | 0 | 81 |
+| About a realm, without a faith | 0 | 47 |
+| Share of books on the sky, realms with no sighting | 3.9% | 3.9% |
+| with 1 to 7 sightings | 4.7% | 9.7% |
+| with 8 or more | 6.0% | 13.0% |
+
+Events go from 473,212 to 473,121. Seed 42 has no comet anybody could see, and its books on the sky are as before.
+
+The three kinds that the issue found missing (rites, teachings, histories of things) are written now, so nothing was changed for them.
+The schema goes to 95 for the reading a passage gives. The golden does not move, since seed 42 has no comet to read.
