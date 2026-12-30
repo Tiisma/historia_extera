@@ -1,16 +1,52 @@
-import { LEAVING, quartersIn, roadIn, roundOf, type HerdingCamp } from '../features/nomads.ts';
+import type { ReactNode } from 'react';
+import { campsThrough, LEAVING, quartersIn, roadIn, roundOf, type HerdingCamp } from '../features/nomads.ts';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { numberLocale, translateIn } from '../i18n/translations.ts';
+import { href } from '../router';
 import type { World } from '../store';
 import type { EntityId, Region, Settlement } from '../types';
 import { pathOf } from '../wayPaths.ts';
 import { seasonOn } from '../yearBySeason.ts';
-import { EntityLink, Field, Panel, yearRange } from './common';
+import { EntityLink, Field, LINK, Panel, yearRange } from './common';
 
 const campsOf = (world: World): HerdingCamp[] => world.export.features?.nomads?.camps ?? [];
 
+/** The page of a community, which goes by its home ground. */
+export function CampLink({ world, id, children }: { world: World; id: EntityId; children?: ReactNode }) {
+  return <a href={href(`/nomads/${id}`)} className={LINK}>{children ?? world.nameOf(id)}</a>;
+}
+
+/** On the page of a region or a realm: the communities that came there, or that are of it. */
+export function CampsHere({ world, id }: { world: World; id: EntityId }) {
+  const { language } = useLanguage();
+  const tr = (key: string) => translateIn(language, 'movers', key);
+  const last = world.export.meta.endYear;
+  const here = id.startsWith('reg')
+    ? campsThrough(campsOf(world), id, last)
+    : campsOf(world).filter((camp) => (world.byId.get(camp.townId) as Settlement).civilizationId === id)
+      .map((camp) => ({ camp, fromYear: camp.fromYear, toYear: camp.settledYear }));
+  if (here.length === 0) return null;
+  return (
+    <Panel title={tr(id.startsWith('reg') ? 'passThrough' : 'ofRealm')}>
+      <ul className="space-y-1 text-sm">
+        {here.map(({ camp, fromYear, toYear }) => (
+          <li key={camp.townId}>
+            <CampLink world={world} id={camp.townId} />
+            <span className="text-[var(--ink-faint)]"> · {translateIn(language, 'nomads', `kind.${camp.kind ?? 'Steppe'}`)} · {yearRange(fromYear, toYear)}</span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 /** On the page of a home ground: where its people go and what they live from, or why they stopped. At a town they trade with: who comes. */
-export function TownNomads({ world, settlement }: { world: World; settlement: Settlement }) {
+export function TownNomads({ world, settlement, own }: {
+  world: World;
+  settlement: Settlement;
+  /** On the page of the community itself, which needs no link to it. */
+  own?: boolean;
+}) {
   const { language } = useLanguage();
   const tr = (key: string, data?: Record<string, string | number>) => translateIn(language, 'nomads', key, data);
   const camp = campsOf(world).find((one) => one.townId === settlement.id);
@@ -24,7 +60,10 @@ export function TownNomads({ world, settlement }: { world: World; settlement: Se
   const moving = camp && camp.settledYear === undefined;
 
   return (
-    <Panel title={tr(camp ? 'title' : 'comers')}>
+    <Panel
+      title={tr(camp ? 'title' : 'comers')}
+      actions={camp && !own && <CampLink world={world} id={camp.townId}>{translateIn(language, 'movers', 'campPage')}</CampLink>}
+    >
       <dl>
         {camp && (
           <>
@@ -68,13 +107,13 @@ export function TownNomads({ world, settlement }: { world: World; settlement: Se
         {led.map((road) => (
           <Field key={`${road.by}-${road.fromYear}`} label={tr('goodsFrom')}>
             <EntityLink world={world} id={road.fromId === settlement.id ? road.toId : road.fromId} />
-            <span className="text-[var(--ink-faint)]"> · {tr('ledBy')} </span><EntityLink world={world} id={road.by} />
+            <span className="text-[var(--ink-faint)]"> · {tr('ledBy')} </span><CampLink world={world} id={road.by} />
             <span className="text-[var(--ink-faint)]"> · {yearRange(road.fromYear, road.toYear)}</span>
           </Field>
         ))}
         {comers.length > 0 && (
           <Field label={tr('comeHere')}>
-            {comers.map((one, i) => <span key={one.townId}>{i > 0 && ', '}<EntityLink world={world} id={one.townId} /></span>)}
+            {comers.map((one, i) => <span key={one.townId}>{i > 0 && ', '}<CampLink world={world} id={one.townId} /></span>)}
           </Field>
         )}
       </dl>

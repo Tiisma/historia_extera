@@ -62,3 +62,25 @@ export function roundOf(quarters: readonly EntityId[]): EntityId[] {
   const round = quarters.filter((id, i) => i === 0 || id !== quarters[i - 1]);
   return round.length > 1 && round[0] !== round[round.length - 1] ? [...round, round[0]] : round;
 }
+
+/** The rounds a community has made, the same one in a row told once. */
+export function roundsOf(camp: HerdingCamp): { fromYear: number; toYear?: number; round: EntityId[] }[] {
+  const out: { fromYear: number; toYear?: number; round: EntityId[] }[] = [];
+  for (const { fromYear, quarters } of camp.years ?? []) {
+    const round = roundOf(quarters), last = out.at(-1);
+    if (last && last.round.join() === round.join()) continue;
+    if (last) last.toYear = fromYear;
+    out.push({ fromYear, round });
+  }
+  const last = out.at(-1);
+  if (last && camp.settledYear !== undefined) last.toYear = camp.settledYear;
+  return out;
+}
+
+/** The communities that spent part of a year in a region, with the first and the last year they did. */
+export function campsThrough(camps: readonly HerdingCamp[], region: EntityId, endYear: number): { camp: HerdingCamp; fromYear: number; toYear: number }[] {
+  return camps.flatMap((camp) => {
+    const came = roundsOf(camp).filter(({ round }) => round.includes(region));
+    return came.length === 0 ? [] : [{ camp, fromYear: came[0].fromYear, toYear: came.at(-1)!.toYear ?? endYear }];
+  });
+}

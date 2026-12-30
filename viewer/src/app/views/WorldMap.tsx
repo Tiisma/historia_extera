@@ -22,6 +22,8 @@ import TownsInRelief from '../components/TownsInRelief';
 import CampsInRelief, { type CampOnMap } from '../components/CampsInRelief';
 import { NomadsOnMap } from '../components/Nomads';
 import { HordesOnMap } from '../components/Hordes';
+import { chiefIn as hordeChiefIn, ridesIn } from '../features/hordes.ts';
+import { quartersIn, type HerdingCamp } from '../features/nomads.ts';
 import { EarlyMarks, EarlyPatches } from '../components/EarlyOnMap';
 import { culturePalette, drySpots, earlyOf, groupsAt, meetingsAt, spot, type GroupAt, type MeetingAt } from '../early.ts';
 import { century, originsOf } from '../ancestry.ts';
@@ -87,6 +89,8 @@ type Hover =
   | { kind: 'house'; mark: HouseMark }
   | { kind: 'group'; at: GroupAt }
   | { kind: 'meeting'; at: MeetingAt }
+  | { kind: 'horde'; index: number }
+  | { kind: 'camp'; camp: HerdingCamp }
   | { kind: 'region'; region: Region; owner?: EntityId };
 
 /** One drawn stroke in map units. A wrapped link needs two of them. */
@@ -128,9 +132,9 @@ const noCamps: ReadonlySet<string> = new Set();
 const FAR_LINES = 0.0589;
 
 export function WorldMap({
-  world, source, initialYear, episode, active,
+  world, source, initialYear, initialPlace, episode, active,
 }: {
-  world: World; source: string; initialYear?: number; episode?: DisasterLives;
+  world: World; source: string; initialYear?: number; initialPlace?: EntityId; episode?: DisasterLives;
   /** False while the page shows the planet or its prehistory instead. */
   active: boolean;
 }) {
@@ -437,6 +441,20 @@ export function WorldMap({
       if (distance <= reach ** 2) within.push({ hover, distance: Math.max(distance, scale.hit ** 2) });
     };
 
+    if (showNomads && claim > 0) {
+      // Before the towns: a horde is drawn as a ring around the home of its chief, and a tie goes to the first.
+      data.features?.hordes?.all?.forEach((horde, index) => {
+        const home = settlementOf(world, horde.homeId);
+        if (home && ridesIn(horde, year)) consider({ kind: 'horde', index }, home.x, home.z, 2.2);
+      });
+      for (const camp of nomads ?? []) {
+        const region = world.byId.get(quartersIn(camp, year)?.[quarter] ?? '') as Region | undefined;
+        const town = settlementOf(world, camp.townId);
+        if (!region || region.id === camp.winterId || !town || year < town.foundedYear || year >= (town.abandonedYear ?? Infinity)) continue;
+        consider({ kind: 'camp', camp }, region.minX + region.width / 2, region.minZ + region.height / 2, 1.3);
+      }
+    }
+
     if (showSettlements) {
       for (const entry of standing) {
         considerTown({ kind: 'settlement', standing: entry }, entry.settlement);
@@ -544,6 +562,16 @@ export function WorldMap({
       return;
     }
 
+    if (hovered.kind === 'horde') {
+      navigate(`/nomads/horde/${hovered.index}`);
+      return;
+    }
+
+    if (hovered.kind === 'camp') {
+      navigate(`/nomads/${hovered.camp.townId}`);
+      return;
+    }
+
     if (hovered.kind === 'group' || hovered.kind === 'meeting') return;
 
     // Clicking bare ground focuses whoever holds it, and clicking the sea clears the focus —
@@ -554,7 +582,7 @@ export function WorldMap({
   const dimmed = (civilizationId: EntityId) => focus !== null && focus !== civilizationId;
   const focused = focus ? data.civilizations.find((civ) => civ.id === focus) : undefined;
   const episodePlace = episode?.event.year === year ? settlementOf(world, episode.event.subject) : undefined;
-  const centre = episodePlace ?? battles[0] ?? standing.find(entry => entry.isCapital)?.settlement
+  const centre = settlementOf(world, initialPlace) ?? episodePlace ?? battles[0] ?? standing.find(entry => entry.isCapital)?.settlement
     ?? standing[0]?.settlement ?? data.settlements[0];
   const episodeRoute = yearHref('map', year, episode?.event.id);
 
@@ -1065,6 +1093,21 @@ export function WorldMap({
                   <div className="text-[var(--ink-faint)]">
                     {houseHover(hovered.mark, world, language)}
                   </div>
+                </>
+              ) : hovered.kind === 'horde' ? (
+                <>
+                  <div className="text-sm font-medium">
+                    {translateIn(language, 'hordes', 'of', { chief: hordeChiefIn(data.features!.hordes!.all![hovered.index], year) })}
+                  </div>
+                  <div className="text-[var(--ink-faint)]">
+                    {translateIn(language, 'hordes', 'from', { count: data.features!.hordes!.all![hovered.index].memberIds.length })}{' '}
+                    {world.nameOf(data.features!.hordes!.all![hovered.index].homeId)}
+                  </div>
+                </>
+              ) : hovered.kind === 'camp' ? (
+                <>
+                  <div className="text-sm font-medium">{translateIn(language, 'movers', 'people', { town: world.nameOf(hovered.camp.townId) })}</div>
+                  <div className="text-[var(--ink-faint)]">{translateIn(language, 'nomads', `kind.${hovered.camp.kind ?? 'Steppe'}`)}</div>
                 </>
               ) : hovered.kind === 'group' ? (
                 <>

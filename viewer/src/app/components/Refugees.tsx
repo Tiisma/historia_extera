@@ -1,13 +1,26 @@
+import type { ReactNode } from 'react';
 import { usePageText } from '../i18n/pageText';
 import { campFrom, campsIn, exodusOf, FLIGHT_LABELS, takenInBy } from '../refugees';
 import { earlyOf } from '../early.ts';
+import { translateIn } from '../i18n/translations.ts';
+import { href } from '../router';
 import { refugeFor } from '../firstPeoples.ts';
 import type { World } from '../store';
 import type { EntityId } from '../types';
-import { EntityLink, Field, Panel } from './common';
+import { EntityLink, Field, LINK, Panel } from './common';
+
+/** The page of those who left a dead town, which go by that town. */
+export function FlightLink({ world, id, children }: { world: World; id: EntityId; children?: ReactNode }) {
+  return <a href={href(`/nomads/from/${id}`)} className={LINK}>{children ?? world.nameOf(id)}</a>;
+}
 
 /** On a town's page: where its people went when it was given up, or whom it took in. */
-export function TownRefugees({ world, town }: { world: World; town: EntityId }) {
+export function TownRefugees({ world, town, own }: {
+  world: World;
+  town: EntityId;
+  /** On the page of those people themselves, which needs no link to it. */
+  own?: boolean;
+}) {
   const t = usePageText();
   const exodus = exodusOf(world, town);
   const camp = campFrom(world, town);
@@ -30,7 +43,10 @@ export function TownRefugees({ world, town }: { world: World; town: EntityId }) 
   return (
     <>
       {exodus && (
-        <Panel title="Where its people went">
+        <Panel
+          title="Where its people went"
+          actions={!own && <FlightLink world={world} id={town}>{translateIn(t.language, 'movers', 'flightPage')}</FlightLink>}
+        >
           <dl>
             <Field label="Still there">{t('{n} in {year}', { n: t.num(exodus.people), year: exodus.year })}</Field>
             <Field label="They were leaving">{t(FLIGHT_LABELS[exodus.reason])}</Field>
@@ -49,13 +65,13 @@ export function TownRefugees({ world, town }: { world: World; town: EntityId }) 
           </dl>
         </Panel>
       )}
-      {taken.length > 0 && (
+      {!own && taken.length > 0 && (
         <Panel title="People it took in">
           <ul className="space-y-1 text-sm">
             {taken.map(({ from, people }) => (
               <li key={from.townId}>
                 {from.year} · {t.rich('{n} from {town}', {
-                  n: t.num(people), town: <EntityLink world={world} id={from.townId} />,
+                  n: t.num(people), town: <FlightLink world={world} id={from.townId} />,
                 })}
               </li>
             ))}
@@ -80,7 +96,7 @@ export function RegionCamps({ world, region }: { world: World; region: EntityId 
         {camps.map((camp, i) => (
           <li key={camp.number}>
             {camp.year} · {t.rich('{n} from {town}', {
-              n: t.num(camp.people), town: <EntityLink world={world} id={camp.townId} />,
+              n: t.num(camp.people), town: <FlightLink world={world} id={camp.townId} />,
             })}
             {known[i] && <span className="text-[var(--ink-faint)]"> · {t(known[i].joined ? 'joined those who lived there' : 'made camps of their own')}</span>}
           </li>

@@ -27,7 +27,7 @@ are the seed, the years, the number of events, the schema and the engine.
 |---|---|
 | **System** | Cosmology, Formation |
 | **Chronicle** | Overview, Map, Timeline, Written history |
-| **Peoples** | Civilizations, Houses, Figures, Cultures |
+| **Peoples** | Civilizations, Houses, Figures, Cultures, Nomads and hordes |
 | **Places** | Settlements, Regions, Trade, Holy sites, Libraries, Ruins, Beasts and plants, Travel |
 | **Conflict** | Wars, Plagues, Disasters |
 | **Knowledge** | Claims, Papers |
@@ -616,6 +616,15 @@ A town where caravans end says what town the goods come from and who leads them.
 
 With `hordes`, the same overlay shows the horde of the year: a ring and the name of the chief, dark lines to those who follow, and red lines to the towns it
 struck in the last five years. **Hordes**, on the page of a town or a realm, lists its attacks, its dead and what was paid.
+
+**Nomads and hordes**, in the menu, lists the hordes, the communities on the move and, with `refugees`, those whose town died. Each has a page of
+its own:
+
+- **A horde:** who led it, who rode with it, the towns it struck, who paid it and how it ended.
+- **A community:** where it lives from season to season, every round it has made, and the hordes it rode with.
+- **People of a dead town:** how many left, where they went and who turned them away.
+
+The pages of towns, realms and regions lead there. So do the name of a chief in the chronicle, and the marks on the map.
 
 With `hard-seasons`, the page of a town has **Stores and bad seasons**: when it harvests, when its stores are lowest, how long its food would
 last, and whom hunger and cold killed. The page of a realm has **Getting through bad seasons**: how ready it is, and its worst years.
