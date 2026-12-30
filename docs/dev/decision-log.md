@@ -9859,3 +9859,28 @@ the rank of a house. They have an index now. `RouteIndex` and `Foundings` give t
 
 Seed 7, 300 years, gzipped JSON, on four cores: 8.8 s before and 3.0 s after, medians of three. The simulation goes from 4.7 to 2.0 s. Four reference
 worlds of 200 to 600 years, two of them with every option, are the same to the byte.
+
+---
+
+## What only the page of a person wants stays packed (30 December 2026)
+
+In a world of 1,200 years, 9,460 people and 81,894 events, a third of the memory was the bonds between people. The map uses none of them.
+
+**Five lists wait.** `bonds`, `affinities`, `memories`, `undertakings` and `journeys` stay as they are written in a `.hxw` until one is asked for. The first
+person asked reads that list for everybody. To the code that uses a figure they are fields like the others: they are listed, copied and written as JSON.
+A JSON world is read whole, as before.
+
+**A column is put in place and forgotten.** Rows are made first and filled a column at a time, so the values are never held twice. Each field first holds a number and
+then nothing: without that, V8 laid every row out again at the first value of another kind, and bonds took 770 ms instead of 250.
+
+**Indexes are made when asked for**, and the overview shows itself before it weighs every life to find the five that mattered most.
+
+| | Before | After |
+|---|---:|---:|
+| Opening on the overview | 1.76 s | 1.10 s |
+| Opening on the map | 1.85 s | 1.75 s |
+| Memory on the map | 86 MB | 47 MB |
+| Memory on the overview | 83 MB | 78 MB |
+| Highest memory while opening, in Node | 357 MB | 246 MB |
+
+Times are medians in Edge. **The memory comes back**: once every kind of page has been opened, it is 105 MB against 101. The gain is for those who came for the map.
