@@ -177,8 +177,8 @@ public static class Tomes
             double learning = Scholarliness(world, civilization, patron);
             if (!rng.Chance(0.10 + (learning * 0.18))) continue;
 
-            TomeSection? continuation = Continuation(
-                world, contents, last, year, rng, learning);
+            TomeSection? continuation = WrittenAnnals.Continue(
+                world, seat, contents, last, year, rng, learning, patron);
             if (continuation is null) continue;
 
             contents.Continue(continuation);
@@ -430,14 +430,15 @@ public static class Tomes
             TomeContentKind.Itinerary when PickTraveller(world, rng, subject, figures, year) is Figure traveller
                 => Manuals.KnowsRoads(world, traveller, year)
                     ? Manuals.Roads(world, traveller, year)
-                    : Itinerary(world, traveller, year),
+                    : WrittenJourneys.Compose(
+                        world, settlement, traveller, JourneysBy(traveller, year), year, rng, learning, hands),
             TomeContentKind.Legend
                 => Legends.Compose(world, settlement, world.Figures[subject], context, year, rng, hands.Writer!),
             TomeContentKind.SiegeManual => Manuals.Siegecraft(world, world.Figures[subject], year),
             TomeContentKind.CraftManual => Manuals.Handbook(world, world.Figures[subject], year),
             TomeContentKind.RealmChronicle
-                => RealmChronicle(world, civilization, year, rng, learning),
-            _ => Annals(world, settlement, civilization, year),
+                => WrittenAnnals.Realm(world, settlement, civilization, year, rng, learning, hands),
+            _ => WrittenAnnals.Town(world, settlement, civilization, year, rng, learning, hands),
         };
     }
 
@@ -1220,56 +1221,6 @@ public static class Tomes
         return oldest;
     }
 
-    private static TomeSection? Continuation(
-        WorldState world,
-        TomeContents contents,
-        int since,
-        int year,
-        IRng rng,
-        double learning)
-    {
-        EntityId subject = contents.SubjectId;
-        var entries = new List<HistoryEvent>();
-        foreach (HistoryEvent entry in world.Chronicle.Events)
-        {
-            if (entry.Year <= since || entry.Year > year) continue;
-            if (!entry.References().Contains(subject)) continue;
-            entries.Add(entry);
-        }
-
-        if (entries.Count == 0) return null;
-
-        int first = Math.Max(0, entries.Count - 4);
-        var lines = new List<string>();
-        var refs = new List<EntityId> { subject };
-
-        int i = first;
-        while (i < entries.Count)
-        {
-            int at = entries[i].Year;
-            var clauses = new List<string>();
-            bool uncertain = false;
-
-            while (i < entries.Count && entries[i].Year == at)
-            {
-                HistoryEvent entry = entries[i];
-                clauses.Add(world.Narrate(entry));
-                refs.AddRange(entry.References());
-                if (Misremembers(rng, learning, year - entry.Year)) uncertain = true;
-                i++;
-            }
-
-            string line = at.ToString(CultureInfo.InvariantCulture) + ": " + string.Join(" ", clauses);
-            if (uncertain) line += " The later hand is uncertain of the lesser names.";
-            lines.Add(line);
-        }
-
-        return Section(
-            "Continuation, " + year.ToString(CultureInfo.InvariantCulture),
-            string.Join(" ", lines),
-            refs) with { Year = year };
-    }
-
     private static double Scholarliness(WorldState world, Civilization civilization, Figure? patron)
     {
         double court = world.ValuesFor(civilization).Learning;
@@ -1603,54 +1554,6 @@ public static class Tomes
     // -----------------------------------------------------------------------
     // Lives and campaigns
     // -----------------------------------------------------------------------
-
-    private static TomeContents Itinerary(WorldState world, Figure figure, int year)
-    {
-        List<Journey> trips = JourneysBy(figure, year);
-        var refs = new List<EntityId> { figure.Id };
-        var lines = new List<string>();
-
-        foreach (Journey trip in trips)
-        {
-            string purpose = trip.Kind switch
-            {
-                JourneyKind.Trade => "on trade",
-                JourneyKind.Pilgrimage => "on pilgrimage",
-                JourneyKind.Mission => "on a clerical errand",
-                JourneyKind.Voyage => "at sea",
-                JourneyKind.Quest => "in search of something lost",
-                _ => "as a guest",
-            };
-
-            lines.Add(
-                "In " + trip.Year.ToString(CultureInfo.InvariantCulture) + " "
-                + Subject(figure).ToLowerInvariant() + " went from "
-                + world.NameOf(trip.FromSettlementId) + " to "
-                + world.NameOf(trip.ToSettlementId) + ", " + purpose + ".");
-            refs.Add(trip.FromSettlementId);
-            refs.Add(trip.ToSettlementId);
-            if (!trip.ViaId.IsNone) refs.Add(trip.ViaId);
-        }
-
-        if (lines.Count == 0)
-        {
-            lines.Add(Subject(figure) + " kept a book of travels, though no journey had yet been entered.");
-        }
-
-        return new TomeContents(
-            TomeContentKind.Itinerary,
-            figure.Id,
-            EntityId.None,
-            new[]
-            {
-                Section(
-                    "Itinerary",
-                    "This is a book of the roads " + figure.FullName + " took. "
-                    + string.Join(" ", lines),
-                    refs),
-            },
-            year);
-    }
 
     // -----------------------------------------------------------------------
     // Treasures
@@ -2305,140 +2208,6 @@ public static class Tomes
                     Section("The place", raised, references),
                     Section("Observance", observance, site.Id, site.ReligionId),
                 },
-            year);
-    }
-
-    private static TomeContents RealmChronicle(
-        WorldState world, Civilization civilization, int year, IRng rng, double learning)
-    {
-        string founding = civilization.Name + " was founded in "
-                          + civilization.FoundedYear.ToString(CultureInfo.InvariantCulture)
-                          + ".";
-        var refs = new List<EntityId> { civilization.Id };
-        if (!civilization.CurrentRulerId.IsNone)
-        {
-            refs.Add(civilization.CurrentRulerId);
-            founding += " At the writing of this chronicle its ruler was "
-                        + world.NameOf(civilization.CurrentRulerId) + ".";
-        }
-
-        var entries = new List<HistoryEvent>();
-        foreach (HistoryEvent entry in world.Chronicle.Events)
-        {
-            if (entry.Year <= year && entry.References().Contains(civilization.Id)) entries.Add(entry);
-        }
-
-        int first = Math.Max(0, entries.Count - 5);
-        var lines = new List<string>();
-        var eventRefs = new List<EntityId> { civilization.Id };
-
-        int i = first;
-        while (i < entries.Count)
-        {
-            int at = entries[i].Year;
-            var clauses = new List<string>();
-            bool drifted = false;
-
-            while (i < entries.Count && entries[i].Year == at)
-            {
-                HistoryEvent entry = entries[i];
-                clauses.Add(world.Narrate(entry));
-                eventRefs.AddRange(entry.References());
-                if (Misremembers(rng, learning, year - entry.Year)) drifted = true;
-                i++;
-            }
-
-            int shown = at;
-            string note = string.Empty;
-            if (drifted)
-            {
-                shown = at + rng.NextInt(-3, 4);
-                if (shown < civilization.FoundedYear) shown = civilization.FoundedYear;
-                if (shown > year) shown = year;
-                note = " Later copies disagree about the year.";
-            }
-
-            lines.Add(
-                shown.ToString(CultureInfo.InvariantCulture) + ": " + string.Join(" ", clauses) + note);
-        }
-
-        if (lines.Count == 0) lines.Add("No event beyond the realm's founding was recorded.");
-
-        return new TomeContents(
-            TomeContentKind.RealmChronicle,
-            civilization.Id,
-            EntityId.None,
-            new[]
-            {
-                Section("The realm", founding, refs),
-                Section("Selected entries", string.Join(" ", lines), eventRefs),
-            },
-            year);
-    }
-
-    // -----------------------------------------------------------------------
-    // Local annals
-    // -----------------------------------------------------------------------
-
-    private static TomeContents Annals(
-        WorldState world, Settlement settlement, Civilization civilization, int year)
-    {
-        string founding = settlement.Name + " was founded in "
-                          + settlement.FoundedYear.ToString(CultureInfo.InvariantCulture) + " by "
-                          + civilization.Name + " in " + world.NameOf(settlement.RegionId) + ".";
-
-        string character = "At the writing of these annals it was a "
-                           + settlement.Tier.ToString().ToLowerInvariant() + " of "
-                           + settlement.Population.ToString("N0", CultureInfo.InvariantCulture)
-                           + " people, known for "
-                           + Specializations.Label(settlement.Specialization) + ".";
-
-        var characterRefs = new List<EntityId> { settlement.Id, civilization.Id };
-        if (!settlement.ReligionId.IsNone && world.Religions.Contains(settlement.ReligionId))
-        {
-            character += " Its people followed the " + world.NameOf(settlement.ReligionId) + ".";
-            characterRefs.Add(settlement.ReligionId);
-        }
-
-        var entries = new List<HistoryEvent>();
-        foreach (HistoryEvent entry in world.Chronicle.Events)
-        {
-            if (entry.Year <= year && entry.References().Contains(settlement.Id)) entries.Add(entry);
-        }
-
-        int first = Math.Max(0, entries.Count - 4);
-        var lines = new List<string>();
-        var eventRefs = new List<EntityId> { settlement.Id };
-
-        int i = first;
-        while (i < entries.Count)
-        {
-            int at = entries[i].Year;
-            var clauses = new List<string>();
-
-            while (i < entries.Count && entries[i].Year == at)
-            {
-                HistoryEvent entry = entries[i];
-                clauses.Add(world.Narrate(entry));
-                eventRefs.AddRange(entry.References());
-                i++;
-            }
-
-            lines.Add(at.ToString(CultureInfo.InvariantCulture) + ": " + string.Join(" ", clauses));
-        }
-
-        if (lines.Count == 0) lines.Add("No event beyond the settlement's founding was recorded.");
-
-        return new TomeContents(
-            TomeContentKind.Annals,
-            settlement.Id,
-            EntityId.None,
-            new[]
-            {
-                Section("Foundation", founding, settlement.Id, civilization.Id, settlement.RegionId),
-                Section("The place", character, characterRefs),
-                Section("Selected entries", string.Join(" ", lines), eventRefs),
-            },
             year);
     }
 

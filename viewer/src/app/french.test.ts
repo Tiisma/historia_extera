@@ -168,6 +168,30 @@ test('a title an author made up does not leave the sentence in English', () => {
     'Elle exerce les charges suivantes : Lampwarden de Dunmere (321–330) et roi de Harrow (330–368).');
 });
 
+test('annals and a realm chronicle read as French', () => {
+  const book = (text: string) => proseText({ byId: new Map() } as unknown as World, 'fr', text);
+  assert.equal(
+    book('139: War broke out with Dunmere, over the frontier. It was Dunmere that began it. It ended in 148, and little need be said of how. Ada ruled then.'),
+    '139 : La guerre éclate avec Dunmere, à propos de la frontière. L’initiative en revient à Dunmere. Elle s’achève en 148, et il n’y a pas lieu d’en dire davantage. Le pouvoir est alors aux mains d’Ada.');
+  // What is said of "the town" must not be read as the name of a place.
+  assert.equal(
+    book('205: Harrow sacked the town. About 200 people died. Harrow sacked Dunmere.'),
+    '205 : Harrow met la ville à sac. Nombre de morts : environ 200. Harrow met Dunmere à sac.');
+  assert.equal(
+    book('The older years come from books kept at Dunmere: the Book of Ada.'),
+    'Les années plus anciennes viennent de livres conservés à Dunmere : le Livre d’Ada.');
+});
+
+test('a book of journeys reads as French, whoever tells it', () => {
+  const book = (text: string) => proseText({ byId: new Map() } as unknown as World, 'fr', text);
+  assert.equal(
+    book('This is a book of the roads I, Ada, took. Between 68 and 71 I went from Dunmere to Harrow twice, on trade. In 71 I came to grief on the way to Harrow, set upon on the road.'),
+    'Moi, Ada, je raconte dans ce livre les routes que j’ai prises. Entre 68 et 71, je vais deux fois de Dunmere à Harrow, pour affaires. En 71, il m’arrive malheur en route vers Harrow, attaqué en chemin.');
+  assert.equal(
+    book('In 69 she went from Dunmere to Harrow 13 times, looking for work. In 70 she made a home at Harrow.'),
+    'En 69, elle va 13 fois de Dunmere à Harrow, à la recherche de travail. En 70, elle s’installe à Harrow.');
+});
+
 test('a written life reads as French whatever its writer had to go on', () => {
   const life = (text: string) => proseText({ byId: new Map() } as unknown as World, 'fr', text);
   assert.equal(
