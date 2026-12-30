@@ -1,4 +1,4 @@
-import type { EntityId } from '../types.ts';
+import type { EntityId, HistoryEvent } from '../types.ts';
 
 export type HordeEnd = 'Death' | 'Beaten' | 'Scattered';
 
@@ -33,3 +33,17 @@ export const chiefIn = (horde: Horde, year: number): string =>
 
 export const ridesIn = (horde: Horde, year: number): boolean =>
   horde.fromYear <= year && (horde.toYear === undefined || year < horde.toYear);
+
+/**
+ * The place in `hordes` of the one an event is about, or -1. A home ground may have gathered several,
+ * and a year may see one end and the next begin, so the chief tells them apart first.
+ */
+export function hordeOfEvent(
+  hordes: readonly Horde[],
+  { kind, year, subject, object, extra, data }: Pick<HistoryEvent, 'kind' | 'year' | 'subject' | 'object' | 'extra' | 'data'>,
+): number {
+  if (!kind.startsWith('Horde')) return -1;
+  const near = (one: Horde) => [subject, object, ...(extra ?? [])].includes(one.homeId) && one.fromYear <= year && year <= (one.toYear ?? year);
+  const led = hordes.findIndex((one) => near(one) && one.chiefs.some(({ name }) => name === data?.chief));
+  return led >= 0 ? led : hordes.findIndex(near);
+}

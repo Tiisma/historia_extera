@@ -9,7 +9,9 @@ import { figureOf, type World } from '../store';
 import type { EntityId, HistoryEvent } from '../types';
 import { ORIGIN_LABELS, ORIGINS, originOfEvent, type Origin } from '../origins';
 import { IconMap } from './icons';
-import { EntityLink } from './common';
+import { EntityLink, LINK } from './common';
+import { hordeHref } from './Hordes';
+import { hordeOfEvent } from '../features/hordes.ts';
 import { OriginBadge } from './OriginBadge';
 import { AdoptBox } from './Adoption';
 import { YearBySeason } from './YearBySeason';
@@ -70,11 +72,21 @@ export function NarratedEvent({
     [event, world, viewpoint, templates],
   );
 
+  // A horde is told by its chief, who is only a name in the event.
+  const hordes = world.export.features?.hordes?.all ?? [];
+  const horde = hordeOfEvent(hordes, event);
+  const chief = horde >= 0 ? event.data?.chief : undefined;
+  const linked = chief ? parts.findIndex((part) => part.type === 'text' && part.text.includes(chief)) : -1;
+  const aroundChief = (text: string) => {
+    const at = text.indexOf(chief!);
+    return <>{text.slice(0, at)}<a href={hordeHref(horde)} className={LINK}>{chief}</a>{text.slice(at + chief!.length)}</>;
+  };
+
   return (
     <span>
       {parts.map((part, index) =>
         part.type === 'text' ? (
-          <span key={index}>{part.text}</span>
+          <span key={index}>{index === linked ? aroundChief(part.text) : part.text}</span>
         ) : (
           <EntityLink key={index} world={world} id={part.id} />
         ),

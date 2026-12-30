@@ -387,7 +387,7 @@ In seeds 2, 7, 11, 42 and 99 over 600 years, 61 % of these people stayed in thei
 to the wild and 14 % died.
 
 **In the export:** `features.refugees`, with one entry for each abandoned town and one for each group in the wild.
-**In the viewer:** panels on the pages of abandoned towns, of the towns that took people in, and of regions.
+**In the viewer:** panels on the pages of abandoned towns, of the towns that took people in, and of regions, and a page for the people of each dead town under **Nomads and hordes**.
 
 **Limits.** Nothing follows a group once it is in the wild, unless the world has [`first-peoples`](#first-peoples). People do not leave a town that still stands. A town of a
 pack keeps the [usual rule](settlements.md#abandonment), and a realm of a pack refuses nobody. The last day an author
@@ -509,7 +509,7 @@ can send a village on open land after its beasts.
 good soil. See [Your own peoples](../guide/peoples.md).
 
 **In the export:** `features.nomads`, with the place of each community in every quarter and its caravans. **In the viewer:** the layer **Peoples on the move**
-on the map, and **Life on the move** on the page of a home ground.
+on the map, **Life on the move** on the page of a home ground, and a page for each community under **Nomads and hordes**.
 
 **Limits.** A realm keeps its borders and its capital, and its armies are like any other. In a world with no steppe, desert or tundra the
 feature does nothing. Some of the best land may be left empty at the start, so a world can end with fewer people. The beasts are not those of `herds`: its sicknesses do not touch them.
@@ -527,7 +527,7 @@ Now and then a chief unites the herders of a country. It needs `nomads` and brin
 
 A horde takes no land and founds no realm. **Your own peoples** never join one or meet one, unless the world has `free-peoples`.
 
-**In the export:** `features.hordes`. **In the viewer:** the horde of the year on the map, with **Peoples on the move**, and **Hordes** on the pages of the towns and realms it touched.
+**In the export:** `features.hordes`. **In the viewer:** the horde of the year on the map, with **Peoples on the move**, **Hordes** on the pages of the towns and realms it touched, and a page for each horde under **Nomads and hordes**.
 
 **Limits.** Realms answer alone, and never march against a horde. How often one gathers and how much it takes are estimates.
 
