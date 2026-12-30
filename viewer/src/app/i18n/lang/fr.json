@@ -6239,7 +6239,7 @@
       "finnic": "finnoise"
     },
     "error": {
-      "Could not load {raw} ({n}). Generate a world first:\ndotnet run --project src/HistoryEngine.Cli -- --seed 42": "Impossible de charger {raw} (erreur {n}). Générez d’abord un monde :\ndotnet run --project src/HistoryEngine.Cli -- --seed 42",
+      "Could not load {raw} ({n}). Generate a world first:\ndotnet run -c Release --project src/HistoryEngine.Cli -- --seed 42": "Impossible de charger {raw} (erreur {n}). Générez d’abord un monde :\ndotnet run -c Release --project src/HistoryEngine.Cli -- --seed 42",
       "{raw} is not a world export that can be read: {error}.": "{raw} n’est pas un export de monde lisible : {error}.",
       "{raw} is not a world export that can be read: {rawReason}.": "{raw} n’est pas un export de monde lisible : {rawReason}.",
       "{raw} is at least {n} MB of history, and this browser can hold about {rawBudget} MB of it. The load was stopped before it could take the tab down with it.\n\nA shorter history of the same seed opens (fewer --years), and so does this one in a browser that allows the page more memory.": "{raw} contient au moins {n} Mo de chronique, et ce navigateur peut en garder environ {rawBudget} Mo. Le chargement a été arrêté avant de bloquer l’onglet.\n\nUne chronique plus courte de la même graine s’ouvrira (moins d’années), tout comme celle-ci dans un navigateur qui accorde plus de mémoire à la page.",
