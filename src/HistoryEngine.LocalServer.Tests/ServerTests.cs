@@ -11,7 +11,7 @@ namespace HistoryEngine.LocalServer.Tests;
 /// <summary>The whole server with the real engine behind it, asked what the page asks.</summary>
 public sealed class ServerTests : IAsyncLifetime
 {
-    private const string Small = "world-s7-y20-c1-z1024.json.gz";
+    private const string Small = "world-s7-y20-c1-z1024.hxw";
     private readonly string _root = Path.Combine(Path.GetTempPath(), "historia-server-" + Guid.NewGuid().ToString("N"));
     private ViewerServer _server = null!;
     private HttpClient _http = null!;
@@ -85,21 +85,36 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.True((bool)listed["resumable"]!);
 
         HttpResponseMessage served = await _http.GetAsync("/worlds/" + Small);
+        Assert.Empty(served.Content.Headers.ContentEncoding);
+        Assert.Equal(File.ReadAllBytes(Path.Combine(Worlds, Small)), await served.Content.ReadAsByteArrayAsync());
+
+        // The same world as it was saved before, which is still read, told of its length, and
+        // replaced rather than doubled when it is made again.
+        string older = Path.ChangeExtension(Small, ".json.gz");
+        using (var packed = new GZipStream(File.Create(Path.Combine(Worlds, older)), CompressionLevel.Fastest))
+        {
+            packed.Write(WorldFiles.Leading(Path.Combine(Worlds, Small), 64 * 1024 * 1024));
+        }
+
+        served = await _http.GetAsync("/worlds/" + older);
         Assert.Equal("gzip", Assert.Single(served.Content.Headers.ContentEncoding));
         using var inflated = new MemoryStream();
         using (var gzip = new GZipStream(await served.Content.ReadAsStreamAsync(), CompressionMode.Decompress)) gzip.CopyTo(inflated);
         Assert.Equal(inflated.Length.ToString(), Assert.Single(served.Headers.GetValues("x-historia-inflated-length")));
+        Assert.Equal("done", (string?)(await Done(await Post("/api/worlds/runs", body)))["status"]);
+        Assert.False(File.Exists(Path.Combine(Worlds, older)));
+        Assert.True(File.Exists(Path.Combine(Worlds, Small)));
 
         HttpResponseMessage shorter = await Post("/api/worlds/runs", $$"""{"continue":"{{Small}}","years":20}""");
         Assert.Equal(HttpStatusCode.BadRequest, shorter.StatusCode);
         Assert.Contains("already runs 20 years", await shorter.Content.ReadAsStringAsync());
 
         JsonNode longer = await Done(await Post("/api/worlds/runs", $$"""{"continue":"{{Small}}","years":30}"""));
-        Assert.Equal("worlds/world-s7-y30-c1-z1024.json.gz", (string?)longer["world"]);
+        Assert.Equal("worlds/world-s7-y30-c1-z1024.hxw", (string?)longer["world"]);
         Assert.True((bool)longer["resumed"]!);
         Assert.False(File.Exists(Path.Combine(Worlds, Small)));
 
-        JsonNode gone = JsonNode.Parse(await (await _http.DeleteAsync("/api/worlds/files/world-s7-y30-c1-z1024.json.gz"))
+        JsonNode gone = JsonNode.Parse(await (await _http.DeleteAsync("/api/worlds/files/world-s7-y30-c1-z1024.hxw"))
             .Content.ReadAsStringAsync())!;
         Assert.True(File.Exists((string?)gone["recoveryPath"]));
         await Emptied();
@@ -127,7 +142,7 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal("done", (string?)run["status"]);
         long years = (long)(await Json("/api/worlds"))["worlds"]![0]!["years"]!;
         Assert.InRange(years, 5, 4999);
-        Assert.Equal($"worlds/world-s7-y{years}-c4-z2048.json.gz", (string?)run["world"]);
+        Assert.Equal($"worlds/world-s7-y{years}-c4-z2048.hxw", (string?)run["world"]);
     }
 
     [Fact]
@@ -162,7 +177,7 @@ public sealed class ServerTests : IAsyncLifetime
 
         JsonNode run = await Done(await Post("/api/worlds/runs", Asked(pack)));
         Assert.Equal("done", (string?)run["status"]);
-        Assert.Matches("^worlds/world-s[789]-y20-c2-z2048-d[0-9a-f]{8}\\.json\\.gz$", (string?)run["world"]);
+        Assert.Matches("^worlds/world-s[789]-y20-c2-z2048-d[0-9a-f]{8}\\.hxw$", (string?)run["world"]);
         Assert.True((bool)run["params"]!["ownData"]!["peoples"]!);
         Assert.DoesNotContain("mine", run["params"]!.ToJsonString());
         Assert.Equal(text, File.ReadAllText(Path.Combine(pack, "pack.json")));
@@ -181,7 +196,7 @@ public sealed class ServerTests : IAsyncLifetime
         }
 
         const string post = "/api/worlds/runs/orogen?seed=42&years=12&size=4096&civs=2&eastWestPeriodic=true";
-        const string name = "world-s42-y12-c2-z4096-ewp-orogen.json.gz";
+        const string name = "world-s42-y12-c2-z4096-ewp-orogen.hxw";
         byte[] planet = Archive();
         Assert.Equal(HttpStatusCode.BadRequest, (await Upload(post, "short"u8.ToArray())).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Upload(post, [.. layers, .. planet[..^1]])).StatusCode);

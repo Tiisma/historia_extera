@@ -9801,3 +9801,42 @@ On an Intel UHD 630 at medium quality, slow frames go from 51 to 73 down to 4 to
 moves: its share of the pixels a side went from 0.75 to 0.6 on Medium, and from 0.6 to 0.55 on Light. High is unchanged.
 
 **Left alone.** Names, towns and shadows were profiled too. Nothing in them stood out, so they were not rewritten.
+
+---
+
+## A world file in columns — issues #231, #232 and #235 (30 December 2026)
+
+More than half of a world's JSON is field names, a fifth is words repeated, and a tenth is ids. Issue #231 proposed tables for the large
+collections, #232 a vocabulary and short ids, and #235 a binary form if it beat the rest.
+
+**The form is the file's, not the document's.** Tables inside the JSON would have meant a new schema, a second shape for every reader, and a field list
+to keep in step. A file ending `.hxw` holds the same document in columns, whatever its fields, and gives the same bytes back. The schema number and the
+golden do not move, and the JSON is still one command away.
+
+**What was compared.** Worlds of 600 years, in MB on disk:
+
+| | Seed 7 | Seed 99 |
+|---|---:|---:|
+| JSON, gzipped (gzip 6) | 6.2 | 8.0 |
+| Rows as lists, one header (#231) | 4.3 | 5.5 |
+| The same with a vocabulary (#232) | 3.95 | 5.0 |
+| A list for each field, still JSON | 3.6 | 4.6 |
+| Typed columns in bytes (`.hxw`, gzip 9) | 2.1 | 2.7 |
+
+**Gzip stays around it.** Brotli would take 2% off and zstd 11%, and browsers would need a decoder sent along with the page.
+
+**What the page gains**, medians of three through the real loader, in Node:
+
+| | Seed 7, gzipped JSON | `.hxw` | Seed 99, gzipped JSON | `.hxw` |
+|---|---:|---:|---:|---:|
+| Time to open | 1.9 s | 1.3 s | 2.4 s | 1.1 s |
+| Memory kept | 96 MB | 80 MB | 120 MB | 99 MB |
+| Peak | 286 MB | 281 MB | 310 MB | 327 MB |
+
+The memory comes from rows sharing one string for each id and word. Tables alone gave none, since the page builds the same objects from them. The peak does
+not go down. Writing takes the engine about a second more.
+
+**One name is one world.** The state and the planet beside a world are named without its extension, so the servers treat `a.json.gz` and `a.hxw` as the
+same world. Making it again replaces it in whichever form it was. Worlds already saved open as before, and one carried on keeps its form.
+
+A small world gains less: 0.45 to 0.20 MB for 100 years, where the names of things and the map weigh most.

@@ -26,7 +26,7 @@ Nothing needs installing, except Microsoft Edge WebView2 on the few copies of Wi
 and opens Microsoft's page. The program is not signed, so Windows may ask for **More info**, then **Run anyway**, the
 first time.
 
-The first launch asks which folder holds your worlds, and lists any `.json` or `.json.gz` world already in it. **File
+The first launch asks which folder holds your worlds, and lists any `.hxw`, `.json.gz` or `.json` world already in it. **File
 → Open another worlds folder** changes it later, and **File → Show the worlds folder** opens it. Deleting a world from
 the library asks for confirmation and is permanent, as on macOS.
 

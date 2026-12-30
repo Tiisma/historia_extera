@@ -35,6 +35,7 @@ import {
   readRun,
   sizeTierOf,
   startRun,
+  sameWorldFile,
   worldFileName,
   type Run,
   type RunParams,
@@ -197,7 +198,7 @@ export function NewWorld() {
       return;
     }
     const output = worldFileName(next);
-    if (source === output) {
+    if (source && sameWorldFile(source, output)) {
       const confirmed = window.confirm(
         tr('confirm.replace', { output }),
       );

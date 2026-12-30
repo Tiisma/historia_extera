@@ -1020,13 +1020,57 @@ predates.
 `WorldExporter.ToJson` writes compact JSON by default. `--pretty` changes whitespace, so it
 is not the byte-canonical form.
 
-A world file may be stored gzipped. `WorldFile.Write` compresses when the path ends `.gz`, and the
-dev server's generator writes `world-*.json.gz` for the library. A world is the same few hundred
-strings repeated, so gzip keeps about a tenth of it. Compression belongs to the file, not the
-document: the schema version is unchanged, the fingerprint is taken over the inflated JSON, and
-every reader (`WorldFile.Read`, the dev server, the viewer) detects gzip by its magic bytes rather
-than its name. The dev server sends a gzipped world with `Content-Encoding: gzip`; a static host
-that does not is still read, because the viewer inflates what it is given.
+A world file may be stored in three forms. The name given to `WorldFile.Write` decides which:
+
+| Name | Form | 600 years, seed 99 |
+|---|---|---:|
+| `*.json` | plain JSON, for `grep` and `jq` | 78.6 MB |
+| `*.json.gz` | the same, gzipped | 7.6 MB |
+| `*.hxw` | [compact](#compact-worlds): columns instead of rows, then gzipped | 2.6 MB |
+
+The library's generators write `world-*.hxw`. The form belongs to the file, not the document: the
+schema version is unchanged, the fingerprint is taken over the JSON, and every reader
+(`WorldFile.OpenRead`, the two servers, the viewer) goes by the first bytes rather than the name.
+`historia-extera --convert <world> --out <name>` takes a world from any form to any other, byte for
+byte. The dev server sends a `.gz` world with `Content-Encoding: gzip`; a static host that does not
+is still read, because the viewer inflates what it is given.
+
+### Compact worlds
+
+A `.hxw` file holds any JSON object and gives back the exact bytes the engine wrote. It knows no field
+of the export, so a new field needs nothing here. `CompactWorldWriter.cs` writes it;
+`CompactWorldReader.cs` and `viewer/src/app/compactWorld.mjs` read it; `testdata/compact-world.*` is one
+awkward document in both forms, which the tests of both sides use.
+
+The file is gzipped. Inside, a *number* is unsigned, seven bits to a byte, the low ones first, with the
+high bit set on all but the last byte. A *text* is its length in UTF-8 bytes, then those bytes.
+
+1. The letters `HXW` and the byte 1, the version of this layout.
+2. The length of the document as JSON, a number, so a page can refuse a world it could not hold.
+3. How many sections there are, then for each top-level key its name (a text) and the length of its body.
+4. The bodies in the same order, each one column of a single row.
+
+A column is every value one field takes, over the rows that have it. It opens with a byte for its kind:
+
+| Kind | | What follows |
+|---:|---|---|
+| 0 | no row | nothing |
+| 1 | the same value on every row | that value as a text of JSON |
+| 2 | whole numbers under 2^50 | a run |
+| 3 | decimals | a byte for the decimal places, at most 9, then a run of the numbers scaled by them |
+| 4 | entity ids | how many prefixes, those letters as one text, a run saying which (if more than one), a run of the numbers |
+| 5 | words | how many, the length of each in UTF-16 units, all of them as one text, a run of places in that list |
+| 6 | any other value | the same with pieces of JSON for words |
+| 7 | lists | a run of their lengths, then one column of all their items |
+| 8 | objects | how many fields, their names, how many shapes, each shape's fields in order, a run saying which shape (if more than one), then a column for each field |
+| 9 | rows of several kinds | how many, a run saying which, then a column for each |
+| 10 | base64 text, 64 letters or more | for each row its length in bytes, a stride, and the bytes, each less the one a stride before it (0: as they are) |
+
+A *run* is as many numbers as the column has rows, signed ones folded so that 0, -1, 1, -2 are 0, 1, 2, 3.
+It opens with a byte: 0, the numbers as they are; 1, each less the one before; 2, each less the same row
+of an earlier column of whole numbers or ids in the same object, whose place among those is given next.
+The writer takes whichever it expects gzip to make smallest, by whole-number arithmetic, so the same
+document is written the same way everywhere.
 
 `WorldExporter.Fingerprint` hashes canonical JSON after clearing the engine version, schema
 version, and narration syntax version. Those values describe the file contract rather than
