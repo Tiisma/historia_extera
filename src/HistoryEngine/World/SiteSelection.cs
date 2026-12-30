@@ -123,7 +123,7 @@ public static class SiteSelection
         // refinement the decision already pays for, read a second time for free.
         //
         // The dictionary is a lookup and never an iteration order: Dictionary enumerates in an
-        // order that depends on hash codes, and this engine builds on net7 and tests on net10, so
+        // order that depends on hash codes, which belong to the runtime, so
         // ranking candidates in that order would make which site wins a tie depend on the runtime.
         // The ordered list is what gets walked, and it comes out of RefinedPoints in grid order.
         var candidates = new Dictionary<Point2, TerrainSample>();

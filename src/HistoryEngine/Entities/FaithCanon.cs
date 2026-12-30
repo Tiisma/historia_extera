@@ -26,22 +26,16 @@ public sealed record FaithCanon
     public bool RulerLeads { get; init; }
 }
 
-// A misspelt key is refused rather than dropped in silence. The attribute came with .NET 8.
-#if NET8_0_OR_GREATER
+// A misspelt key is refused rather than dropped in silence.
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-#endif
 public sealed record CanonGod(string Name, string? Title, string? Text);
 
-#if NET8_0_OR_GREATER
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-#endif
 public sealed record CanonBelief(string Title, string Text);
 
 /// <param name="Name">What it is called. <c>{town}</c> stands for the town it belongs to.</param>
 /// <param name="At">The one town that has it. Null when every town of the people has its own.</param>
 /// <param name="Since">When it was made, counted back from the end. Null when it is as old as its town.</param>
 /// <param name="Outside">Whether it stands outside the town, on open ground.</param>
-#if NET8_0_OR_GREATER
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-#endif
 public sealed record CanonPlace(HolySiteKind Kind, string Name, string? At, int? Since, bool Outside, string? Text);

@@ -13,8 +13,8 @@ namespace HistoryEngine.Core;
 /// <para>An ULP sounds harmless until it lands next to a comparison. One
 /// <c>Chance(score)</c> that falls on the other side of a threshold changes a single
 /// decision, that decision changes which entity id gets allocated next, and the two
-/// histories diverge completely from that year on. This engine builds on net7 and
-/// tests on net10, so the risk is live rather than theoretical.</para>
+/// histories diverge completely from that year on. One world is
+/// made on many machines, so the risk is live rather than theoretical.</para>
 ///
 /// <para>Nothing here needs transcendentals: the noise field uses gradient tables and
 /// integer hashing, and every scoring curve below is polynomial. Enforced by
