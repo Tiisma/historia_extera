@@ -487,7 +487,7 @@ public static class Crafts
         SettlementSpecialization trade = settlement.Specialization;
 
         bool ore = IsOreGround(world, settlement)
-                   || Reaches(world, settlement, other => IsOreGround(world, other), routes);
+                   || Reaches(world, settlement, IsOreGround, routes);
 
         bool timber = HasTimber(world, region);
 
@@ -495,23 +495,23 @@ public static class Crafts
         // or springs, or a salt town one route away. The pans stay put; the salt travels.
         bool saltGround = HasSaltGround(region);
         bool saltReaches = saltGround
-                           || Reaches(world, settlement, other => HasSaltGround(world.Regions[other.RegionId]), routes);
+                           || Reaches(world, settlement, static (world, other) => HasSaltGround(world.Regions[other.RegionId]), routes);
 
         // The colliers' country: the town's own woods, or a wooded town one route away whose pits
         // can send sacks down the road (#254, #265). Charcoal is made where the trees are, and the
         // road decides who else gets it.
         Fuel fuel = timber
             ? Fuel.Local
-            : Reaches(world, settlement, other => HasTimber(world, world.Regions[other.RegionId]), routes)
+            : Reaches(world, settlement, static (world, other) => HasTimber(world, world.Regions[other.RegionId]), routes)
                 ? Fuel.Carried
                 : Fuel.None;
 
         bool pastoral = trade == SettlementSpecialization.Pastoral
-                        || Reaches(world, settlement, SettlementSpecialization.Pastoral, routes);
+                        || Reaches(world, settlement, static (_, other) => other.Specialization == SettlementSpecialization.Pastoral, routes);
 
         bool farming = trade == SettlementSpecialization.Farming
                        || region.Fertility >= GrainFertility
-                       || Reaches(world, settlement, SettlementSpecialization.Farming, routes);
+                       || Reaches(world, settlement, static (_, other) => other.Specialization == SettlementSpecialization.Farming, routes);
 
         int degree = routes?.From(settlement.Id).Count ?? TradeRoutes.Degree(world, settlement.Id);
 
@@ -587,7 +587,7 @@ public static class Crafts
             // bales; what a town's own garden gave was the local plant colours of homespun, which
             // nobody kept a treasury for. So the town's own fields do not count, and a road to
             // growing country does: close it, and the vats have nothing to put in them.
-            DyeReaches: Reaches(world, settlement, other => IsFarmGround(world, other), routes),
+            DyeReaches: Reaches(world, settlement, IsFarmGround, routes),
 
             // Where roads meet (#268): three live routes or more, the same count Wealth reads.
             Junction: degree >= JunctionRoutes,
@@ -932,18 +932,13 @@ public static class Crafts
         : s.Tier >= SettlementTier.Town ? weight * HorseMill
         : 0.0;
 
-    /// <summary>Whether a settlement of the given trade is one route away.</summary>
-    private static bool Reaches(
-        WorldState world, Settlement settlement, SettlementSpecialization trade, RouteNeighbours? routes) =>
-        Reaches(world, settlement, other => other.Specialization == trade, routes);
-
     /// <summary>Whether a settlement one route away answers yes.</summary>
     /// <remarks>
     /// Walks the route table unless the caller surveyed it already — see <see cref="RouteNeighbours"/>.
     /// Either way the answer is the same, since it only asks whether any neighbour supplies.
     /// </remarks>
     private static bool Reaches(
-        WorldState world, Settlement settlement, Func<Settlement, bool> supplies, RouteNeighbours? routes)
+        WorldState world, Settlement settlement, Func<WorldState, Settlement, bool> supplies, RouteNeighbours? routes)
     {
         // One hop, deliberately. Two would make every connected town supply every material in the
         // world, which is the opposite of what a gate is for.
@@ -954,7 +949,7 @@ public static class Crafts
             foreach (EntityId otherId in routes.From(settlement.Id))
             {
                 if (!world.Settlements.Contains(otherId)) continue;
-                if (supplies(world.Settlements[otherId])) return true;
+                if (supplies(world, world.Settlements[otherId])) return true;
             }
 
             return false;
@@ -964,7 +959,7 @@ public static class Crafts
         {
             EntityId otherId = route.Other(settlement.Id);
             if (!world.Settlements.Contains(otherId)) continue;
-            if (supplies(world.Settlements[otherId])) return true;
+            if (supplies(world, world.Settlements[otherId])) return true;
         }
 
         return false;

@@ -80,6 +80,20 @@ public sealed record HistoryEvent(
         }
     }
 
+    /// <summary>Whether <see cref="References"/> holds this one, without making the list.</summary>
+    public bool Mentions(EntityId id)
+    {
+        if (id.IsNone) return false;
+        if (Subject == id || Object == id || Location == id) return true;
+        if (Extra is null) return false;
+        for (int i = 0; i < Extra.Count; i++)
+        {
+            if (Extra[i] == id) return true;
+        }
+
+        return false;
+    }
+
     public string? DataValue(string key) =>
         Data is not null && Data.TryGetValue(key, out string? value) ? value : null;
 
