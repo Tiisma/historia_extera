@@ -1,8 +1,30 @@
 import { useLanguage } from '../i18n/LanguageProvider';
 import { translateIn } from '../i18n/translations.ts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ExportGalaxy } from '../types';
-import { renderNightSky, SKY_HEIGHT, SKY_WIDTH } from '../nightSky';
+import { renderNightSky, skyCaption, SKY_HEIGHT, SKY_WIDTH, type NightSky as Sky } from '../nightSky';
+
+/** The sky last worked out for each galaxy, which a reader who comes back does not wait for again. */
+const known = new WeakMap<ExportGalaxy, { seed: number; sky: Sky }>();
+
+function draw(ctx: CanvasRenderingContext2D, sky: Sky) {
+  const image = ctx.createImageData(SKY_WIDTH, SKY_HEIGHT);
+  image.data.set(sky.glow);
+  ctx.putImageData(image, 0, 0);
+
+  for (const star of sky.stars) {
+    const brightness = Math.min(1, Math.max(0.05, (6.5 - star.mag) / 8));
+    const warmth = Math.min(1.6, Math.max(-0.3, star.bv));
+    const r = 200 + 55 * warmth;
+    const g = 215 - 40 * warmth;
+    const b = 245 - 120 * warmth;
+    ctx.fillStyle = `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${brightness})`;
+    const size = star.mag < 2 ? 1.6 : star.mag < 4 ? 1.15 : 0.85;
+    ctx.beginPath();
+    ctx.arc(star.x, star.y, size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
 
 /**
  * The whole sky from this world, drawn in galactic coordinates and marked at the one place a
@@ -13,33 +35,30 @@ import { renderNightSky, SKY_HEIGHT, SKY_WIDTH } from '../nightSky';
 export function NightSky({ galaxy, seed }: { galaxy: ExportGalaxy; seed: number }) {
   const { language } = useLanguage();
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [caption, setCaption] = useState('');
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvasRef.current?.getContext('2d');
     if (!ctx) return;
+    ctx.clearRect(0, 0, SKY_WIDTH, SKY_HEIGHT);
 
-    const sky = renderNightSky(galaxy, seed);
-    const image = ctx.createImageData(SKY_WIDTH, SKY_HEIGHT);
-    image.data.set(sky.glow);
-    ctx.putImageData(image, 0, 0);
+    const show = (sky: Sky) => {
+      known.set(galaxy, { seed, sky });
+      draw(ctx, sky);
+    };
+    const already = known.get(galaxy);
+    if (already?.seed === seed) return show(already.sky);
 
-    for (const star of sky.stars) {
-      const brightness = Math.min(1, Math.max(0.05, (6.5 - star.mag) / 8));
-      const warmth = Math.min(1.6, Math.max(-0.3, star.bv));
-      const r = 200 + 55 * warmth;
-      const g = 215 - 40 * warmth;
-      const b = 245 - 120 * warmth;
-      ctx.fillStyle = `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${brightness})`;
-      const size = star.mag < 2 ? 1.6 : star.mag < 4 ? 1.15 : 0.85;
-      ctx.beginPath();
-      ctx.arc(star.x, star.y, size, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    setCaption(sky.caption);
+    const worker = new Worker(new URL('./nightSkyWorker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }: MessageEvent<Sky>) => {
+      worker.terminate();
+      show(data);
+    };
+    worker.onerror = () => {
+      worker.terminate();
+      show(renderNightSky(galaxy, seed));
+    };
+    worker.postMessage({ galaxy, seed });
+    return () => worker.terminate();
   }, [galaxy, seed]);
 
   return (
@@ -62,7 +81,7 @@ export function NightSky({ galaxy, seed }: { galaxy: ExportGalaxy; seed: number 
         </div>
       </div>
       <p className="mt-2 text-xs text-[var(--ink-faint)]">
-        {nightSkyCaption(language, caption)}
+        {nightSkyCaption(language, skyCaption(galaxy))}
       </p>
     </div>
   );
@@ -70,8 +89,6 @@ export function NightSky({ galaxy, seed }: { galaxy: ExportGalaxy; seed: number 
 
 /** Translate only known captions; preserve any custom or newer source wording. */
 function nightSkyCaption(language: string, caption: string): string {
-  const source = caption || DEFAULT_SKY_CAPTION;
-  return translateIn(language, 'skyCaptions', source);
+  return translateIn(language, 'skyCaptions', caption);
 }
 
-const DEFAULT_SKY_CAPTION = "Galactic longitude −180° to +180° · nucleus at 0° · latitude +90° (top) to −90°";
