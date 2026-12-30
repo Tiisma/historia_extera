@@ -9840,3 +9840,22 @@ not go down. Writing takes the engine about a second more.
 same world. Making it again replaces it in whichever form it was. Worlds already saved open as before, and one carried on keeps its form.
 
 A small world gains less: 0.45 to 0.20 MB for 100 years, where the names of things and the map weigh most.
+
+---
+
+## A world made in a third of the time (30 December 2026)
+
+Rule for this work: the same seed gives the same bytes, and a change that gains nothing is left out.
+
+**What took the time.** A profile showed walks over whole lists for one answer: the routes of a town, the towns near a founding, the undertakings of a plot,
+the rank of a house. They have an index now. `RouteIndex` and `Foundings` give the same towns in the same order.
+
+**Three jobs at once at the end.** Writing the JSON, compressing it and saving the state followed one another. The compression now reads from
+`HandedOverStream` while the JSON is being written, and the state is saved beside them. The simulation itself stays on one thread.
+
+**Compiled beforehand.** The command line is published ready to run. The runtime no longer instruments a run that is over in seconds.
+
+**The engine built for release.** `make`, the documentation and the viewer started the debug build. They start the release build.
+
+Seed 7, 300 years, gzipped JSON, on four cores: 8.8 s before and 3.0 s after, medians of three. The simulation goes from 4.7 to 2.0 s. Four reference
+worlds of 200 to 600 years, two of them with every option, are the same to the byte.
