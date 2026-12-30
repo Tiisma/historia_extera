@@ -63,6 +63,8 @@ free of version conflicts with the game or other mods.
 
 ### Target frameworks: multi-target `net7.0;net10.0`
 
+> **Superseded on 30 December 2026.** The game runs on .NET 10 since 1.22, so the engine targets `net10.0` alone.
+
 net7.0 is the framework Vintage Story mods load. It is also out of support upstream,
 so `CheckEolTargetFramework` is disabled deliberately rather than accidentally.
 

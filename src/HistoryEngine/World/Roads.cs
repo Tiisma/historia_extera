@@ -23,9 +23,9 @@ namespace HistoryEngine.World;
 /// <para><b>Integer costs, and a total order on the frontier.</b> Every toll below is an integer,
 /// so no two candidate paths can tie on a rounding difference; and the queue is keyed on
 /// <c>cost × cells + index</c>, which makes the minimum unique. Dijkstra is then reproducible
-/// whatever heap the runtime happens to implement underneath — which matters, because the engine
-/// compiles for net7.0 and runs its tests on net10.0. A float cost with ties broken by pop order
-/// would pass every test on one framework and quietly reroute a road on the other.</para>
+/// whatever heap the runtime happens to implement underneath — which matters, because the next
+/// one may implement another. A float cost with ties broken by pop order would pass every test
+/// today and quietly reroute a road after an upgrade.</para>
 ///
 /// <para><b>The grid is 64 units, so this finds valleys and not verges.</b> A road here means "the
 /// way through this country", at the same resolution the engine's rivers and passes are known to.

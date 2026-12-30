@@ -42,7 +42,7 @@ pages, filters, and narration, but it does not own simulation rules or hidden st
 
 | Path | Responsibility |
 |---|---|
-| `src/HistoryEngine/` | Deterministic simulation library, multi-targeted to `net7.0;net10.0` |
+| `src/HistoryEngine/` | Deterministic simulation library, `net10.0` |
 | `src/HistoryEngine.Cli/` | Builds a config, runs the engine, and writes an export |
 | `src/HistoryEngine.LocalServer/` | Serves the viewer's pages, worlds, and generation endpoints to the Windows app |
 | `src/HistoryEngine.Windows/` | Windows app: a WebView2 window around that server and the CLI |
@@ -52,11 +52,9 @@ pages, filters, and narration, but it does not own simulation rules or hidden st
 | `docs/` | User and developer documentation |
 
 `HistoryEngine` has no third-party runtime dependency. Keeping the eventual mod-facing assembly on
-the BCL avoids dependency conflicts with Vintage Story and other mods. The `net7.0` target
-protects the game-integration boundary recorded when it was chosen, while the CLI, the local
-server, and the test suites use `net10.0` and the Windows app targets `net10.0-windows`. The game
-target must be rechecked when Phase 3 begins and is not evidence of compatibility with a current
-Vintage Story release.
+the BCL avoids dependency conflicts with Vintage Story and other mods. Everything targets `net10.0`, which Vintage Story 1.22 runs on too, and the Windows app
+`net10.0-windows`. The game target must be rechecked when Phase 3 begins and is not evidence of
+compatibility with a current Vintage Story release.
 
 ## Core contracts
 

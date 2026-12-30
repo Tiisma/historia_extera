@@ -73,7 +73,7 @@ help:
 	@echo "  make test [FILTER=AffinityTests]   # streams each test as it finishes"
 	@echo "  make test-quiet    # summary only"
 	@echo "  make build"
-	@echo "  make engine-build  # the engine alone, for .NET 7 and .NET 10"
+	@echo "  make engine-build  # the engine alone"
 	@echo "  make viewer        # npm run dev in viewer/"
 	@echo "  make install       # npm install in viewer/"
 	@echo "  make preview       # npm run preview in viewer/"
@@ -181,8 +181,7 @@ test: check-filter
 test-quiet: check-filter
 	dotnet test $(if $(FILTER),--filter "FullyQualifiedName~$(FILTER)",)
 
-# The golden only compiles the engine for .NET 10, so it misses code that .NET 7 does
-# not have. This compiles both, and is what CI runs beside it.
+# The library without the CLI and the tests, which is what CI compiles first.
 engine-build:
 	dotnet build src/HistoryEngine/HistoryEngine.csproj -c Release
 

@@ -57,8 +57,8 @@ CI only runs `make engine-build` and `make golden`. A green pull request does no
    - include every setting that affects the simulation in `ConfigHash`
 
    Read [docs/dev/determinism.md](docs/dev/determinism.md) before changing the engine.
-2. **The engine is built for .NET 7 and .NET 10, in C# 11.** In `src/HistoryEngine/`, use no newer syntax, no API newer
-   than .NET 7 and no `[GeneratedRegex]`. See [the limits](docs/dev/index.md#limits-on-engine-code).
+2. **The engine is built for .NET 10, in C# 14, on nothing but the base library.** A NuGet package in
+   `src/HistoryEngine/` could clash with the game or another mod.
 3. **Do not regenerate the golden just to make a check pass.** If `make golden` reports a change
    you did not intend, find the cause. If you did intend it, run `make fingerprint` in the same
    change and explain why history moved.
