@@ -33,7 +33,7 @@ export async function moorTowns(world: World, land: Land): Promise<Map<string, P
     const h = 2 * Math.ceil(FAR / PIXEL);
     const w = Math.min(512, 2 * Math.ceil(FAR / PIXEL / narrow));
     const [x0, y0] = [Math.floor((x / 100) * ROUND - w / 2), Math.floor((y / 200) * ROUND - h / 2)];
-    const { sea, wat } = await land.dig({ W: ROUND, x0, y0, w, h }, undefined, { order: 0 }) as { sea: Uint8Array; wat: Uint8Array };
+    const { sea, wat } = await land.waters({ W: ROUND, x0, y0, w, h }, undefined, { order: 1000 });
     return { w, h, x0, y0, narrow, sea, wat, x: (x / 100) * ROUND - x0, y: (y / 200) * ROUND - y0, pixel: PIXEL };
   }));
 

@@ -13,8 +13,6 @@ export interface TownGround {
   shore?: number;
 }
 
-interface Dug { h: Float32Array; sea: Uint8Array; wat: Uint8Array }
-
 const ROUND = 16384;
 const PIXEL = 40030 / ROUND;
 /** A port lies this low, so that the water of its plan meets the sea. */
@@ -38,11 +36,9 @@ export function groundAt(world: World, land: Land, town: Settlement, width: numb
     const across = Math.min(256, Math.round(down / Math.max(0.05, Math.sin((Math.PI * at.y) / 100))));
     const win = { W: ROUND, x0: Math.round((at.x / 100) * ROUND - across / 2), y0: Math.round((at.y / 200) * ROUND - down / 2), w: across, h: down };
     // Before the ground around it, which waits for this.
-    found = land.dig(win, undefined, { order: -1 }).then((dug) => {
-      const { h, sea, wat } = dug as Dug;
+    found = land.dig(win, undefined, { order: -1000 }).then(({ h, sea, wat, colours: pixels }) => {
       const [dry, wet]: number[][] = [[], []];
       sea.forEach((is, i) => { if (is) wet.push(i); else if (!wat[i]) dry.push(i); });
-      const pixels = land.paint?.(dug, win).getContext('2d')!.getImageData(0, 0, win.w, win.h).data;
       const mean = (of: number[]) => '#' + [0, 1, 2].map((c) =>
         Math.round(of.reduce((sum, i) => sum + pixels![4 * i + c], 0) / of.length).toString(16).padStart(2, '0')).join('');
       // On the higher ground there is, so that the town looks out from a terrace and not up from a pit.

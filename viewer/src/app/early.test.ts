@@ -73,10 +73,10 @@ test('meetings are held while there is somebody to come', () => {
 
 test('places under the finer water are moved to dry ground', async () => {
   const early = { groups: [{ id: 0, culture: 0, life: 'Farming' as const, fromYear: 1, stays: [{ year: 1, x: 0.5, z: 0.5, people: 9 }] }], meetings: [] };
-  const dig = async ({ x0, w, h }: { x0: number; w: number; h: number }) => ({
+  const waters = async ({ x0, w, h }: { x0: number; w: number; h: number }) => ({
     sea: Uint8Array.from({ length: w * h }, (_, i) => Number(x0 + (i % w) < 2050)), wat: new Uint8Array(w * h),
   });
-  const moved = await drySpots(world(), { dig } as never, early);
+  const moved = await drySpots(world(), { waters } as never, early);
   const at = moved.get(spot(50, 50))!;
   assert.ok(at.x > (2050 / 4096) * 100 && at.x < 50.2, String(at.x));
 });

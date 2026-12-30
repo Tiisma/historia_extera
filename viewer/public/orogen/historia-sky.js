@@ -150,9 +150,7 @@ export function skyOver(renderer, camera, shared, radius) {
         }`, { ...shared, ...seen }, { depthTest: false, depthWrite: false });
 
     // Weather for the whole planet, drawn once when clouds are first wanted: bands of it, drawn out along the winds.
-    const weather = () => {
-        const map = new THREE.WebGLRenderTarget(CLOUDS, CLOUDS / 2, { depthBuffer: false, wrapS: THREE.RepeatWrapping });
-        const scene = screen(across, `${NOISE} varying vec2 vPlace;
+    const weather = screen(across, `${NOISE} varying vec2 vPlace;
             void main() {
                 float lon = (vPlace.x - 0.5) * 6.2831853, lat = (vPlace.y - 0.5) * 3.14159265;
                 vec3 up = vec3(cos(lat) * cos(lon), sin(lat), -cos(lat) * sin(lon));
@@ -162,11 +160,11 @@ export function skyOver(renderer, camera, shared, radius) {
                 float bands = 0.05 * cos(lat * 2.0) * exp(-pow(lat / 0.12, 2.0)) + 0.045 * exp(-pow((abs(lat) - 0.95) / 0.25, 2.0)) - 0.05 * exp(-pow((abs(lat) - 0.42) / 0.16, 2.0));
                 gl_FragColor = vec4(vec3(clamp((cover + bands - 0.5) * 2.6 + 0.42, 0.0, 1.0)), 1.0);
             }`, {}, { depthTest: false, depthWrite: false });
+    const forecast = () => {
+        const map = new THREE.WebGLRenderTarget(CLOUDS, CLOUDS / 2, { depthBuffer: false, wrapS: THREE.RepeatWrapping });
         renderer.setRenderTarget(map);
-        renderer.render(scene, flat);
+        renderer.render(weather, flat);
         renderer.setRenderTarget(null);
-        scene.children[0].geometry.dispose();
-        scene.children[0].material.dispose();
         return map.texture;
     };
 
@@ -280,10 +278,13 @@ export function skyOver(renderer, camera, shared, radius) {
             scene.overrideMaterial = null;
             return false;
         },
+        /** All it draws with, to be made ready before it is needed. */
+        scenes: () => [air, weather, clouds],
+        casting,
         behind() { renderer.render(air, flat); },
         before() {
             if (!shared.uCloudy.value) return;
-            shared.uClouds.value ??= weather();
+            shared.uClouds.value ??= forecast();
             renderer.render(clouds, flat);
         },
         state: () => ({ hour, clouds: Boolean(shared.uCloudy.value), sun: sun.toArray().map(c => Math.round(c * 100) / 100) }),

@@ -127,6 +127,8 @@ export function townsOver(scene, shared, radius, frameAt) {
             }
             return changes;
         },
+        /** What they are drawn with, to be made ready before there is one. */
+        materials: () => Object.values(materials(null, 0, 0)),
         get count() { return standing.size; },
     };
 }

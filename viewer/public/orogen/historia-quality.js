@@ -9,8 +9,8 @@
  */
 export const LEVELS = {
     high: { pixels: 1.5, moving: 1, shades: 2048, soft: true, folds: 6, tiles: 130, keep: 260, painted: 512, paintMs: 14 },
-    medium: { pixels: 1.25, moving: 0.75, shades: 1024, soft: true, folds: 3, tiles: 90, keep: 170, painted: 512, paintMs: 10 },
-    low: { pixels: 1, moving: 0.6, shades: 1024, soft: false, folds: 0, tiles: 56, keep: 100, painted: 256, paintMs: 7 },
+    medium: { pixels: 1.25, moving: 0.6, shades: 1024, soft: true, folds: 3, tiles: 90, keep: 170, painted: 512, paintMs: 10 },
+    low: { pixels: 1, moving: 0.55, shades: 1024, soft: false, folds: 0, tiles: 56, keep: 100, painted: 256, paintMs: 7 },
 };
 const ORDER = ['high', 'medium', 'low'];
 const KEY = 'historia-extera.quality.found';

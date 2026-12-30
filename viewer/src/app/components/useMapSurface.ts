@@ -8,6 +8,7 @@ import type { PlanetTerrain } from '../evolution/terrain';
 import type { DecodedRaster, World } from '../store';
 import { alongGround, linesOf, waysOf, type Stretch } from '../ways.ts';
 import { BIOME_ORDER } from '../types';
+import { orogen } from '../orogen.ts';
 import { moor, moorTowns } from '../mooring.ts';
 import { terrainCanvas, type GroundLayer } from '../terrainCanvas';
 
@@ -16,9 +17,6 @@ interface Painter {
   savedRaster(file: Blob, signal: AbortSignal): Promise<PlanetRaster>;
 }
 
-const orogen = (file: string) => import(
-  /* @vite-ignore */ new URL(import.meta.env.BASE_URL + 'orogen/' + file, location.href).href
-);
 const painter = (): Promise<Painter> => orogen('historia-relief.js');
 
 /** The ways the ground is drawn: by what grows there, by its height, and as seen from space. */
