@@ -1,4 +1,4 @@
-import { translateIn, translationTree } from './translations.ts';
+import { translateIn, translationTree, whenLanguageComes } from './translations.ts';
 
 /**
  * French wording for phrases and names the engine composes in English.
@@ -30,12 +30,17 @@ function group(name: string): Tree {
 /** Nouns that head a translated name, with their gender: `Bataille` → `f`. */
 const genders = new Map<string, string>();
 const nouns = new Map<string, string>();
-for (const [english, entry] of Object.entries(translationTree('fr', 'names'))) {
-  if (typeof entry !== 'string') continue;
-  const [french, gender] = entry.split('|');
-  nouns.set(english, french);
-  genders.set(french, gender);
+function learn() {
+  patterns.clear();
+  for (const [english, entry] of Object.entries(translationTree('fr', 'names'))) {
+    if (typeof entry !== 'string') continue;
+    const [french, gender] = entry.split('|');
+    nouns.set(english, french);
+    genders.set(french, gender);
+  }
 }
+learn();
+whenLanguageComes(learn);
 
 /** Realms that an author named after a whole people: "l’armée des Tobbins". */
 const peoples = new Set<string>();
