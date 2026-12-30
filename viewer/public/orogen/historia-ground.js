@@ -5,33 +5,9 @@
 // near one agree, and the same relief always gives the same ground. It is drawing, and the chronicle knows nothing of it.
 
 import { factsOf, skinOf } from './historia-satellite.js';
+import { noiseOver } from './historia-noise.js';
 
 const RADIUS = 6371;
-const hash = (x, y, z, s) => {
-    let h = Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(z, 0xcb1ab31f) ^ s;
-    h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d);
-    h = Math.imul(h ^ h >>> 12, 0x297a2d39);
-    return h ^ h >>> 15;
-};
-
-// The slope a corner of the lattice gives the noise, by ten of its hash's bits a direction.
-const slope = (h, x, y, z) => ((h & 1023) - 511.5) * x + ((h >>> 10 & 1023) - 511.5) * y + ((h >>> 20 & 1023) - 511.5) * z;
-
-/** Smooth noise in space, about -1 to 1, with features about one unit wide. Turned, so that no grain follows the parallels. */
-export function noise(X, Y, Z, seed) {
-    const x = 0.36 * X + 0.48 * Y - 0.8 * Z, y = -0.8 * X + 0.6 * Y, z = 0.48 * X + 0.64 * Y + 0.6 * Z;
-    const s = Math.imul(seed, 0x9e3779b1), i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
-    const a = x - i, b = y - j, c = z - k;
-    const u = a * a * a * (a * (a * 6 - 15) + 10), v = b * b * b * (b * (b * 6 - 15) + 10), w = c * c * c * (c * (c * 6 - 15) + 10);
-    const n0 = slope(hash(i, j, k, s), a, b, c), n1 = slope(hash(i + 1, j, k, s), a - 1, b, c);
-    const n2 = slope(hash(i, j + 1, k, s), a, b - 1, c), n3 = slope(hash(i + 1, j + 1, k, s), a - 1, b - 1, c);
-    const n4 = slope(hash(i, j, k + 1, s), a, b, c - 1), n5 = slope(hash(i + 1, j, k + 1, s), a - 1, b, c - 1);
-    const n6 = slope(hash(i, j + 1, k + 1, s), a, b - 1, c - 1), n7 = slope(hash(i + 1, j + 1, k + 1, s), a - 1, b - 1, c - 1);
-    const y0 = n0 + (n1 - n0) * u, y1 = n2 + (n3 - n2) * u, y2 = n4 + (n5 - n4) * u, y3 = n6 + (n7 - n6) * u;
-    const z0 = y0 + (y1 - y0) * v, z1 = y2 + (y3 - y2) * v;
-    return (z0 + (z1 - z0) * w) / 330;
-}
-
 /** The weights of a cubic B-spline over four samples: no overshoot, and no creases for the light to find. */
 function spline(t, out) {
     const u = 1 - t, t2 = t * t, t3 = t2 * t;
@@ -154,7 +130,8 @@ const ease = (from, to, x) => { const t = Math.min(1, Math.max(0, (x - from) / (
  *     are then twice as wide as its rows are tall. With `cover` { w, h, kind }, a biome of BIOME_ORDER for each place, water
  *     already given to the land beside it, and `rivers`, five numbers a stretch: both ends as fractions, and its size to 1.
  * @returns a function that draws a window: `W` the width of the planet it is part of, then its first column and row and its
- *     size. Heights are in kilometres. `kind` is 0 on water. With `skin`, the window has its colours from space too.
+ *     size. Heights are in kilometres. `kind` is 0 on water. With `skin`, the window has its colours from space too. With
+ *     `waters`, only what is sea or lake is found, which is much sooner done, and the land has neither height nor kind.
  */
 export function groundOf(relief, seed = 7) {
     const { w, h, heightM, ocean, water, cover, rivers } = relief;
@@ -171,7 +148,8 @@ export function groundOf(relief, seed = 7) {
     const wx = new Float32Array(4), wy = new Float32Array(4), cx = [0, 0, 0, 0], cy = [0, 0, 0, 0];
     const votes = new Float32Array(4), ballots = [0, 0, 0, 0], sky = [0, 0], bank = [0, 0, 0];
 
-    return ({ W, x0, y0, w: wide, h: tall, skin = false }) => {
+    return win => {
+        const { W, x0, y0, w: wide, h: tall, skin = false, waters = false } = win;
         const H = W / 2, count = wide * tall, pixelKm = 2 * Math.PI * RADIUS / W;
         /** @type {{ h: Float32Array, sea: Uint8Array, wat: Uint8Array, kind: Uint8Array, skin?: Uint8ClampedArray }} */
         const out = { h: new Float32Array(count), sea: new Uint8Array(count), wat: new Uint8Array(count), kind: new Uint8Array(count) };
@@ -179,33 +157,20 @@ export function groundOf(relief, seed = 7) {
         /** Whether waves this long can be seen, from 0 to 1. */
         const seen = km => ease(1.8, 3.6, km / pixelKm);
         // Every noise below is a list of [waves to a kilometre or cell, height], cut where the pixels end.
-        const octaves = (km, height, longer, lower) => {
+        const octaves = (km, height, longer, lower, first) => {
             const list = [];
-            for (let share = 1; seen(km) > 0 && list.length < 12; km /= longer, share *= lower) list.push([1 / km, height * share * seen(km)]);
+            for (let share = 1; seen(km) > 0 && list.length < 12; km /= longer, share *= lower) list.push([1 / km, height * share * seen(km), seed + first + list.length]);
             return list;
         };
-        const cellKm = Math.PI * RADIUS / h;
-        const drifts = octaves(cellKm / 0.8, 0.42, 2.3, 0.58), bends = octaves(260, 0.55, 2.3, 0.62), edges = octaves(cellKm / 6.3, 0.12, 2.2, 0.6);
-        const ranges = octaves(190, 0.5, 2.07, 0.55), hills = octaves(95, 1, 2.1, 0.52), swells = octaves(420, 0.16, 2.2, 0.55);
-        const whims = octaves(210, 1.5, 2.2, 0.55);
-        const crests = [[44, 170, 80], [13, 45, 81], [3.6, 12, 82]].map(([km, high, s]) => [km, high * seen(km), s]).filter(([, high]) => high > 0);
-        const sum = (list, X, Y, Z, s) => {
-            let total = 0;
-            for (let q = 0; q < list.length; q++) { const [f, high] = list[q]; total += high * noise(X * f, Y * f, Z * f, s + q); }
-            return total;
-        };
-        /** Crests where the noise turns, and spurs only on what already stands high. About -0.4 to 0.6. */
-        const ridged = (X, Y, Z) => {
-            let total = 0, above = 1;
-            for (let q = 0; q < ranges.length; q++) {
-                const [f, high] = ranges[q];
-                let crest = 1 - Math.min(1, 1.7 * Math.abs(noise(X * f, Y * f, Z * f, seed + 30 + q)));
-                crest *= crest;
-                total += high * above * (crest - 0.38);
-                above = Math.min(1, 0.25 + 1.4 * crest);
-            }
-            return total;
-        };
+        const cellKm = Math.PI * RADIUS / h, shores = noiseOver(win, RADIUS), lands = noiseOver(win, RADIUS), deep = noiseOver(win, RADIUS);
+        const driftX = shores.total(octaves(cellKm / 0.8, 0.42, 2.3, 0.58, 0)), driftY = shores.total(octaves(cellKm / 0.8, 0.42, 2.3, 0.58, 10));
+        const bendX = lands.total(octaves(260, 0.55, 2.3, 0.62, 100)), bendY = lands.total(octaves(260, 0.55, 2.3, 0.62, 110)), edges = shores.total(octaves(cellKm / 6.3, 0.12, 2.2, 0.6, 20));
+        // Ranges are bent a little, so that none is a straight line.
+        const ranges = lands.ridged(octaves(190, 0.5, 2.07, 0.55, 30), [[1 / 150, 38, seed + 40]]), hills = lands.total(octaves(95, 1, 2.1, 0.52, 50));
+        const swells = deep.total(octaves(420, 0.16, 2.2, 0.55, 90)), whims = lands.total(octaves(210, 1.5, 2.2, 0.55, 60));
+        const banking = lands.total([[1 / 30, 1, seed + 61]]), dunes = lands.total([[1 / 330, 1, seed + 70]]);
+        const crests = [[44, 170, 80], [13, 45, 81], [3.6, 12, 82]].filter(([km]) => seen(km) > 0)
+            .map(([km, high, s]) => ({ km, high: high * seen(km), wide: lands.total([[1 / km / 3, 1, seed + s]]), fine: lands.total([[1 / km, 1, seed + s + 5]]) }));
 
         const columns = new Int32Array(4 * wide), shares = new Float32Array(4 * wide), samples = new Int32Array(wide);
         const cos = new Float64Array(wide), sin = new Float64Array(wide), depths = new Float32Array(w);
@@ -225,6 +190,11 @@ export function groundOf(relief, seed = 7) {
             for (let q = 0; q < 4; q++) cy[q] = clamp(row - 1 + q);
             for (let i = 0; i < w; i++)
                 depths[i] = wy[0] * heightM[cy[0] + i] + wy[1] * heightM[cy[1] + i] + wy[2] * heightM[cy[2] + i] + wy[3] * heightM[cy[3] + i];
+            // What a row has none of is not made ready for it.
+            let shore = row < 0, sea = false, dry = false;
+            if (row >= 0) for (let i = 0; i < wide; i++) if (open[beneath + samples[i]]) sea = true; else shore = true;
+            if (sea) deep.row(y);
+            if (shore) shores.row(y);
             for (let i = 0; i < wide; i++) {
                 const at = r * wide + i, X = cos[i] * ring, Y = sin[i] * ring;
                 // Out at sea nothing wanders. Above the first row's middle there is no cell to ask, and the slower way does.
@@ -232,11 +202,11 @@ export function groundOf(relief, seed = 7) {
                     const c = 4 * i, metres = shares[c] * depths[columns[c]] + shares[c + 1] * depths[columns[c + 1]]
                         + shares[c + 2] * depths[columns[c + 2]] + shares[c + 3] * depths[columns[c + 3]];
                     out.sea[at] = 1;
-                    out.h[at] = Math.min(-1, metres * (1 + sum(swells, X, Y, Z, seed + 90))) / 1000;
+                    out.h[at] = Math.min(-1, metres * (1 + swells(i, X, Y, Z))) / 1000;
                     if (skin) facts.warm[at] = warmthAt(i, r);
                     continue;
                 }
-                const u = (x0 + i + 0.5) / W * w - 0.5 + sum(drifts, X, Y, Z, seed) * w / (2 * h), v = v0 + sum(drifts, X, Y, Z, seed + 10);
+                const u = (x0 + i + 0.5) / W * w - 0.5 + driftX(i, X, Y, Z) * w / (2 * h), v = v0 + driftY(i, X, Y, Z);
                 const left = Math.floor(u), top = Math.floor(v), fx = u - left, fy = v - top;
                 spline(fx, wx);
                 spline(fy, wy);
@@ -246,7 +216,7 @@ export function groundOf(relief, seed = 7) {
                     + wx[2] * heightM[cy[q] + cx[2]] + wx[3] * heightM[cy[q] + cx[3]]);
                 const a = cy[1] + cx[1], b = cy[1] + cx[2], c = cy[2] + cx[1], d = cy[2] + cx[2];
                 const mix = field => (1 - fy) * ((1 - fx) * field[a] + fx * field[b]) + fy * ((1 - fx) * field[c] + fx * field[d]);
-                const edge = 0.5 + sum(edges, X, Y, Z, seed + 20), wet = mix(ocean);
+                const edge = 0.5 + edges(i, X, Y, Z), wet = mix(ocean);
                 if (skin) facts.shore[at] = Math.abs(wet - edge);
                 if (wet >= edge) {
                     out.sea[at] = 1;
@@ -263,20 +233,22 @@ export function groundOf(relief, seed = 7) {
                     continue;
                 }
 
+                if (waters) continue;
+                if (!dry) { lands.row(y); dry = true; }
                 const range = Math.min(2600, mix(rough));
                 riverAt((x0 + i + 0.5) / W, (y + 0.5) / H);
                 const [far, large, broad] = bank, reach = 18 + 45 * Math.sqrt(broad), valley = far < reach ? ease(0, 1, far / reach) : 1;
-                // Bent a little, so that no range is a straight line. Rivers keep a floor, and low ground stays low.
-                const sway = 38 * noise(X / 150, Y / 150, Z / 150, seed + 40), room = (0.12 + 0.88 * valley) * ease(-150, 500, base);
-                let rise = (100 + 0.03 * base + 0.12 * range) * sum(hills, X, Y, Z, seed + 50);
-                if (range > 60) rise += 1.25 * range * ridged(X + sway, Y - sway, Z + sway);
+                // Rivers keep a floor, and low ground stays low.
+                const room = (0.12 + 0.88 * valley) * ease(-150, 500, base);
+                let rise = (100 + 0.03 * base + 0.12 * range) * hills(i, X, Y, Z);
+                if (range > 60) rise += 1.25 * range * ranges(i, X, Y, Z);
                 let metres = base + room * rise;
                 if (valley < 1) metres -= (1 - valley) * Math.min(0.45 * base, 40 + 0.3 * range);
 
-                const biome = biomeAt(X, Y, Z, (x0 + i + 0.5) / W, (y + 0.5) / H), whim = sum(whims, X, Y, Z, seed + 60);
+                const biome = biomeAt(i, X, Y, Z, (x0 + i + 0.5) / W, (y + 0.5) / H), whim = whims(i, X, Y, Z);
                 let kind = countryOf(biome, sky[0] - 0.0065 * (metres - base), sky[1], metres, range, whim);
                 if (skin) {
-                    const banks = (3 + 13 * Math.sqrt(large)) * (1 + 0.6 * noise(X / 30, Y / 30, Z / 30, seed + 61));
+                    const banks = (3 + 13 * Math.sqrt(large)) * (1 + 0.6 * banking(i, X, Y, Z));
                     facts.warm[at] = sky[0] - 0.0065 * (metres - base);
                     facts.rain[at] = sky[1];
                     facts.bank[at] = large > 0.005 ? 1 - ease(0.35 * banks, 1.3 * banks, far) : 0;
@@ -287,12 +259,12 @@ export function groundOf(relief, seed = 7) {
                     }
                 }
                 // Great rivers keep their banks green through dry country.
-                if (DRY.has(kind) && large > 0.02 && far < (6 + 16 * Math.sqrt(large)) * (1 + 0.6 * noise(X / 30, Y / 30, Z / 30, seed + 61))) kind = GRASSLAND;
+                if (DRY.has(kind) && large > 0.02 && far < (6 + 16 * Math.sqrt(large)) * (1 + 0.6 * banking(i, X, Y, Z))) kind = GRASSLAND;
                 if (kind === DESERT && range < 900) {
                     // Fields of dunes with bare ground between them, their crests across a wind that hardly turns.
-                    const field = room * ease(-0.25, 0.2, noise(X / 330, Y / 330, Z / 330, seed + 70)) * (1 - range / 900);
-                    if (field > 0) for (const [km, high, s] of crests) {
-                        const phase = (Z + 0.25 * Y) / km + 1.5 * noise(X / km / 3, Y / km / 3, Z / km / 3, seed + s) + 0.5 * noise(X / km, Y / km, Z / km, seed + s + 5);
+                    const field = room * ease(-0.25, 0.2, dunes(i, X, Y, Z)) * (1 - range / 900);
+                    if (field > 0) for (const { km, high, wide, fine } of crests) {
+                        const phase = (Z + 0.25 * Y) / km + 1.5 * wide(i, X, Y, Z) + 0.5 * fine(i, X, Y, Z);
                         const share = phase - Math.floor(phase), up = share < 0.72 ? share / 0.72 : (1 - share) / 0.28;
                         metres += field * high * (up * (0.45 + 0.55 * up) - 0.3);
                     }
@@ -301,7 +273,7 @@ export function groundOf(relief, seed = 7) {
                 out.h[at] = Math.max(1, metres) / 1000;
             }
         }
-        if (skin) out.skin = skinOf(out, { W, x0, y0, w: wide, h: tall }, facts, noise, seed, RADIUS);
+        if (skin) out.skin = skinOf(out, { W, x0, y0, w: wide, h: tall }, facts, seed, RADIUS);
         return out;
 
         /** The usual warmth around a place of the window, for its water. */
@@ -323,8 +295,8 @@ export function groundOf(relief, seed = 7) {
         }
 
         /** The biome that weighs most around a place, its borders bent by the noise. Fills `sky` with its warmth and rain. */
-        function biomeAt(X, Y, Z, u, v) {
-            const x = u * cover.w - 0.5 + sum(bends, X, Y, Z, seed + 100) * cover.w / (2 * cover.h), y = v * cover.h - 0.5 + sum(bends, X, Y, Z, seed + 110);
+        function biomeAt(column, X, Y, Z, u, v) {
+            const x = u * cover.w - 0.5 + bendX(column, X, Y, Z) * cover.w / (2 * cover.h), y = v * cover.h - 0.5 + bendY(column, X, Y, Z);
             const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
             let best = 0;
             sky[0] = sky[1] = 0;
@@ -340,15 +312,5 @@ export function groundOf(relief, seed = 7) {
             for (let q = 1; q < 4; q++) if (votes[q] > votes[best]) best = q;
             return ballots[best];
         }
-    };
-}
-
-// As a worker: the relief once, then windows.
-if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
-    let ground;
-    self.onmessage = ({ data }) => {
-        if (data.relief) { ground = groundOf(data.relief); return; }
-        const out = ground(data.win);
-        self.postMessage(out, Object.values(out).map(field => field.buffer));
     };
 }

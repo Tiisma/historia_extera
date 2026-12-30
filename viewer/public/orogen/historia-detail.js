@@ -1,30 +1,29 @@
 // Historia Extera · World Orogen (GPL-3.0). Paints the ground of historia-ground.js: the whole planet once, and tiles of
 // what the reader looks at closely, kept and laid by Orogen's own DetailTiles and TileLayers.
 import { DetailTiles, SLOT, TILE } from './v2/js/evolution/detail-view.js';
-import { heightLutOf } from './v2/js/evolution/looks.js';
-import { paintWindow } from './v2/js/evolution/finish-view.js';
+import { fromSpace } from './historia-looks.js';
 import { tilesFor } from './historia-ways.js';
 
 export const WIDTH = 4096, HEIGHT = WIDTH / 2;
 const SEA = 2048, IDLE_MS = 30_000;
-const WATER = [30, 60, 110], LAKE = [46, 110, 170];
+/** What nobody looks at yet, but will be asked for. */
+const LATER = 1e6;
 
-/** Workers that each hold one relief and draw windows of it, the nearest to the reader first. They go when left idle. */
+/** Workers that each hold one relief and draw and paint windows of it, the first in order first. They go when left idle. */
 class Diggers {
-    constructor(relief) {
-        this.relief = relief;
-        this.most = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 2));
+    constructor(relief, palette) {
+        this.held = { relief, palette };
+        // One for each whole core, which most processors count twice. More of them only get in each other's way.
+        this.most = Math.max(1, Math.min(8, Math.round((navigator.hardwareConcurrency || 4) / 2)));
         this.waiting = [];
         this.idle = [];
         this.busy = new Set();
     }
 
-    // What DetailTiles asks of a service.
-    source() { return null; }
-
-    run(_, win, signal, ticket = null) {
+    /** One of the jobs of historia-digger.js. Those without a place in the order come last. */
+    run(job, win, { signal, ticket = null, ...more } = {}) {
         return new Promise((resolve, reject) => {
-            this.waiting.push({ win, signal, ticket, resolve, reject });
+            this.waiting.push({ asked: { job, win, ...more }, signal, ticket, resolve, reject });
             this.next();
         });
     }
@@ -43,14 +42,18 @@ class Diggers {
                 continue;
             }
             this.busy.add(worker);
-            worker.onmessage = ({ data }) => { this.done(worker); job.resolve(data); this.next(); };
+            worker.onmessage = ({ data: { out, failed } }) => {
+                this.done(worker);
+                if (out) job.resolve(out); else job.reject(new Error(failed));
+                this.next();
+            };
             worker.onerror = event => {
                 this.busy.delete(worker);
                 worker.terminate();
                 job.reject(new Error(event.message || 'The ground worker stopped'));
                 this.next();
             };
-            worker.postMessage({ win: job.win });
+            worker.postMessage(job.asked);
         }
         if (!this.busy.size) this.rest = setTimeout(() => { for (const worker of this.idle.splice(0)) worker.terminate(); }, IDLE_MS);
     }
@@ -58,47 +61,11 @@ class Diggers {
     done(worker) { this.busy.delete(worker); this.idle.push(worker); }
 
     hire() {
-        const worker = new Worker(new URL('./historia-ground.js', import.meta.url), { type: 'module' });
-        worker.postMessage({ relief: this.relief });
+        const worker = new Worker(new URL('./historia-digger.js', import.meta.url), { type: 'module' });
+        worker.postMessage(this.held);
         return worker;
     }
 }
-
-// Wide pixels level the slopes that lie within them. The light makes up for some of it.
-const steeper = W => 14 * (W / 4096) ** -0.35 + 6;
-
-/**
- * The ways to see the ground: by height, or by country or as from space, under a sun in the north-west and with a dark sea.
- * @returns what paintWindow takes, for a planet `W` wide and the window it paints
- */
-const LOOKS = {
-    relief: () => () => ({ exaggeration: 20, lakes: true }),
-    country: palette => ({ kind }, { W, x0, y0, w }) => ({
-        exaggeration: steeper(W),
-        lakes: true,
-        colorAt(out, o, x, y, wet, light, _, km, lake) {
-            const colour = wet ? WATER : lake ? LAKE : palette[kind[(y - y0) * w + ((x - x0) % W + W) % W] - 1];
-            // Shelves are lighter than the deep, and the floor barely shows.
-            const shade = lake ? 1 : wet ? (1 + 0.5 * Math.max(-1, km / 3)) * (0.7 + 0.3 * light) : Math.max(0.42, light);
-            for (let c = 0; c < 3; c++) out[o + c] = Math.min(255, colour[c] * shade);
-            out[o + 3] = 255;
-        },
-    }),
-    satellite: () => ({ skin }, { W, x0, y0, w }) => ({
-        exaggeration: steeper(W),
-        lakes: true,
-        colorAt(out, o, x, y, wet, light, _, km, lake) {
-            const at = 3 * ((y - y0) * w + ((x - x0) % W + W) % W), shade = wet || lake ? 1 : 0.25 + 0.82 * light;
-            for (let c = 0; c < 3; c++) out[o + c] = Math.min(255, skin[at + c] * shade);
-            out[o + 3] = 255;
-        },
-    }),
-};
-/** Diggers that also ask for what a look needs: its colours from space. */
-const diggersFor = (name, diggers) => name !== 'satellite' ? diggers : {
-    source: () => null,
-    run: (moment, win, signal, ticket) => diggers.run(moment, { ...win, skin: true }, signal, ticket),
-};
 
 /**
  * @param relief what historia-ground.js draws from
@@ -106,31 +73,37 @@ const diggersFor = (name, diggers) => name !== 'satellite' ? diggers : {
  * @returns {{ show(name: 'relief' | 'country' | 'satellite', signal?: AbortSignal): Promise<object>, borders(squares: object): Promise<object> }}
  */
 export function detailed(relief, palette) {
-    const diggers = new Diggers(relief), lut = heightLutOf('relief'), shown = new Map();
+    const diggers = new Diggers(relief, palette), shown = new Map();
     let land;
     return {
         async show(name, signal) {
-            if (!shown.has(name)) {
-                const look = LOOKS[name](palette), own = diggersFor(name, diggers);
-                const { surface, sea, ground } = await whole(own, lut, look, signal);
+            const known = shown.get(name);
+            if (known) return known;
+            // The borders are found on the ground of this one, so once begun it is always finished, and only once.
+            const always = name === 'country', drawn = whole(diggers, name, always ? undefined : signal).then(({ surface, sea, ground }) => {
                 land ??= ground;
-                shown.set(name, { surface, sea, fine: tilesOf(relief, own, lut, look) });
+                return { surface, sea, fine: tilesOf(relief, diggers, name) };
+            });
+            if (always) {
+                shown.set(name, drawn);
+                drawn.catch(() => shown.delete(name));
+                return drawn;
             }
-            return shown.get(name);
+            const picture = await drawn;
+            shown.set(name, picture);
+            return picture;
         },
-        /** Windows of the ground for historia-land.js, and their pictures without any light, unless the look is another layer's. */
-        land(name) {
-            const look = name && LOOKS[name](palette), own = diggersFor(name, diggers);
+        /** Windows of the ground for historia-land.js and for the towns, in the colours of a look unless it is another layer's. */
+        land(look) {
+            const of = win => ({ ...win, skin: fromSpace(look) });
             return {
-                space: name === 'satellite',
-                dig: (win, signal, ticket) => own.run(null, win, signal, ticket),
-                paint: look && ((ground, win) => {
-                    const picture = Object.assign(document.createElement('canvas'), { width: win.w, height: win.h });
-                    const pixels = new ImageData(win.w, win.h);
-                    paintWindow(ground, win, pixels.data, lut, { ...look(ground, win), shaded: false });
-                    picture.getContext('2d').putImageData(pixels, 0, 0);
-                    return picture;
-                }),
+                space: fromSpace(look),
+                /** Heights, waters and kinds, and with a look the `colours` without any light. */
+                dig: (win, signal, ticket) => diggers.run('ground', of(win), { signal, ticket, look }),
+                /** Only what is sea and lake. */
+                waters: (win, signal, ticket) => diggers.run('ground', { ...win, waters: true }, { signal, ticket }),
+                /** A tile as historia-land.js lays it: { high, slopes, picture }, level where a town stands. */
+                tile: (win, towns, signal, ticket) => diggers.run('land', of(win), { signal, ticket, look, towns }),
             };
         },
         /** The shapes historia-borders.js gives the squares of the chronicle. */
@@ -140,7 +113,7 @@ export function detailed(relief, palette) {
         },
         /** The lines historia-ways.js finds for the ways of the chronicle, which are given in the order they were first used. */
         async ways(lines, towns) {
-            const tiles = await Promise.all(tilesFor(lines).map(async win => [win.key, await diggers.run(null, win)]));
+            const tiles = await Promise.all(tilesFor(lines).map(async win => [win.key, await diggers.run('ground', win)]));
             return once('./historia-ways.js', { tiles, lines, towns, rivers: relief.rivers ?? new Float32Array() },
                 tiles.flatMap(([, tile]) => Object.values(tile).map(field => field.buffer)));
         },
@@ -158,26 +131,22 @@ function once(file, message, moved = []) {
 }
 
 /** The planet painted band by band as its ground arrives, its sea for the sun's glint, and the ground borders follow. */
-async function whole(diggers, lut, look, signal) {
+async function whole(diggers, look, signal) {
     const sheet = (width) => Object.assign(document.createElement('canvas'), { width, height: width / 2 });
-    const surface = sheet(WIDTH), sea = sheet(SEA), ctx = surface.getContext('2d'), rows = 64, step = WIDTH / SEA;
+    const surface = sheet(WIDTH), sea = sheet(SEA), ctx = surface.getContext('2d'), rows = 32, step = WIDTH / SEA;
     const mask = new ImageData(SEA, SEA / 2), coast = new Uint8Array(WIDTH * HEIGHT);
     const half = { w: SEA, h: SEA / 2, km: new Float32Array(SEA * SEA / 2), sea: new Uint8Array(SEA * SEA / 2) };
     await Promise.all(Array.from({ length: HEIGHT / rows }, async (_, band) => {
         // A row more on either side for the slopes.
-        const win = { W: WIDTH, x0: 0, y0: band * rows - 1, w: WIDTH, h: rows + 2 };
-        const ground = await diggers.run(null, win, signal);
-        const part = new ImageData(WIDTH, rows + 2);
-        paintWindow(ground, win, part.data, lut, look(ground, win));
-        ctx.putImageData(part, 0, win.y0, 0, 1, WIDTH, rows);
-        coast.set(ground.sea.subarray(WIDTH, WIDTH * (rows + 1)), band * rows * WIDTH);
-        for (let y = 0; y < rows; y += step) for (let x = 0; x < SEA; x++) {
-            const at = (y + 1) * WIDTH + x * step, to = (band * rows + y) / step * SEA + x, o = 4 * to;
-            half.km[to] = ground.h[at];
-            half.sea[to] = ground.sea[at];
-            mask.data[o] = mask.data[o + 1] = mask.data[o + 2] = ground.sea[at] || ground.wat[at] ? 255 : 0;
-            mask.data[o + 3] = 255;
-        }
+        const win = { W: WIDTH, x0: 0, y0: band * rows - 1, w: WIDTH, h: rows + 2, skin: fromSpace(look) };
+        const part = await diggers.run('band', win, { signal, look, step, ticket: { order: LATER + band } });
+        ctx.drawImage(part.picture, 0, band * rows);
+        part.picture.close();
+        coast.set(part.coast, band * rows * WIDTH);
+        const to = band * rows / step * SEA;
+        half.km.set(part.km, to);
+        half.sea.set(part.sea, to);
+        mask.data.set(part.glint, 4 * to);
     }));
     signal?.throwIfAborted();
     sea.getContext('2d').putImageData(mask, 0, 0);
@@ -185,9 +154,13 @@ async function whole(diggers, lut, look, signal) {
 }
 
 /** The ground in tiles, painted one way. */
-function tilesOf(moment, diggers, lut, look) {
-    const tiles = new DetailTiles(diggers, { keep: 260, most: 120, maxLevel: 9, maxSpan: 15 });
-    let shown;
+function tilesOf(moment, diggers, look) {
+    // What DetailTiles asks of a service.
+    const service = {
+        source: () => null,
+        run: (_, win, signal, ticket) => diggers.run('tile', { ...win, skin: fromSpace(look) }, { signal, ticket, look }),
+    };
+    const tiles = new DetailTiles(service, { keep: 260, most: 120, maxLevel: 9, maxSpan: 15 });
     return {
         tiles,
         /** Ask for the tiles of a view: its places as [longitude, latitude] or null, and its height in device pixels. */
@@ -197,13 +170,10 @@ function tilesOf(moment, diggers, lut, look) {
         /** A drawn tile as a canvas of SLOT pixels: the tile, and one pixel of its neighbours all round. */
         paint(tile) {
             if (tile.canvas) return tile.canvas;
-            const { win } = tile;
-            if (shown?.width !== win.w) shown = new ImageData(win.w, win.h);
-            paintWindow(tile.data, win, shown.data, lut, look(tile.data, win));
-            const canvas = document.createElement('canvas');
+            const canvas = document.createElement('canvas'), { picture } = tile.data;
             canvas.width = canvas.height = SLOT;
-            canvas.getContext('2d').putImageData(shown, -1, -1);
-            tile.data = { painted: true };        // the heights are done with
+            canvas.getContext('2d').drawImage(picture, 0, 0);
+            picture.close();
             return tile.canvas = canvas;
         },
         /** Every painted tile up to the level the view asks for, coarse ones first, so that finer ones cover them. */

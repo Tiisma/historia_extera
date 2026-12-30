@@ -65,6 +65,8 @@ export function campsOver(scene, shared, radius, frameAt) {
     }
 
     return {
+        /** What they are drawn with, to be made ready before there is one. */
+        materials: [material, glow],
         show(camps) {
             const wanted = new Map(camps.map(camp => [camp.id, camp]));
             for (const [id, camp] of standing) {

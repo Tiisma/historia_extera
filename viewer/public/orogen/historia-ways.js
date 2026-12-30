@@ -2,7 +2,7 @@
 // more at a stride. This finds them again on the ground historia-ground.js draws: round what is steep, along valleys, over a
 // river where it is worth it, and on an older way where there is one. A way keeps near the line it had, and towns keep
 // their places. It is drawing: how long a journey takes is unchanged.
-import { noise } from './historia-ground.js';
+import { single } from './historia-noise.js';
 
 const RADIUS = 6371;
 /** The ground is read in tiles of a planet so many places round. */
@@ -201,6 +201,7 @@ class Field {
         }
         this.narrow = Float32Array.from({ length: h }, (_, r) => narrowAt(y0 + r * stride));
         // Nobody walks a straight line over a plain either.
+        const broad = single(85, 611), slight = single(30, 612);
         for (let r = 0; r < h; r++) {
             const latitude = (0.5 - (y0 + r * stride + 0.5) / H) * Math.PI, ring = Math.cos(latitude) * RADIUS, Z = Math.sin(latitude) * RADIUS;
             for (let c = 0; c < w; c++) {
@@ -210,7 +211,7 @@ class Field {
                 const east = (this.km[i + (c < w - 1 ? 1 : 0)] - this.km[i - (c ? 1 : 0)]) / (2 * KM * stride * this.narrow[r]);
                 const south = (this.km[i + (r < h - 1 ? w : 0)] - this.km[i - (r ? w : 0)]) / (2 * KM * stride);
                 this.hard[i] = (this.hard[i] + 26 * Math.min(0.2, Math.hypot(east, south)))
-                    * (1 + 0.55 * noise(X / 85, Y / 85, Z / 85, 611) + 0.4 * noise(X / 30, Y / 30, Z / 30, 612));
+                    * (1 + 0.55 * broad(X, Y, Z) + 0.4 * slight(X, Y, Z));
             }
         }
     }
