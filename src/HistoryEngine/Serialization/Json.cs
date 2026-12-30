@@ -137,6 +137,31 @@ public static class Json
     /// <summary>Indented, for reading by hand. Not the canonical form.</summary>
     public static JsonSerializerOptions Readable { get; } = Create(indented: true);
 
+    /// <summary>
+    /// Works out how each part of an export is written, before there is one to write.
+    /// </summary>
+    /// <remarks>
+    /// The serialiser does this by looking at every type the first time it meets it, which takes the
+    /// better part of a second. Done while the history is simulated, it takes nobody's time.
+    /// </remarks>
+    public static void Prepare()
+    {
+        // What is worked out is only kept once the options can no longer change.
+        Compact.MakeReadOnly();
+        var known = new HashSet<Type>();
+        var left = new Stack<Type>();
+        left.Push(typeof(WorldExport));
+        while (left.TryPop(out Type? type))
+        {
+            if (!known.Add(type) || type == typeof(object)) continue;
+
+            JsonTypeInfo info = Compact.GetTypeInfo(type);
+            foreach (JsonPropertyInfo property in info.Properties) left.Push(property.PropertyType);
+            if (info.ElementType is Type element) left.Push(element);
+            if (info.KeyType is Type key) left.Push(key);
+        }
+    }
+
     private static JsonSerializerOptions Create(bool indented)
     {
         var options = new JsonSerializerOptions

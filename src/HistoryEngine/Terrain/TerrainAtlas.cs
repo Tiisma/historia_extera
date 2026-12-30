@@ -51,7 +51,7 @@ public sealed class TerrainAtlas
 
     private readonly ITerrainSampler _sampler;
     private readonly TerrainSample[] _lattice;
-    private readonly Dictionary<long, TerrainSample> _exact = new();
+    private readonly Dictionary<long, TerrainSample> _exact = new(new PlaceComparer());
 
     private bool _primed;
     private Hydrology? _hydrology;
@@ -364,6 +364,33 @@ public sealed class TerrainAtlas
         TerrainSample sample = _sampler.Sample(p.X, p.Z);
         _exact[key] = sample;
         return sample;
+    }
+
+    /// <summary>
+    /// A number of its own for each place. The plain one is x and z laid over each other, which for
+    /// the points of a grid is a few hundred numbers for sixty thousand places.
+    /// </summary>
+    private sealed class PlaceComparer : IEqualityComparer<long>
+    {
+        public bool Equals(long one, long other) => one == other;
+
+        public int GetHashCode(long place) => (int)(unchecked((ulong)place * 0x9E3779B97F4A7C15UL) >> 32);
+    }
+
+    /// <summary>Takes every one of these points that <see cref="SampleExact"/> has not been asked for yet.</summary>
+    internal void SampleAhead(IEnumerable<Point2> places)
+    {
+        if (_sampler is not CountingTerrainSampler counter) return;
+
+        var points = new List<Point2>();
+        foreach (Point2 place in places)
+        {
+            Point2 p = Normalize(place.X, place.Z);
+            if (_exact.TryAdd(PackKey(p.X, p.Z), default)) points.Add(p);
+        }
+
+        TerrainSample[] samples = counter.SampleEach(points);
+        for (int i = 0; i < samples.Length; i++) _exact[PackKey(points[i].X, points[i].Z)] = samples[i];
     }
 
     /// <summary>One true sample that leaves no trace: neither remembered nor counted.</summary>

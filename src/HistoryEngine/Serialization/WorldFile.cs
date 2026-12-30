@@ -72,6 +72,15 @@ public static class WorldFile
     internal static WrittenFile Write(
         string path, CompressionLevel level, Action<Stream> body, Action<long>? onBytes = null)
     {
+        UnnamedFile written = WriteBeside(path, level, body, onBytes);
+        written.TakeName();
+        return written.Size;
+    }
+
+    /// <summary>The first half of that: the file is whole, and still under a name nobody opens.</summary>
+    internal static UnnamedFile WriteBeside(
+        string path, CompressionLevel level, Action<Stream> body, Action<long>? onBytes = null)
+    {
         string partial = path + ".partial";
         long bytes;
         try
@@ -79,14 +88,14 @@ public static class WorldFile
             using (FileStream file = File.Create(partial))
             using (Stream packed = IsCompressed(path) ? new GZipStream(file, level) : file)
             using (CompactWorldWriter? columns = IsCompact(path) ? new CompactWorldWriter(packed) : null)
-            using (var counted = new CountingStream(columns ?? packed, onBytes))
+            using (var handedOver = new HandedOverStream(columns ?? packed))
+            using (var counted = new CountingStream(handedOver, onBytes))
             {
                 body(counted);
                 bytes = counted.Written;
+                handedOver.Finish();
                 columns?.Finish();
             }
-
-            File.Move(partial, path, overwrite: true);
         }
         catch
         {
@@ -94,7 +103,7 @@ public static class WorldFile
             throw;
         }
 
-        return new WrittenFile(bytes, new FileInfo(path).Length);
+        return new UnnamedFile(partial, path, new WrittenFile(bytes, new FileInfo(partial).Length));
     }
 
     /// <summary>Writes the world in one file to another, in the form the new name asks for.</summary>
@@ -192,6 +201,13 @@ public static class WorldFile
             _onBytes?.Invoke(Written);
         }
 
+        public override void WriteByte(byte value)
+        {
+            _inner.WriteByte(value);
+            Written++;
+            _onBytes?.Invoke(Written);
+        }
+
         public override void Flush() => _inner.Flush();
 
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
@@ -200,6 +216,14 @@ public static class WorldFile
 
         public override void SetLength(long value) => throw new NotSupportedException();
     }
+}
+
+/// <summary>A file written whole beside the one it will replace.</summary>
+internal readonly record struct UnnamedFile(string Partial, string Path, WrittenFile Size)
+{
+    public void TakeName() => File.Move(Partial, Path, overwrite: true);
+
+    public void Drop() => File.Delete(Partial);
 }
 
 /// <summary>What a write came to: the document's own size, and what it takes on disk.</summary>

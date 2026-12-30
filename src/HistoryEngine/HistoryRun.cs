@@ -204,8 +204,48 @@ public sealed class HistoryRun
     /// <exception cref="NotSupportedException">
     /// The world has authored peoples. See <see cref="CanContinue"/>.
     /// </exception>
-    public long SaveState(string worldPath) =>
+    public long SaveState(string worldPath)
+    {
+        UnnamedFile state = StateBeside(worldPath);
+        state.TakeName();
+        return state.Size.FileBytes;
+    }
+
+    /// <summary>Writes the world and, unless told not to, what <see cref="Continue"/> needs, at the same time.</summary>
+    /// <remarks>
+    /// Writing either only reads the history. The state takes its name after the world has: an
+    /// interruption between the two leaves an older state that is refused for not matching, never a
+    /// world that seems to have a state and does not.
+    /// </remarks>
+    /// <returns>The world's size, and the state's in bytes: none where none was kept.</returns>
+    public (WrittenFile World, long StateBytes) Save(
+        string worldPath, WorldExport export, bool keepState, bool readable = false, Action<long>? onBytes = null)
+    {
+        if (!keepState || !CanContinue)
+        {
+            WrittenFile alone = WorldFile.Write(worldPath, export, readable, onBytes);
+            File.Delete(WorldStateFile.PathFor(worldPath));
+            return (alone, 0);
+        }
+
+        Task<UnnamedFile> writing = Task.Run(() => StateBeside(worldPath)); // det:ok — reads a finished history
+        try
+        {
+            WrittenFile world = WorldFile.Write(worldPath, export, readable, onBytes);
+            UnnamedFile state = writing.GetAwaiter().GetResult();
+            state.TakeName();
+            return (world, state.Size.FileBytes);
+        }
+        catch
+        {
+            ((IAsyncResult)writing).AsyncWaitHandle.WaitOne();
+            if (writing.IsCompletedSuccessfully) writing.Result.Drop();
+            throw;
+        }
+    }
+
+    private UnnamedFile StateBeside(string worldPath) =>
         !CanContinue
             ? throw new NotSupportedException("A world with authored peoples cannot be saved to be continued.")
-            : WorldStateFile.Write(WorldStateFile.PathFor(worldPath), World, Counter.Inner, SimulationSamples, _sampledPlaces);
+            : WorldStateFile.WriteBeside(WorldStateFile.PathFor(worldPath), World, Counter.Inner, SimulationSamples, _sampledPlaces);
 }
