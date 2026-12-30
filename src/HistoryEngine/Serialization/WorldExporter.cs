@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Numerics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -1345,14 +1346,16 @@ public static class WorldExporter
 
     private static List<BondKind> KindsOf(BondKind flags)
     {
-        var kinds = new List<BondKind>();
-        foreach (BondKind kind in Enum.GetValues<BondKind>())
+        var kinds = new List<BondKind>(BitOperations.PopCount((uint)flags));
+        foreach (BondKind kind in BondKinds)
         {
             if (kind != BondKind.None && flags.HasFlag(kind)) kinds.Add(kind);
         }
 
         return kinds;
     }
+
+    private static readonly BondKind[] BondKinds = Enum.GetValues<BondKind>();
 
     /// <summary>The bond's past states, or null if it never changed after its first year.</summary>
     private static List<ExportBondState>? BuildEarlier(FigureBond bond)

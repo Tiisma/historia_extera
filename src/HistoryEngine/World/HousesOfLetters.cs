@@ -170,7 +170,7 @@ public static class HousesOfLetters
             && left.Work.Objective == Objective(kind)
             && year - left.Work.EndYear <= HeirYears;
 
-        foreach (Figure figure in world.Figures)
+        foreach (Figure figure in world.LivingFigures)
         {
             if (!HasStanding(world, figure, town, kind, year)) continue;
             if (!Undertakings.CanStart(figure, year) || figure.IsAwayAt(world.Now)) continue;

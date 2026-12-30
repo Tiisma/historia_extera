@@ -892,7 +892,7 @@ internal static partial class Papers
             int end = plot.EndYear!.Value;
             HistoryEvent? known = null;
             foreach (EventKind kind in new[] { EventKind.ConspiracyExposed, EventKind.ConspiracyAttempted, EventKind.RulerDeposed })
-                known ??= All(kind).FirstOrDefault(one => one.Year >= plot.StartYear && one.Year <= end && one.References().Contains(leader.Id) && one.References().Contains(plot.TargetId));
+                known ??= All(kind).FirstOrDefault(one => one.Year >= plot.StartYear && one.Year <= end && one.Mentions(leader.Id) && one.Mentions(plot.TargetId));
             if (joined is null || known is null) return null;
             Figure member = world.Figures[joined.FigureId];
             int year = Math.Max(plot.StartYear, joined.JoinedYear);

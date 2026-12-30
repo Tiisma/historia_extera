@@ -133,7 +133,7 @@ internal static class WrittenAnnals
         WorldState world, Settlement town, TomeContents contents, int since, int year, IRng rng, double learning, Figure? patron)
     {
         if (!world.Chronicle.Events.Any(entry =>
-            entry.Year > since && entry.Year <= year && entry.References().Contains(contents.SubjectId)))
+            entry.Year > since && entry.Year <= year && entry.Mentions(contents.SubjectId)))
         {
             return null;
         }
@@ -437,12 +437,18 @@ internal static class WrittenAnnals
         for (int i = 0; i < events.Count; i++)
         {
             HistoryEvent entry = events[i];
-            if (entry.Year > year || (!entry.References().Contains(realm.Id) && !FellBeside(world, realm, entry))) continue;
+            if (entry.Year > year || (!entry.Mentions(realm.Id) && !FellBeside(world, realm, entry))) continue;
+            Tell(entry, i);
+        }
+
+        // On its own, so that only the events that are told cost a closure.
+        void Tell(HistoryEvent entry, int i)
+        {
             if (entry.Kind == EventKind.RulerCrowned && entry.Object == realm.Id) Crown(world, line, entry, i);
-            if (entry.Year <= since) continue;
+            if (entry.Year <= since) return;
 
             // News of this year has reached the court, and not yet every town that writes about it.
-            if (entry.Year == year && town is { IsCapital: false } && !entry.References().Contains(town.Id)) continue;
+            if (entry.Year == year && town is { IsCapital: false } && !entry.Mentions(town.Id)) return;
 
             int order = i;
             EntityId subject = entry.Subject;
@@ -749,8 +755,14 @@ internal static class WrittenAnnals
             bool ceded = entry.Kind == EventKind.RegionCeded && (entry.Location == id || entry.Subject == town.RegionId);
             bool took = entry.Kind == EventKind.SettlementAbandoned && entry.Subject != id && entry.DataValue("refuge") == town.Name;
             bool fell = entry.Kind == EventKind.CivilizationFell && lords.Contains(entry.Subject);
-            if (!levied && !ceded && !took && !fell && !entry.References().Contains(id)) continue;
+            if (!levied && !ceded && !took && !fell && !entry.Mentions(id)) continue;
+            Tell(entry, i, levied, ceded, took, fell);
+        }
 
+        return facts;
+
+        void Tell(HistoryEvent entry, int i, bool levied, bool ceded, bool took, bool fell)
+        {
             int order = i;
             bool here = entry.Subject == id;
             EntityId held = owner;
@@ -763,7 +775,7 @@ internal static class WrittenAnnals
                 lords.Add(owner);
             }
 
-            if (entry.Year <= since) continue;
+            if (entry.Year <= since) return;
             switch (entry.Kind)
             {
                 case EventKind.GrainLevied when levied:
@@ -898,8 +910,6 @@ internal static class WrittenAnnals
             void Add(double weight, TomeEntryKind sort, EntityId about, Action<Voice> tell) =>
                 facts.Add(new Fact(entry.Year, year, order, weight, sort, about, held, tell, Dead: lost));
         }
-
-        return facts;
     }
 
     // -----------------------------------------------------------------------
