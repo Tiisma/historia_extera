@@ -9769,3 +9769,33 @@ Events go from 473,212 to 473,121. Seed 42 has no comet anybody could see, and i
 
 The three kinds that the issue found missing (rites, teachings, histories of things) are written now, so nothing was changed for them.
 The schema goes to 95 for the reading a passage gives. The golden does not move, since seed 42 has no comet to read.
+
+---
+
+## The ground of the maps, sooner and kept (30 December 2026)
+
+The 3D ground was worked out in one worker and painted on the page, so it came slowly and flying over it stopped now and then.
+
+**Workers do everything but the drawing.** There is one for each physical core, eight at most. They work out the ground, its colours and its slopes. Shaders are
+compiled without holding the page.
+
+**What is looked at comes first.** Tiles are asked for from the middle of the view outwards, coarse before fine. A level only flown through waits.
+
+**Noise is worked out once.** Neighbouring points share the corners of the same cells. Waves of 24 pixels and more are sampled every fourth pixel and joined by
+a cubic. The ground moves by 0.1 m on average and 27 m at most, so this is not the same ground to the metre.
+
+**Ground already seen is kept in the browser**, up to 200 MB, and what was used longest ago goes first. The map's panel says how much there is and has a
+button to empty it. `DRAWING` in `historia-cellar.js` must go up when the drawing changes, or old tiles stay.
+
+On a GTX 1050 Ti, Satellite, high quality:
+
+| | Before | After |
+|---|---:|---:|
+| First ground | 2.4 to 3.4 s | 0.9 to 1.6 s |
+| Whole view, first visit | 13.4 to 15.0 s | 9.6 to 12.7 s |
+| Whole view, ground already seen | same | 1.5 to 1.7 s |
+| Slow frames in six seconds of flight | 7 to 11 | 0 to 1 |
+
+On an Intel UHD 630 at medium quality, slow frames go from 51 to 73 down to 4 to 14.
+
+**Left alone.** Names, towns and shadows were profiled too. Nothing in them stood out, so they were not rewritten.
