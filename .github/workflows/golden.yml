@@ -25,8 +25,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      # The golden runs the .NET 10 build only. This also compiles the engine for .NET 7,
-      # so an API that .NET 7 lacks fails here rather than on somebody's machine.
+      # The engine alone, so that its own errors come first.
       - run: make engine-build
 
       # Prints both hashes and exits non-zero when they differ, so the failure says
