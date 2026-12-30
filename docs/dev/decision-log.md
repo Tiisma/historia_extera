@@ -9784,3 +9784,93 @@ not go down. Writing takes the engine about a second more.
 same world. Making it again replaces it in whichever form it was. Worlds already saved open as before, and one carried on keeps its form.
 
 A small world gains less: 0.45 to 0.20 MB for 100 years, where the names of things and the map weigh most.
+
+---
+
+## A world made in a third of the time (30 December 2026)
+
+Rule for this work: the same seed gives the same bytes, and a change that gains nothing is left out.
+
+**What took the time.** A profile showed walks over whole lists for one answer: the routes of a town, the towns near a founding, the undertakings of a plot,
+the rank of a house. They have an index now. `RouteIndex` and `Foundings` give the same towns in the same order.
+
+**Three jobs at once at the end.** Writing the JSON, compressing it and saving the state followed one another. The compression now reads from
+`HandedOverStream` while the JSON is being written, and the state is saved beside them. The simulation itself stays on one thread.
+
+**Compiled beforehand.** The command line is published ready to run. The runtime no longer instruments a run that is over in seconds.
+
+**The engine built for release.** `make`, the documentation and the viewer started the debug build. They start the release build.
+
+Seed 7, 300 years, gzipped JSON, on four cores: 8.8 s before and 3.0 s after, medians of three. The simulation goes from 4.7 to 2.0 s. Four reference
+worlds of 200 to 600 years, two of them with every option, are the same to the byte.
+
+---
+
+## The ground of the maps, sooner and kept (30 December 2026)
+
+The 3D ground was worked out in one worker and painted on the page, so it came slowly and flying over it stopped now and then.
+
+**Workers do everything but the drawing.** There is one for each physical core, eight at most. They work out the ground, its colours and its slopes. Shaders are
+compiled without holding the page.
+
+**What is looked at comes first.** Tiles are asked for from the middle of the view outwards, coarse before fine. A level only flown through waits.
+
+**Noise is worked out once.** Neighbouring points share the corners of the same cells. Waves of 24 pixels and more are sampled every fourth pixel and joined by
+a cubic. The ground moves by 0.1 m on average and 27 m at most, so this is not the same ground to the metre.
+
+**Ground already seen is kept in the browser**, up to 200 MB, and what was used longest ago goes first. The map's panel says how much there is and has a
+button to empty it. `DRAWING` in `historia-cellar.js` must go up when the drawing changes, or old tiles stay.
+
+On a GTX 1050 Ti, Satellite, high quality:
+
+| | Before | After |
+|---|---:|---:|
+| First ground | 2.4 to 3.4 s | 0.9 to 1.6 s |
+| Whole view, first visit | 13.4 to 15.0 s | 9.6 to 12.7 s |
+| Whole view, ground already seen | same | 1.5 to 1.7 s |
+| Slow frames in six seconds of flight | 7 to 11 | 0 to 1 |
+
+On an Intel UHD 630 at medium quality, slow frames go from 51 to 73 down to 4 to 14.
+
+**Left alone.** Names, towns and shadows were profiled too. Nothing in them stood out, so they were not rewritten.
+
+---
+
+## A lighter site, and a sky that does not hold the page (30 December 2026)
+
+**One language at a time.** Every reader fetched the French texts. Only English comes with the page now, since a missing text falls back on it. Another language
+is fetched when it is read. The shared chunk goes from 1.34 MB to 506 KB.
+
+**French is not there when the reader reads English.** Code must not work a French sentence out and then drop it: the overview did, and failed on a number format
+that was itself a translation. `numberLocale` gives the format now. What is worked out from a catalog and kept must follow `whenLanguageComes`.
+
+**The 3D modules are served without comments and spaces**, 1.9 MB instead of 4.4. Each keeps its licence notice, or says where its source is.
+
+**The night sky is worked out in a worker.** The Cosmology page stood still for 2.6 to 2.8 s and now shows in 0.12 to 0.17 s. The picture is the same to the pixel.
+
+The text of 45 pages was compared before and after, in English and then in French after a change of language: 730,746 characters, no difference.
+
+---
+
+## What only the page of a person wants stays packed (30 December 2026)
+
+In a world of 1,200 years, 9,460 people and 81,894 events, a third of the memory was the bonds between people. The map uses none of them.
+
+**Five lists wait.** `bonds`, `affinities`, `memories`, `undertakings` and `journeys` stay as they are written in a `.hxw` until one is asked for. The first
+person asked reads that list for everybody. To the code that uses a figure they are fields like the others: they are listed, copied and written as JSON.
+A JSON world is read whole, as before.
+
+**A column is put in place and forgotten.** Rows are made first and filled a column at a time, so the values are never held twice. Each field first holds a number and
+then nothing: without that, V8 laid every row out again at the first value of another kind, and bonds took 770 ms instead of 250.
+
+**Indexes are made when asked for**, and the overview shows itself before it weighs every life to find the five that mattered most.
+
+| | Before | After |
+|---|---:|---:|
+| Opening on the overview | 1.76 s | 1.10 s |
+| Opening on the map | 1.85 s | 1.75 s |
+| Memory on the map | 86 MB | 47 MB |
+| Memory on the overview | 83 MB | 78 MB |
+| Highest memory while opening, in Node | 357 MB | 246 MB |
+
+Times are medians in Edge. **The memory comes back**: once every kind of page has been opened, it is 105 MB against 101. The gain is for those who came for the map.

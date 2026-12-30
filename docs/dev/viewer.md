@@ -19,7 +19,9 @@ heap stays about 1.3 times the file size.
 
 A [compact world](../reference/export.md#compact-worlds) goes to `compactWorld.mjs` instead, a section at a time, with a
 turn for the page every 40 ms. Rows that name the same town share one string there, so the world takes about a sixth
-less memory than from JSON, and it opens in about half to two thirds of the time.
+less memory than from JSON, and it opens in about half to two thirds of the time. The lists of a figure named in
+`READ_LATER` (`store.ts`) stay packed until the first of them is asked for, which reads that list for every figure.
+Avoid asking for one across all figures while a page opens.
 
 The reader skips the `indices` section of exports up to schema 56 without decoding it. It checks
 `schemaVersion`, the first key, as soon as it arrives, so a file outside the readable range is refused before
@@ -190,7 +192,9 @@ The 3D button opens `historia-land.html`, a second page for `GlobeViewport.tsx` 
 globe's. `historia-land.js` builds the planet from square tiles, finer towards the reader, with the heights and
 pictures the same workers dig. Borders, rivers and roads are painted on the tiles, and marks and names are
 placed over them and hidden behind mountains. The camera turns about a place on the ground. Towns stand in it as
-soon as they are 30 pixels wide, and are marks from farther away.
+soon as they are 30 pixels wide, and are marks from farther away. `historia-detail.js` hands the work to one
+`historia-digger.js` for each physical core, and `historia-cellar.js` keeps what they made in the browser. Raise its
+`DRAWING` whenever the ground or its colours change, or readers keep seeing the old ones.
 
 `TownsInRelief.tsx` chooses the towns in view and builds them one at a time while the page is idle, from the same layout
 and state as their plans. `town/solid.ts` gives a plan its heights: walls, pitched roofs, ramparts, towers, gates, bridges
@@ -350,6 +354,12 @@ script drive the real app without getting in anybody's way.
 `tools/build_windows_release.ps1` makes the archive. It stops when a world, a log, or the path
 of a folder of the building computer would be handed out, and warns when the source of the build
 is not committed.
+
+## Languages
+
+English is part of the page, and any other catalog in `src/app/i18n/lang/` is fetched when a reader wants it. Do not work out
+a sentence in a language that is not the reader's: its catalog may not be there. Anything made from a catalog
+and kept must be made again after `whenLanguageComes`.
 
 ## Adding a view or entity route
 
