@@ -26,6 +26,8 @@ import { useEffect, useState } from 'react';
  *   #/civ  #/set  #/rte  #/fig  #/reg     entity lists
  *   #/lib                                 libraries and universities
  *   #/ruins                               what nobody lives in or keeps any more
+ *   #/nomads                              communities on the move, hordes and those who fled a dead town
+ *   #/nomads/horde/2  #/nomads/set:12  #/nomads/from/set:4   one of each
  *   #/nature                              beasts, plants and remedies
  *   #/travel?from=set:4&to=set:7          a journey over the roads of the last year
  *   #/papers  #/papers/12                 letters, treaties and notices of the time, and one of them
@@ -96,9 +98,10 @@ export function href(path: string): string {
   return `#${path.startsWith('/') ? path : `/${path}`}`;
 }
 
-export function yearHref(view: 'map' | 'timeline', year: number, episodeId?: number): string {
+export function yearHref(view: 'map' | 'timeline', year: number, episodeId?: number, place?: string): string {
   const params = new URLSearchParams({ year: String(year) });
   if (episodeId !== undefined) params.set('episode', String(episodeId));
+  if (place) params.set('place', place);
   const world = hashParams().get('world');
   if (world) params.set('world', world);
   return href(`/${view}?${params}`);

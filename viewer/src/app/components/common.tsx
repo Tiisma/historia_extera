@@ -58,6 +58,9 @@ export function bynameSuffix(world: World, id: EntityId, language: Language | un
   return kind === 'epithet' || kind === 'trade' ? ` ${text}` : `, ${text}`;
 }
 
+/** The look of a link inside a text or a table. */
+export const LINK = 'underline decoration-[var(--rule)] decoration-1 underline-offset-2 transition-colors hover:text-[var(--accent)] hover:decoration-[var(--accent)]';
+
 export function EntityLink({
   world,
   id,
@@ -87,7 +90,7 @@ export function EntityLink({
     <a
       href={href(`/${id}`)}
       title={`${tr(KIND_LABELS[kindOf(id)] ?? 'Entity')} ${id}${byname ? ` · ${label}${byname}` : ''}`}
-      className={`underline decoration-[var(--rule)] decoration-1 underline-offset-2 transition-colors hover:text-[var(--accent)] hover:decoration-[var(--accent)] ${className}`}
+      className={`${LINK} ${className}`}
     >
       {label}
     </a>

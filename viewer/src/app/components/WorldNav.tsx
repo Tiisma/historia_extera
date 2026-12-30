@@ -1,6 +1,7 @@
 import { useLanguage } from '../i18n/LanguageProvider';
 import { translateIn } from '../i18n/translations.ts';
 import { useEffect, useRef, useState } from 'react';
+import { hasMovers } from '../movers';
 import { href } from '../router';
 import type { World } from '../store';
 import { kindOf, WORLD_KIND_LABELS, type EntityKind } from '../types';
@@ -32,6 +33,7 @@ import {
   IconLeaf,
   IconSignpost,
   IconStar,
+  IconTent,
   IconSwords,
   IconTimeline,
 } from './icons';
@@ -79,6 +81,7 @@ const NAV_GROUPS = [
       { path: '/dyn', label: 'Houses', Icon: IconCrown },
       { path: '/fig', label: 'Figures', Icon: IconPerson },
       { path: '/cul', label: 'Cultures', Icon: IconFlag },
+      { path: '/nomads', label: 'Nomads and hordes', Icon: IconTent },
     ],
   },
   {
@@ -231,6 +234,7 @@ export function WorldNav({ world, activePath }: { world: World; activePath: stri
             <ul className="space-y-0.5">
               {group.items.filter((item) => (item.path !== '/authored' || world.export.authored)
                 && (item.path !== '/ruins' || world.export.features?.ruins)
+                && (item.path !== '/nomads' || hasMovers(world))
                 && (item.path !== '/legends' || world.export.features?.legends)
                 && (item.path !== '/nature' || world.export.features?.nature)
                 && (item.path !== '/travel' || world.export.features?.travel)

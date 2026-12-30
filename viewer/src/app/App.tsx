@@ -70,6 +70,7 @@ import { FigurePage } from './views/FigurePage';
 import { HouseOfLettersList, HouseOfLettersPage } from './views/HouseOfLetters';
 import { CustomsPage } from './views/Customs';
 import { LegendsPage } from './views/Legends';
+import { MoversPage, moversPageFor } from './views/Movers';
 import { NaturePage } from './views/Nature';
 import { TravelPage } from './views/Travel';
 import { PaperPage, PapersPage } from './views/Papers';
@@ -169,10 +170,11 @@ function AppContent() {
   // was widened for — so they all get the same width rather than the old 720px prose column,
   // which squeezed two columns into one column's worth of room.
   const isSummary = route.path.startsWith('/summary/');
-  const isEntity = route.path.includes(':') && !route.path.startsWith('/authored/') && !isSummary;
+  const isMovers = route.path.startsWith('/nomads/');
+  const isEntity = route.path.includes(':') && !route.path.startsWith('/authored/') && !isMovers && !isSummary;
   const innerWidth = isMap || route.path === '/timeline'
     ? 'w-full'
-    : isEntity || route.path.startsWith('/authored/')
+    : isEntity || isMovers || route.path.startsWith('/authored/')
       ? 'mx-auto w-full max-w-[1480px]'
       : 'mx-auto w-full max-w-6xl';
 
@@ -273,9 +275,10 @@ function renderRoute(world: World, { path, params }: Route) {
     case 'timeline': {
       const episode = linkedDisaster(world, params.get('episode'));
       const year = linkedYear(params.get('year'), world.export.meta) ?? episode?.event.year;
-      const key = `${year}/${episode?.event.id}`;
+      const place = params.get('place') ?? undefined;
+      const key = `${year}/${episode?.event.id}/${place}`;
       return target === 'map'
-        ? <MapPage key={key} era={linkedEra(params.get('era'))} source={selectedWorldUrl()} world={world} initialYear={year} episode={episode} />
+        ? <MapPage key={key} era={linkedEra(params.get('era'))} source={selectedWorldUrl()} world={world} initialYear={year} initialPlace={place} episode={episode} />
         : <Timeline key={key} world={world} initialYear={year} episode={episode} />;
     }
     case 'cosmology':
@@ -304,6 +307,8 @@ function renderRoute(world: World, { path, params }: Route) {
       return <HouseOfLettersList world={world} />;
     case 'ruins':
       return <RuinsPage world={world} />;
+    case 'nomads':
+      return <MoversPage world={world} />;
     case 'legends':
       return <LegendsPage world={world} />;
     case 'nature':
@@ -347,6 +352,10 @@ function renderRoute(world: World, { path, params }: Route) {
     const about = target.slice('summary/'.length);
     return hasSummary(about) && world.byId.has(about) ? <SummaryPage key={about} world={world} id={about} /> : <NotFound id={target} />;
   }
+
+  // Nor have a horde, a community on the move and those who fled a town: the first goes by its
+  // place in the list, the others by their town.
+  if (target.startsWith('nomads/')) return moversPageFor(world, target.slice('nomads/'.length)) ?? <NotFound id={target} />;
 
   // Nor has a paper: it is addressed by its place in the list, which other papers name it by.
   if (target.startsWith('papers/')) {
