@@ -459,10 +459,47 @@ public static class Succession
 
         if (include && qualifies(figure)) ordered.Add(figure);
 
-        foreach (Figure child in Children(world, figure, law))
+        if (figure.ChildIds.Count == 0) return;
+
+        bool malesFirst = law is SuccessionLaw.MalePreference or SuccessionLaw.Agnatic;
+        if (!InOrder(world, figure))
         {
-            Descend(world, child, law, include: true, qualifies, ordered, seen);
+            foreach (Figure child in Children(world, figure, law))
+            {
+                Descend(world, child, law, include: true, qualifies, ordered, seen);
+            }
+
+            return;
         }
+
+        // Children are recorded as they are born, so nearly always there is nothing to sort: the
+        // sons in one pass where they come first, the daughters in another where they come at all.
+        foreach (EntityId id in figure.ChildIds)
+        {
+            if (malesFirst && world.Figures[id].Sex != Sex.Male) continue;
+            Descend(world, world.Figures[id], law, include: true, qualifies, ordered, seen);
+        }
+
+        if (law != SuccessionLaw.MalePreference) return;
+        foreach (EntityId id in figure.ChildIds)
+        {
+            if (world.Figures[id].Sex == Sex.Male) continue;
+            Descend(world, world.Figures[id], law, include: true, qualifies, ordered, seen);
+        }
+    }
+
+    /// <summary>Whether a figure's children are recorded eldest first, and by id within a year.</summary>
+    private static bool InOrder(WorldState world, Figure figure)
+    {
+        for (int i = 1; i < figure.ChildIds.Count; i++)
+        {
+            Figure elder = world.Figures[figure.ChildIds[i - 1]];
+            Figure younger = world.Figures[figure.ChildIds[i]];
+            if (elder.BirthYear > younger.BirthYear) return false;
+            if (elder.BirthYear == younger.BirthYear && elder.Id.CompareTo(younger.Id) >= 0) return false;
+        }
+
+        return true;
     }
 
     /// <summary>A figure's children in the order the law considers them.</summary>
