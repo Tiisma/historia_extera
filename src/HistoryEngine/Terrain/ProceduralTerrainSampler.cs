@@ -187,6 +187,8 @@ public sealed class ProceduralTerrainSampler : ITerrainSampler
     /// </summary>
     public TerrainCapabilities Capabilities => TerrainCapabilities.Standard;
 
+    public bool AnswersManyAtOnce => true;
+
     public TerrainSample Sample(int x, int z)
     {
         double height = HeightAt(x, z);

@@ -211,6 +211,8 @@ public sealed class RasterTerrainSampler : ITerrainSampler
     /// </summary>
     public TerrainCapabilities Capabilities { get; }
 
+    public bool AnswersManyAtOnce => true;
+
     /// <inheritdoc/>
     public IReadOnlyList<RiverLine>? Rivers { get; }
 

@@ -20,8 +20,23 @@ namespace HistoryEngine.Serialization;
 /// </remarks>
 public static class TerrainRaster
 {
-    public static ExportRaster Build(WorldState world, int resolution) =>
-        Build(world, resolution, world.Terrain.SampleExact);
+    public static ExportRaster Build(WorldState world, int resolution)
+    {
+        if (resolution > 0) world.Terrain.SampleAhead(Places(world.Terrain.Bounds, resolution));
+        return Build(world, resolution, world.Terrain.SampleExact);
+    }
+
+    private static IEnumerable<Point2> Places(TerrainBounds bounds, int resolution)
+    {
+        int stride = Math.Max(1, bounds.Width / resolution);
+        for (int row = 0; row < resolution; row++)
+        {
+            for (int column = 0; column < resolution; column++)
+            {
+                yield return new Point2(bounds.MinX + (column * stride), bounds.MinZ + (row * stride));
+            }
+        }
+    }
 
     /// <summary>The same map for showing during a run, without the run knowing it was drawn.</summary>
     public static ExportRaster Preview(WorldState world, int resolution) =>
