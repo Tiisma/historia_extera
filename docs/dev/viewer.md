@@ -19,7 +19,9 @@ heap stays about 1.3 times the file size.
 
 A [compact world](../reference/export.md#compact-worlds) goes to `compactWorld.mjs` instead, a section at a time, with a
 turn for the page every 40 ms. Rows that name the same town share one string there, so the world takes about a sixth
-less memory than from JSON, and it opens in about half to two thirds of the time.
+less memory than from JSON, and it opens in about half to two thirds of the time. The lists of a figure named in
+`READ_LATER` (`store.ts`) stay packed until the first of them is asked for, which reads that list for every figure.
+Avoid asking for one across all figures while a page opens.
 
 The reader skips the `indices` section of exports up to schema 56 without decoding it. It checks
 `schemaVersion`, the first key, as soon as it arrives, so a file outside the readable range is refused before
