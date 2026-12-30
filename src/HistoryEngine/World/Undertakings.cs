@@ -598,6 +598,7 @@ public static class Undertakings
             Making = making,
         };
         figure.Undertakings.Add(undertaking);
+        if (kind == UndertakingKind.Founding) world.Foundings.Begun(figure, undertaking);
 
         if (!record) return undertaking;
 
