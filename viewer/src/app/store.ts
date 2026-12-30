@@ -176,7 +176,7 @@ export async function loadWorld(
     throw new WorldLoadError(
       'missing',
       `Could not load ${url} (${response.status}). Generate a world first:\n` +
-        `dotnet run --project src/HistoryEngine.Cli -- --seed 42`,
+        `dotnet run -c Release --project src/HistoryEngine.Cli -- --seed 42`,
     );
   }
 

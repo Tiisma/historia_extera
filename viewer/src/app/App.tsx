@@ -497,7 +497,7 @@ function LoadFailure({ message, reason }: LoadError) {
               {t('Or generate one from the repository root, then reload:')}
             </p>
             <pre className="mt-2 overflow-x-auto rounded border border-[var(--rule)] bg-[var(--panel)] p-3 text-sm">
-              dotnet run --project src/HistoryEngine.Cli -- --seed 42
+              dotnet run -c Release --project src/HistoryEngine.Cli -- --seed 42
             </pre>
           </>
         )}
