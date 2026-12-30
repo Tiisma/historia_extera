@@ -712,9 +712,6 @@
     },
     "versions": "Versions compatibles · v{min}–v{max}"
   },
-  "meta": {
-    "numberLocale": "fr-FR"
-  },
   "count": {
     "format": "{count} {unit}",
     "units": {
@@ -4914,7 +4911,6 @@
     "Papers": "Papiers"
   },
   "skyCaptions": {
-    "Galactic longitude −180° to +180° · nucleus at 0° · latitude +90° (top) to −90°": "Longitude galactique de −180° à +180° · noyau à 0° · latitude de +90° (en haut) à −90°",
     "Night sky from this world (galactic coordinates). Unresolved glow is the background; resolved stars sit on top. No thin disk: the old spheroid brightens toward the nucleus at longitude 0°.": "Vue du ciel depuis ce monde (coordonnées galactiques). La lueur des étoiles non résolues forme l’arrière-plan ; les étoiles résolues sont dessinées au premier plan. Sans disque mince : le sphéroïde ancien devient plus lumineux vers le noyau, à la longitude 0°.",
     "Night sky from this world (galactic coordinates). Unresolved glow is the background; resolved stars sit on top. The bright band is this galaxy's disk; longitude 0° is the nucleus.": "Vue du ciel depuis ce monde (coordonnées galactiques). La lueur des étoiles non résolues forme l’arrière-plan ; les étoiles résolues sont dessinées au premier plan. La bande lumineuse correspond au disque de cette galaxie ; le noyau se trouve à la longitude 0°."
   },
