@@ -351,7 +351,7 @@ seasonal maps, geology, resources and food. Choose **All** for all layers, and *
 annual, January and July variants. In the 16-bit plate file, zero means unassigned; subtract one from every other
 value for the original plate ID.
 
-Completing a Historia run saves the native `.orogen` planet beside its `-orogen.json.gz` history. Keep both files
+Completing a Historia run saves the native `.orogen` planet beside its `-orogen.hxw` history. Keep both files
 together when moving a world, because the history alone cannot reconstruct the planet. Deleting the world removes
 both. To keep a planet before running Historia, use Orogen's own save control.
 

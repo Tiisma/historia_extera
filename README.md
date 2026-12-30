@@ -82,7 +82,7 @@ install straight into `/Applications`, quit the app and run `make macos-install`
 ```bash
 make generate SEED=7 YEARS=500 CIVS=12
 # or, with every option:
-dotnet run -c Release --project src/HistoryEngine.Cli -- --seed 7 --years 500 --civs 12 --with all --out viewer/public/worlds/my-world.json.gz
+dotnet run -c Release --project src/HistoryEngine.Cli -- --seed 7 --years 500 --civs 12 --with all --out viewer/public/worlds/my-world.hxw
 ```
 
 The world appears in the library of the viewer. See [CONTRIBUTING.md](CONTRIBUTING.md) for building, testing and packaging.

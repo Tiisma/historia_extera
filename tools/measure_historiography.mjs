@@ -1,13 +1,13 @@
 // Usage: node tools/measure_historiography.mjs path/to/world.json [...]
 import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 import { buildWorld } from '../viewer/src/app/store.ts';
+import { readWorldJson } from '../viewer/src/app/worldBody.ts';
 import { comparedBooks, countKinds } from '../viewer/src/app/annalsCompared.ts';
 import { readHistoriography } from '../viewer/src/app/historiography.ts';
 
 if (process.argv.length < 3) throw new Error('Provide one or more exported world paths.');
 for (const file of process.argv.slice(2)) {
-  const world = buildWorld(JSON.parse(readWorldText(file)));
+  const world = buildWorld(await readWorldJson(new Response(readFileSync(file))));
   const all = readHistoriography(world);
   const surviving = all.filter((account) => account.survives);
   const incomplete = surviving.filter((account) => {
@@ -40,10 +40,4 @@ function measureAnnals(books) {
     told: kept.reduce((sum, book) => sum + book.told, 0), leftOut: kept.reduce((sum, book) => sum + book.left.length, 0),
     leftOutByKind: Object.fromEntries(countKinds(kept.flatMap((book) => book.left))),
   };
-}
-
-/** A world file as JSON text; the generator's library writes `*.json.gz`. */
-function readWorldText(file) {
-  const bytes = readFileSync(file);
-  return (bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes).toString('utf8');
 }

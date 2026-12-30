@@ -15,8 +15,8 @@ export const MAX_UPLOAD_BYTES = PREFIX + PIXELS + MAX_RIVER_BYTES + 512 * 1024 *
 
 /** @param {string} name */
 export function planetName(name) {
-  return /^world-s\d+-y\d+-c\d+-z\d+(?:-ewp)?(?:-ways)?(?:-f[0-9a-f]+)?(?:-h\d+)?(?:-g\d+)?(?:-d[0-9a-f]{8})?(?:-p\d+)?-orogen\.json\.gz$/.test(name)
-    ? name.replace(/-orogen\.json\.gz$/, '.orogen')
+  return /^world-s\d+-y\d+-c\d+-z\d+(?:-ewp)?(?:-ways)?(?:-f[0-9a-f]+)?(?:-h\d+)?(?:-g\d+)?(?:-d[0-9a-f]{8})?(?:-p\d+)?-orogen\.(?:hxw|json\.gz)$/.test(name)
+    ? name.replace(/-orogen\.(?:hxw|json\.gz)$/, '.orogen')
     : null;
 }
 
@@ -103,7 +103,7 @@ export async function stageTerrain(req, worldDir, size, { ore = false, rivers = 
   const dir = await mkdtemp(path.join(worldDir, '.terrain-'));
   const planet = path.join(dir, 'planet.orogen');
   const terrain = path.join(dir, 'terrain.json');
-  const output = path.join(dir, 'history.json.gz');
+  const output = path.join(dir, 'history.hxw');
   const cleanup = () => rm(dir, { recursive: true, force: true });
   try {
     const bytes = handoff?.bytes ?? 0;

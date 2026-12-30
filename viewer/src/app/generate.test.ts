@@ -34,12 +34,12 @@ test('real ways are asked for, named and rerun only where a world has them', () 
   data.meta.generation!.realWays = true;
   const params = paramsFromExport(data)!;
   assert.equal(params.realWays, true);
-  assert.equal(worldFileName(params), 'world-s42-y300-c3-z4096-ways.json.gz');
+  assert.equal(worldFileName(params), 'world-s42-y300-c3-z4096-ways.hxw');
   assert.deepEqual(paramsFromSearch(generatorSearch(params)), params);
   assert.ok(!('realWays' in paramsFromSearch('seed=1')!));
 
   const more = { ...params, features: ['land', 'ruins'] };
-  assert.equal(worldFileName(more), 'world-s42-y300-c3-z4096-ways-f401.json.gz');
+  assert.equal(worldFileName(more), 'world-s42-y300-c3-z4096-ways-f401.hxw');
   assert.deepEqual(paramsFromSearch(generatorSearch(more)), more);
   assert.deepEqual(paramsFromSearch('seed=1&with=ruins,dragons,land')!.features, ['land', 'ruins']);
 });

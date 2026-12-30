@@ -264,7 +264,13 @@ export function randomSeed(): number {
 export function worldFileName(params: RunParams): string {
   const boundary = params.eastWestPeriodic ? '-ewp' : '';
   const ways = (params.realWays ? '-ways' : '') + featureTag(params.features) + harshTag(params.harshness) + growthTag(params.growth);
-  return `world-s${params.seed}-y${params.years}-c${params.civs}-z${params.size}${boundary}${ways}.json.gz`;
+  return `world-s${params.seed}-y${params.years}-c${params.civs}-z${params.size}${boundary}${ways}.hxw`;
+}
+
+/** Whether two files are the same world, perhaps in two forms: the server keeps one world to a name. */
+export function sameWorldFile(a: string, b: string): boolean {
+  const stem = (name: string) => name.replace(/(?:\.hxw|\.json(?:\.gz)?)$/, '');
+  return stem(a) === stem(b);
 }
 
 /** Only a recorded, supported recipe can populate a rerun. Filenames are labels. */

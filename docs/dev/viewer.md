@@ -17,6 +17,10 @@ is the parsed export plus one network chunk. On a 260 MB world, peak RSS drops f
 MB. The parsed export is still fully resident, because every view can reach every figure and event, and steady
 heap stays about 1.3 times the file size.
 
+A [compact world](../reference/export.md#compact-worlds) goes to `compactWorld.mjs` instead, a section at a time, with a
+turn for the page every 40 ms. Rows that name the same town share one string there, so the world takes about a sixth
+less memory than from JSON, and it opens in about half to two thirds of the time.
+
 The reader skips the `indices` section of exports up to schema 56 without decoding it. It checks
 `schemaVersion`, the first key, as soon as it arrives, so a file outside the readable range is refused before
 the rest downloads. `node dev/measure-load.mjs <world.json>…` measures parse time, peak and steady memory
@@ -290,12 +294,12 @@ A static build can show a world to somebody who installs nothing, on any host th
 
 ```sh
 cd viewer
-HISTORIA_SITE_WORLD=world-s1-y300-c8-z4096-orogen.json.gz npm run build -- --base /my-site/ --outDir ../build/site
+HISTORIA_SITE_WORLD=world-s1-y300-c8-z4096-orogen.hxw npm run build -- --base /my-site/ --outDir ../build/site
 ```
 
 Put the world in `build/site/worlds/`, under the name given, with its `.orogen` planet beside it if it has one. It opens
 by itself, and **Birth**, **Planet** and **Prehistory** read the planet file. The planet has the name of the world without
-`-orogen.json.gz`. Where the host refuses files that large, cut it with `split -b 90m -a 1 --numeric-suffixes=1 world.orogen
+`-orogen.hxw`. Where the host refuses files that large, cut it with `split -b 90m -a 1 --numeric-suffixes=1 world.orogen
 world.orogen.` and put only the parts there. `HISTORIA_SITE_SOURCE` sets the address
 of the source link at the bottom of the page. The license asks that it be the source of that very site.
 

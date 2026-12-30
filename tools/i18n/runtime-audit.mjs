@@ -3,10 +3,11 @@
 import { readFileSync } from 'node:fs';
 import { translationsIn } from '../../viewer/src/app/i18n/translations.ts';
 import { getNarrationCoverage, getNarrationTemplates } from '../../viewer/src/app/i18n/narration.ts';
+import { readWorldJson } from '../../viewer/src/app/worldBody.ts';
 import { narrateText } from '../../viewer/src/app/narrate.ts';
 import { frenchName } from '../../viewer/src/app/i18n/french.ts';
 
-const world = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+const world = await readWorldJson(new Response(readFileSync(process.argv[2])));
 const original = world.narration.templates ?? world.narration;
 const reference = translationsIn('en', 'narration');
 const coverage = getNarrationCoverage(original, 'fr');

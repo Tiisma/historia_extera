@@ -14,4 +14,11 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
+  <!-- To read the front of a compact world. Two files rather than the engine, which stays a
+       program of its own. -->
+  <ItemGroup>
+    <Compile Include="..\HistoryEngine\Serialization\CompactWorld.cs" Link="Shared\CompactWorld.cs" />
+    <Compile Include="..\HistoryEngine\Serialization\CompactWorldReader.cs" Link="Shared\CompactWorldReader.cs" />
+  </ItemGroup>
+
 </Project>

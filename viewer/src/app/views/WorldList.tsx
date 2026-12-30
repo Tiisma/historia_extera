@@ -17,6 +17,7 @@ import {
   readRun,
   runningRun,
   startRun,
+  sameWorldFile,
   worldFileName,
   type Run,
   type RunParams,
@@ -150,7 +151,7 @@ export function WorldList({ query = '' }: { query?: string }) {
     // predates the size suffix is reproduced beside itself rather than over itself. Say which.
     const output = worldFileName(params);
     const fate = tr(
-      output === world.name ? 'rerun.replace' : 'rerun.newFile',
+      sameWorldFile(output, world.name) ? 'rerun.replace' : 'rerun.newFile',
       { output, name: world.name },
     );
 

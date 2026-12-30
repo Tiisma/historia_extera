@@ -1,7 +1,7 @@
 // The places of a history on a game map.
 // @ts-check
 import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+import { readWorldJson } from '../../src/app/worldBody.ts';
 import { toPlanet } from './frame.mjs';
 import { smooth } from './noise.mjs';
 import { nearest } from './valleys.mjs';
@@ -9,10 +9,12 @@ import { nearest } from './valleys.mjs';
 /** One house for five people, as on the plans of the viewer. */
 const HOUSEHOLD = 5;
 
-/** @param {string} path */
-export function readWorld(path) {
-  const bytes = readFileSync(path);
-  return JSON.parse((/\.gz$/i.test(path) ? gunzipSync(bytes) : bytes).toString('utf8'));
+/**
+ * @param {string} path
+ * @returns {Promise<any>}
+ */
+export async function readWorld(path) {
+  return readWorldJson(new Response(readFileSync(path)));
 }
 
 /**
