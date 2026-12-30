@@ -41,12 +41,13 @@ Keep it before the hash:
 | Route | Page |
 |---|---|
 | `#/` | Overview |
-| `#/map`, `#/timeline` | Both take `?year=` and `?episode=`; the map also `?era=birth`, `planet` or `prehistory` |
+| `#/map`, `#/timeline` | Both take `?year=` and `?episode=`; the map also `?place=set:3` to start there, and `?era=birth`, `planet` or `prehistory` |
 | `#/cosmology`, `#/formation`, `#/knowledge` | One page each; a claim is `#/knowledge/<figure>/<n>` |
 | `#/civ`, `set`, `rte`, `dyn`, `fig`, `reg`, `cul`, `war`, `rel`, `hol`, `lib`, `art` | Entity lists |
 | `#/civ:3`, `#/fig:1204`, `#/bat:7` | One entity. Typed ids are their own routes. Battles have no list |
 | `#/plague`, `#/disaster` | Lists derived from events; one disaster is `#/disaster/<event>` or `#/fig:<n>/disaster/<event>` |
 | `#/ruins`, `legends`, `nature`, `customs`, `papers`, `secrets`, `travel` | Pages of optional features; also `#/papers/<n>`, `#/secrets?part=`, `#/travel?from=&to=` |
+| `#/nomads`, `#/nomads/horde/<n>`, `#/nomads/set:3`, `#/nomads/from/set:3` | Nomads, hordes and refugees: the list, a horde by its place in the export, a community by its home ground, and those who left a dead town |
 | `#/authored`, `#/authored/<people>`, `#/authored/<a>/<b>` | Written history, one people, a tension sheet |
 | `#/sheets`, `#/schedule` | Editors for peoples and for the schedule |
 | `#/summary/<id>` | Summary sheet of a realm, a settlement or a figure |

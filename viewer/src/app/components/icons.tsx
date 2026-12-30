@@ -377,6 +377,15 @@ export function IconRuin(props: IconProps) {
   );
 }
 
+/** A tent. */
+export function IconTent(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 4.5L3.5 19.5h17L12 4.5zM12 4.5l-1.6-2M12 4.5l1.6-2M12 12l-3 7.5M12 12l3 7.5" />
+    </Icon>
+  );
+}
+
 export function IconLeaf(props: IconProps) {
   return (
     <Icon {...props}>

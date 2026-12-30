@@ -1,11 +1,21 @@
 import { chiefIn, hordesOf, ridesIn, type Horde } from '../features/hordes.ts';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { numberLocale, translateIn } from '../i18n/translations.ts';
+import { href } from '../router';
 import type { World } from '../store';
 import type { EntityId, Settlement } from '../types';
-import { EntityLink, Panel, yearRange } from './common';
+import { EntityLink, LINK, Panel, yearRange } from './common';
 
 const all = (world: World): Horde[] => world.export.features?.hordes?.all ?? [];
+
+/** The page of a horde, by its place in the list. It has no id of its own. */
+export const hordeHref = (index: number): string => href(`/nomads/horde/${index}`);
+
+export function HordeLink({ world, index }: { world: World; index: number }) {
+  const { language } = useLanguage();
+  const chief = all(world)[index].chiefs.map((one) => one.name).join(', ');
+  return <a href={hordeHref(index)} className={LINK}>{translateIn(language, 'hordes', 'of', { chief })}</a>;
+}
 
 /** On the page of a town or a realm: the hordes it rode with, was struck by or paid. */
 export function HordesPanel({ world, id }: { world: World; id: EntityId }) {
@@ -26,7 +36,7 @@ export function HordesPanel({ world, id }: { world: World; id: EntityId }) {
           return (
             <li key={`${horde.homeId}-${horde.fromYear}`}>
               <p className="font-medium">
-                {tr('of', { chief: horde.chiefs.map((one) => one.name).join(', ') })}
+                <HordeLink world={world} index={all(world).indexOf(horde)} />
                 <span className="font-normal text-[var(--ink-faint)]"> · {yearRange(horde.fromYear, horde.toYear)}</span>
               </p>
               <p className="text-[var(--ink-soft)]">
