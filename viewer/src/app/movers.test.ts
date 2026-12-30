@@ -41,10 +41,21 @@ test('a round holds until another is made, and is told once', () => {
   assert.deepEqual(roundsOf({ ...camp, years: undefined }), []);
 });
 
+const stands = () => undefined;
+
 test('a region knows who came through it, and when', () => {
-  assert.deepEqual(campsThrough([camp], 'reg:2', 300).map(({ fromYear, toYear }) => [fromYear, toYear]), [[10, 40]]);
-  assert.deepEqual(campsThrough([{ ...camp, settledYear: undefined }], 'reg:4', 300).map(({ fromYear, toYear }) => [fromYear, toYear]), [[40, 300]]);
-  assert.deepEqual(campsThrough([camp], 'reg:9', 300), []);
+  assert.deepEqual(campsThrough([camp], 'reg:2', 300, stands).map(({ fromYear, toYear }) => [fromYear, toYear]), [[10, 40]]);
+  assert.deepEqual(campsThrough([{ ...camp, settledYear: undefined }], 'reg:4', 300, stands).map(({ fromYear, toYear }) => [fromYear, toYear]), [[40, 300]]);
+  assert.deepEqual(campsThrough([camp], 'reg:9', 300, stands), []);
+});
+
+test('a community whose home ground was given up came no more', () => {
+  const moving = { ...camp, settledYear: undefined };
+  assert.equal(roundsOf(moving, 70).at(-1)!.toYear, 70);
+  assert.equal(roundsOf(moving).at(-1)!.toYear, undefined);
+  assert.deepEqual(campsThrough([moving], 'reg:4', 300, () => 70).map(({ fromYear, toYear }) => [fromYear, toYear]), [[40, 70]]);
+  // One that settled down first had stopped by then.
+  assert.equal(roundsOf(camp, 200).at(-1)!.toYear, 90);
 });
 
 test('the page is in the index only when there is somebody on it', () => {

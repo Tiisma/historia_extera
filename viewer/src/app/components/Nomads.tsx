@@ -21,10 +21,11 @@ export function CampsHere({ world, id }: { world: World; id: EntityId }) {
   const { language } = useLanguage();
   const tr = (key: string) => translateIn(language, 'movers', key);
   const last = world.export.meta.endYear;
+  const gone = (townId: EntityId) => (world.byId.get(townId) as Settlement).abandonedYear;
   const here = id.startsWith('reg')
-    ? campsThrough(campsOf(world), id, last)
+    ? campsThrough(campsOf(world), id, last, gone)
     : campsOf(world).filter((camp) => (world.byId.get(camp.townId) as Settlement).civilizationId === id)
-      .map((camp) => ({ camp, fromYear: camp.fromYear, toYear: camp.settledYear }));
+      .map((camp) => ({ camp, fromYear: camp.fromYear, toYear: camp.settledYear ?? gone(camp.townId) }));
   if (here.length === 0) return null;
   return (
     <Panel title={tr(id.startsWith('reg') ? 'passThrough' : 'ofRealm')}>

@@ -260,7 +260,7 @@ function CampPage({ world, camp }: { world: World; camp: HerdingCamp }) {
         )}
         <Panel title={tr('rounds')}>
           <ol className="max-h-96 space-y-1 overflow-y-auto text-sm">
-            {roundsOf(camp).map(({ fromYear, toYear, round }) => (
+            {roundsOf(camp, town.abandonedYear).map(({ fromYear, toYear, round }) => (
               <li key={fromYear}>
                 <span className={`tabular-nums ${faint}`}>{yearRange(fromYear, toYear)}</span>{' · '}
                 {round.map((id, i) => <span key={i}>{i > 0 && ' → '}<EntityLink world={world} id={id} /></span>)}
