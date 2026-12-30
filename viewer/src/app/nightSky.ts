@@ -33,16 +33,19 @@ export interface NightSkyStar {
 export interface NightSky {
   glow: Uint8ClampedArray;
   stars: NightSkyStar[];
-  caption: string;
 }
 
 export function renderNightSky(galaxy: ExportGalaxy, seed: number): NightSky {
   const glow = renderGlow(galaxy);
   const stars = sampleStars(galaxy, seed);
-  const caption = galaxy.morphology === 'Elliptical'
+  return { glow, stars };
+}
+
+/** What the picture shows, which the kind of galaxy says before the picture is there. */
+export function skyCaption(galaxy: ExportGalaxy): string {
+  return galaxy.morphology === 'Elliptical'
     ? 'Night sky from this world (galactic coordinates). Unresolved glow is the background; resolved stars sit on top. No thin disk: the old spheroid brightens toward the nucleus at longitude 0°.'
     : 'Night sky from this world (galactic coordinates). Unresolved glow is the background; resolved stars sit on top. The bright band is this galaxy\'s disk; longitude 0° is the nucleus.';
-  return { glow, stars, caption };
 }
 
 function renderGlow(galaxy: ExportGalaxy): Uint8ClampedArray {
