@@ -32,6 +32,7 @@
  * `test-fixtures/compat`. See its README for provenance and the boundaries exercised.
  */
 
+import { onceRead, unread } from './compactWorld.mjs';
 import { UNSAFE_SEED } from './rerun.mjs';
 
 import { SCHEMA_VERSION, type WorldExport } from './types.ts';
@@ -369,20 +370,52 @@ export function normalizeExport(data: WorldExport): WorldExport {
   return data;
 }
 
+/** Fills the rows of a section, without asking for the lists the file still keeps packed. */
+function fillRows(rows: Record<string, unknown>[], shapeName: string): void {
+  const packed = unread(rows);
+  const shape = SHAPES[shapeName];
+  if (packed.length === 0 || !shape) {
+    for (const row of rows) fill(row, shapeName);
+    return;
+  }
+
+  const children = Object.entries(shape.children ?? {});
+  const lists = (shape.lists ?? []).filter((field) => !packed.includes(field));
+  const now = children.filter(([field]) => !packed.includes(field));
+  for (const row of rows) {
+    fillShape(row, lists, now);
+    for (const field of packed) if (!(field in row)) row[field] = [];
+  }
+  for (const [field, childShape] of children) {
+    if (packed.includes(field)) onceRead(rows, field, (list) => { for (const element of list) fill(element, childShape); });
+  }
+}
+
 function fill(value: Record<string, unknown>, shapeName: string): void {
   const shape = SHAPES[shapeName];
   if (!shape) return;
 
-  for (const field of shape.lists ?? []) {
+  fillShape(value, shape.lists ?? [], childrenOf(shapeName));
+}
+
+const CHILDREN = new Map<string, [string, string][]>();
+function childrenOf(shapeName: string): [string, string][] {
+  let children = CHILDREN.get(shapeName);
+  if (!children) CHILDREN.set(shapeName, (children = Object.entries(SHAPES[shapeName].children ?? {})));
+  return children;
+}
+
+function fillShape(value: Record<string, unknown>, lists: readonly string[], children: readonly [string, string][]): void {
+  for (const field of lists) {
     if (!Array.isArray(value[field])) value[field] = [];
   }
 
-  if (!shape.children) return;
-
-  for (const [field, childShape] of Object.entries(shape.children)) {
+  for (const [field, childShape] of children) {
     const child = value[field];
     if (Array.isArray(child)) {
-      for (const element of child as Record<string, unknown>[]) fill(element, childShape);
+      // The only rows a file may still keep part of packed: see `READ_LATER` in `store.ts`.
+      if (childShape === 'figure') fillRows(child as Record<string, unknown>[], childShape);
+      else for (const element of child as Record<string, unknown>[]) fill(element, childShape);
     } else if (child && typeof child === 'object') {
       fill(child as Record<string, unknown>, childShape);
     }

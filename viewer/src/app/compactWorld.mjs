@@ -48,6 +48,8 @@ export function isCompactWorld(head) {
  * @property {ReadonlySet<string>} [skip] Sections passed over without being read.
  * @property {(documentBytes: number, columnBytes: number) => void} [onLength] Called first, with
  *   how long the export is as JSON and how many bytes there are to read. Throwing gives the file up.
+ * @property {Readonly<Record<string, readonly string[]>>} [later] By section, the lists of its rows
+ *   left as they are written until one is asked for: see `unread`.
  * @property {(key: string, value: unknown) => boolean | void} [onSection] Called after each
  *   section. Throwing gives the file up; answering `false` stops there and keeps what was read.
  * @property {(bytesRead: number, section: string) => void} [onProgress]
@@ -92,7 +94,14 @@ export async function readCompactWorld(next, options = {}) {
       continue;
     }
 
-    const value = (await new Section(body, before, ids, documentBytes).column(1, null))[0];
+    const reading = new Section(body, before, ids, documentBytes, options.later?.[name]).column(1, null);
+    let step = reading.next();
+    while (!step.done) {
+      await new Promise((resolve) => setTimeout(resolve));
+      heldSince = performance.now();
+      step = reading.next();
+    }
+    const value = step.value[0];
     before = source.read;
     // Not an assignment: a section called `__proto__` is a section, as it is to JSON.parse.
     Object.defineProperty(root, name, { value, enumerable: true, writable: true, configurable: true });
@@ -156,12 +165,75 @@ class Source {
   }
 }
 
-/** The page gets a turn every so often, however long the section. */
+/** The page gets a turn every so often, however long the section: the reading stops there. */
 let heldSince = 0;
-async function rest() {
-  if (performance.now() - heldSince < HOLD_MS) return;
-  await new Promise((resolve) => setTimeout(resolve));
-  heldSince = performance.now();
+const heldLong = () => performance.now() - heldSince >= HOLD_MS;
+
+/**
+ * Lists of the rows of a section still as they are written, by the first of the rows and the field.
+ *
+ * @type {WeakMap<object, Map<string, ((list: any[]) => void)[]>>}
+ */
+const waiting = new WeakMap();
+
+/**
+ * The fields of these rows nobody has asked for yet. Asking one row for one reads it for them all.
+ *
+ * @param {readonly object[]} rows
+ * @returns {string[]}
+ */
+export function unread(rows) {
+  return [...(waiting.get(rows[0])?.keys() ?? [])];
+}
+
+/**
+ * Has every list of an unread field go through `follow` when it is read, before anyone sees it.
+ *
+ * @param {readonly object[]} rows
+ * @param {string} field
+ * @param {(list: any[]) => void} follow
+ */
+export function onceRead(rows, field, follow) {
+  waiting.get(rows[0])?.get(field)?.push(follow);
+}
+
+/**
+ * Gives these rows a field that is read when it is first asked for.
+ *
+ * To whoever uses a row it is a field like another: it is listed, copied and written out as one.
+ *
+ * @param {Record<string, any>[]} rows Every row of the section.
+ * @param {Record<string, any>[]} having The rows that have the field.
+ * @param {string} field
+ * @param {() => any[]} read
+ */
+function leave(rows, having, field, read) {
+  let fields = waiting.get(rows[0]);
+  if (!fields) waiting.set(rows[0], (fields = new Map()));
+  /** @type {((list: any[]) => void)[]} */
+  const follows = [];
+  fields.set(field, follows);
+  /** @param {Record<string, any>} row @param {unknown} value */
+  const put = (row, value) => Object.defineProperty(row, field, { value, enumerable: true, writable: true, configurable: true });
+  const settled = new WeakSet();
+  const later = {
+    enumerable: true,
+    configurable: true,
+    /** @this {Record<string, any>} */
+    get() {
+      const lists = read();
+      fields.delete(field);
+      for (const list of lists) for (const follow of follows) follow(list);
+      for (let i = 0; i < having.length; i++) if (!settled.has(having[i])) put(having[i], lists[i]);
+      return this[field];
+    },
+    /** @this {Record<string, any>} @param {unknown} value */
+    set(value) {
+      settled.add(this);
+      put(this, value);
+    },
+  };
+  for (const row of having) Object.defineProperty(row, field, later);
 }
 
 class Section {
@@ -170,12 +242,14 @@ class Section {
    * @param {number} offset Where the section starts in the inflated file.
    * @param {Map<string, string[]>} ids Every id met so far in the file, by its letters and number.
    * @param {number} most No column can have more rows than the document has bytes.
+   * @param {readonly string[]} [later] Lists of the section's own rows to leave as written.
    */
-  constructor(bytes, offset, ids, most) {
+  constructor(bytes, offset, ids, most, later) {
     this.bytes = bytes;
     this.offset = offset;
     this.ids = ids;
     this.most = most;
+    this.later = later;
     this.at = 0;
     this.decoder = new TextDecoder();
   }
@@ -293,9 +367,9 @@ class Section {
    * @param {number} count
    * @param {number[][] | null} beside The whole numbers of the columns before this one in the same
    *   object, which it may be written as a difference from, and joins.
-   * @returns {Promise<any[]>}
+   * @returns {Generator<void, any[], void>}
    */
-  async column(count, beside) {
+  *column(count, beside) {
     if (count > this.most) throw this.damaged();
     const kind = this.byte();
     switch (kind) {
@@ -342,8 +416,8 @@ class Section {
           if (length < 0) throw this.damaged();
           total += length;
         }
-        const items = await this.column(total, null);
-        await rest();
+        const items = yield* this.column(total, null);
+        if (heldLong()) yield;
         let at = 0;
         /** @type {any[]} */
         const lists = lengths;
@@ -352,7 +426,7 @@ class Section {
       }
 
       case Kind.Object:
-        return this.objectColumn(count);
+        return yield* this.objectColumn(count);
 
       case Kind.Bytes: {
         const texts = [];
@@ -365,7 +439,7 @@ class Section {
         const rows = this.places(count, kinds);
         const having = tally(rows, kinds);
         const columns = [];
-        for (let i = 0; i < kinds; i++) columns.push(await this.column(having[i], null));
+        for (let i = 0; i < kinds; i++) columns.push(yield* this.column(having[i], null));
         const at = new Array(kinds).fill(0);
         return rows.map((column) => columns[column][at[column]++]);
       }
@@ -406,9 +480,12 @@ class Section {
 
   /**
    * @param {number} count
-   * @returns {Promise<Record<string, unknown>[]>}
+   * @returns {Generator<void, Record<string, any>[], void>}
    */
-  async objectColumn(count) {
+  *objectColumn(count) {
+    // Only of the section's own rows, which are the first objects met.
+    const later = this.later;
+    this.later = undefined;
     const names = new Array(this.few());
     for (let i = 0; i < names.length; i++) names[i] = this.text();
 
@@ -431,29 +508,139 @@ class Section {
       for (const field of fields) having[field] += uses[shape];
     });
 
-    /** @type {number[][]} */
-    const beside = [];
-    const columns = [];
-    for (let i = 0; i < names.length; i++) columns.push(await this.column(having[i], beside));
-    await rest();
-
     // One finished object of each shape to copy, so every row has its fields from the start and
     // the engine under the page lays them all out alike.
     const blanks = shapes.map((fields) => JSON.parse(`{${fields.map((field) => `${JSON.stringify(names[field])}:0`).join(',')}}`));
-    const at = new Array(names.length).fill(0);
+    // The fields have held a number and then nothing, so the engine under the page expects any
+    // value in them, and does not lay every row out again at the first one of another kind.
+    for (const blank of blanks) for (const name in blank) blank[name] = null;
     const objects = new Array(count);
-    for (let i = 0; i < count; i++) {
-      const shape = rows ? rows[i] : 0;
-      const fields = shapes[shape];
-      const object = { ...blanks[shape] };
-      for (let j = 0; j < fields.length; j++) {
-        const field = fields[j];
-        object[names[field]] = columns[field][at[field]++];
+    for (let i = 0; i < count; i++) objects[i] = { ...blanks[rows ? rows[i] : 0] };
+
+    // Each column is put in its place and forgotten before the next is read, so the values never
+    // wait in their columns all at once.
+    /** @type {number[][]} */
+    const beside = [];
+    for (let i = 0; i < names.length; i++) {
+      const name = names[i];
+      const has = shapes.map((fields) => fields.includes(i));
+      if (count > 0 && later?.includes(name) && this.bytes[this.at] === Kind.List) {
+        const start = this.at;
+        this.pass(having[i]);
+        const { ids, most } = this;
+        const offset = this.offset + start;
+        const written = this.bytes.slice(start, this.at);
+        const those = rows ? objects.filter((_, row) => has[rows[row]]) : objects;
+        leave(objects, those, name, () => finished(new Section(written, offset, ids, most).column(those.length, null)));
+        continue;
       }
-      objects[i] = object;
+      const values = yield* this.column(having[i], beside);
+      if (rows) {
+        for (let row = 0, at = 0; row < count; row++) if (has[rows[row]]) objects[row][name] = values[at++];
+      } else if (has[0]) {
+        for (let row = 0; row < count; row++) objects[row][name] = values[row];
+      }
+      if (heldLong()) yield;
     }
     return objects;
   }
+
+  /**
+   * Goes past so many numbers without reading them.
+   *
+   * @param {number} count
+   */
+  passNumbers(count) {
+    if (this.byte() === Run.Beside) this.number();
+    const { bytes } = this;
+    let { at } = this;
+    for (let i = 0; i < count; i++) while (bytes[at++] >= 128);
+    if (at > bytes.length) throw this.damaged();
+    this.at = at;
+  }
+
+  passText() {
+    const length = this.few();
+    this.at += length;
+  }
+
+  /**
+   * Goes past the next column, reading only what says where it ends.
+   *
+   * @param {number} count
+   */
+  pass(count) {
+    if (count > this.most) throw this.damaged();
+    switch (this.byte()) {
+      case Kind.Empty:
+        return;
+      case Kind.Same:
+        return this.passText();
+      case Kind.Whole:
+        return this.passNumbers(count);
+      case Kind.Decimal:
+        this.byte();
+        return this.passNumbers(count);
+      case Kind.Id: {
+        const kinds = this.few();
+        this.passText();
+        if (kinds > 1) this.passNumbers(count);
+        return this.passNumbers(count);
+      }
+      case Kind.Word:
+      case Kind.Literal:
+        for (let words = this.few(); words > 0; words--) this.number();
+        this.passText();
+        return this.passNumbers(count);
+      case Kind.List: {
+        let total = 0;
+        for (const length of this.numbers(count, null)) total += length;
+        return this.pass(total);
+      }
+      case Kind.Object: {
+        const having = new Array(this.few()).fill(0);
+        for (let i = 0; i < having.length; i++) this.passText();
+        const shapes = new Array(this.few());
+        for (let i = 0; i < shapes.length; i++) {
+          shapes[i] = new Array(this.few());
+          for (let j = 0; j < shapes[i].length; j++) shapes[i][j] = this.number();
+        }
+        const uses = shapes.length > 1 ? tally(this.places(count, shapes.length), shapes.length) : [count];
+        shapes.forEach((fields, shape) => {
+          for (const field of fields) having[field] += uses[shape];
+        });
+        for (const rows of having) this.pass(rows);
+        return;
+      }
+      case Kind.Bytes:
+        for (let i = 0; i < count; i++) {
+          const length = this.few();
+          this.number();
+          this.at += length;
+        }
+        return;
+      case Kind.Mixed: {
+        const kinds = this.few();
+        for (const rows of tally(this.places(count, kinds), kinds)) this.pass(rows);
+        return;
+      }
+      default:
+        throw this.damaged();
+    }
+  }
+}
+
+/**
+ * What a reading comes to, without giving the page a turn on the way.
+ *
+ * @template T
+ * @param {Generator<void, T, void>} reading
+ * @returns {T}
+ */
+function finished(reading) {
+  let step = reading.next();
+  while (!step.done) step = reading.next();
+  return step.value;
 }
 
 /**

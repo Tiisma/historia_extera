@@ -143,6 +143,12 @@ const UNREAD_SECTIONS = [
   'indices',
 ];
 
+/**
+ * What only the page of a person, or a sheet about people, looks at: a third of a long world.
+ * A compact world leaves it packed until the first of them is opened.
+ */
+const READ_LATER = { figures: ['bonds', 'affinities', 'memories', 'undertakings', 'journeys'] };
+
 /** How many bytes of JSON this browser can be expected to turn into a World. */
 export function worldByteBudget(): number {
   const memory = (performance as Performance & { memory?: { jsHeapSizeLimit?: number } }).memory;
@@ -196,6 +202,7 @@ export async function loadWorld(
   try {
     data = (await readWorldJson(response, {
       skip: UNREAD_SECTIONS,
+      later: READ_LATER,
       maxBytes: byteBudget,
       onTooLarge: (read) => tooLarge(url, read, byteBudget, true),
       onLength: (length) => {
@@ -357,7 +364,8 @@ export function buildWorld(input: WorldExport): World {
 }
 
 /**
- * The three event lookups, in one pass over the chronicle.
+ * The three event lookups, each made in one pass over the chronicle when it is first asked for:
+ * the map wants the years, and only the page of an entity wants the entities.
  *
  * An event names an entity as its subject, its object, its location, or in `extra`, and may
  * name the same one twice — a battle whose subject is also its location. Each entity gets the
@@ -368,30 +376,40 @@ export function buildWorld(input: WorldExport): World {
  * writing this section out.
  */
 function buildIndices(events: HistoryEvent[]): ExportIndices {
-  const eventsByEntity: Record<EntityId, number[]> = {};
-  const eventsByYear: Record<string, number[]> = {};
-  const eventCountsByKind: Record<string, number> = {};
+  let byEntity: ExportIndices['eventsByEntity'] | undefined;
+  let byYear: ExportIndices['eventsByYear'] | undefined;
+  let countsByKind: ExportIndices['eventCountsByKind'] | undefined;
+  return {
+    get eventsByEntity() { return (byEntity ??= indexEntities(events)); },
+    get eventsByYear() {
+      if (byYear) return byYear;
+      byYear = {};
+      for (let index = 0; index < events.length; index++) (byYear[String(events[index].year)] ??= []).push(index);
+      return byYear;
+    },
+    get eventCountsByKind() {
+      if (countsByKind) return countsByKind;
+      countsByKind = {};
+      for (const { kind } of events) countsByKind[kind] = (countsByKind[kind] ?? 0) + 1;
+      return countsByKind;
+    },
+  };
+}
 
+function indexEntities(events: HistoryEvent[]): Record<EntityId, number[]> {
+  const eventsByEntity: Record<EntityId, number[]> = {};
+  const add = (id: EntityId, index: number) => {
+    const bucket = (eventsByEntity[id] ??= []);
+    if (bucket[bucket.length - 1] !== index) bucket.push(index);
+  };
   for (let index = 0; index < events.length; index++) {
     const entry = events[index];
-
-    const year = String(entry.year);
-    (eventsByYear[year] ??= []).push(index);
-    eventCountsByKind[entry.kind] = (eventCountsByKind[entry.kind] ?? 0) + 1;
-
-    for (const id of [entry.subject, entry.object, entry.location]) {
-      if (!id) continue;
-      const bucket = (eventsByEntity[id] ??= []);
-      if (bucket[bucket.length - 1] !== index) bucket.push(index);
-    }
-
-    for (const id of entry.extra ?? []) {
-      const bucket = (eventsByEntity[id] ??= []);
-      if (bucket[bucket.length - 1] !== index) bucket.push(index);
-    }
+    if (entry.subject) add(entry.subject, index);
+    if (entry.object) add(entry.object, index);
+    if (entry.location) add(entry.location, index);
+    if (entry.extra) for (const id of entry.extra) add(id, index);
   }
-
-  return { eventsByEntity, eventsByYear, eventCountsByKind };
+  return eventsByEntity;
 }
 
 function decodeRaster(data: WorldExport): DecodedRaster {

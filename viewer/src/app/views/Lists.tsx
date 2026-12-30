@@ -4,7 +4,7 @@ import { endingOf, stoodAtTheEnd } from '../ending';
 import { OmensPanel } from './Living';
 import { DisasterAftermathPanel } from '../components/DisasterAftermathPanel';
 import { href, yearHref } from '../router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { decimals, frenchName, phrase } from '../i18n/french.ts';
 import { loreLabel, terrainFields } from '../i18n/lore.ts';
@@ -1583,14 +1583,55 @@ function OverviewEpisode({ world, episode }: { world: World; episode: DisasterLi
   );
 }
 
-export function Overview({ world }: { world: World }) {
+/**
+ * The people who mattered most. Every life of the world is weighed to find them, so the page is
+ * shown first and they come into it.
+ */
+function CentralFigures({ world }: { world: World }) {
   const tr = useListsTranslations();
   const { language } = useLanguage();
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    let after: ReturnType<typeof setTimeout>;
+    const frame = requestAnimationFrame(() => { after = setTimeout(() => setShown(true)); });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(after);
+    };
+  }, []);
+  if (!shown) return null;
+
   const discovery = discoverFigures(world, language);
-  const lead = featuredDisaster(disasterLives(world));
   const centralFigures = discovery.ranked.filter((figure) =>
     ['Consequential', 'Influential'].includes(discovery.byId.get(figure.id)!.band),
   ).slice(0, 5);
+  if (centralFigures.length === 0) return null;
+
+  return (
+    <Panel title={tr('centralFigures')}>
+      <ol className="space-y-3 text-sm">
+        {centralFigures.map((figure) => {
+          const reading = discovery.byId.get(figure.id)!;
+          return (
+            <li key={figure.id}>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span><EntityLink world={world} id={figure.id} /> · {yearRange(figure.birthYear, figure.deathYear)}</span>
+                <Badge>{loreLabel(language, reading.band)}</Badge>
+              </div>
+              <p className="mt-1 text-xs text-[var(--ink-faint)]">{reading.reasons.map((reason) => loreLabel(language, reason)).join(' · ')}</p>
+            </li>
+          );
+        })}
+      </ol>
+      <a href="#/fig" className="mt-3 inline-block text-sm text-[var(--accent)]">{tr('exploreFigures')} →</a>
+    </Panel>
+  );
+}
+
+export function Overview({ world }: { world: World }) {
+  const tr = useListsTranslations();
+  const { language } = useLanguage();
+  const lead = featuredDisaster(disasterLives(world));
   const {
     meta,
     civilizations,
@@ -1726,25 +1767,7 @@ export function Overview({ world }: { world: World }) {
 
       <ClimatePanel world={world} />
 
-      {centralFigures.length > 0 && (
-        <Panel title={tr('centralFigures')}>
-          <ol className="space-y-3 text-sm">
-            {centralFigures.map((figure) => {
-              const reading = discovery.byId.get(figure.id)!;
-              return (
-                <li key={figure.id}>
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span><EntityLink world={world} id={figure.id} /> · {yearRange(figure.birthYear, figure.deathYear)}</span>
-                    <Badge>{loreLabel(language, reading.band)}</Badge>
-                  </div>
-                  <p className="mt-1 text-xs text-[var(--ink-faint)]">{reading.reasons.map((reason) => loreLabel(language, reason)).join(' · ')}</p>
-                </li>
-              );
-            })}
-          </ol>
-          <a href="#/fig" className="mt-3 inline-block text-sm text-[var(--accent)]">{tr('exploreFigures')} →</a>
-        </Panel>
-      )}
+      <CentralFigures world={world} />
 
       <OmensPanel world={world} />
 

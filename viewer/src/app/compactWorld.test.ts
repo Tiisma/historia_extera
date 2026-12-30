@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { readWorldHeader } from '../../dev/world-generator.mjs';
-import { CompactWorldError, readCompactWorld } from './compactWorld.mjs';
+import { CompactWorldError, onceRead, readCompactWorld, unread } from './compactWorld.mjs';
 import { sameWorldFile } from './generate.ts';
 import { JsonSectionError } from './jsonSections.ts';
 import { isWorldFileName, readWorldJson } from './worldBody.ts';
@@ -81,6 +81,30 @@ test('a file cut short, damaged or from a later version is refused', async () =>
       assert.ok(error instanceof CompactWorldError, `byte ${at}: ${error}`);
     }
   }
+});
+
+test('lists left packed are read by the first row asked, and are fields like the others', async () => {
+  const straight = JSON.parse(text);
+  const [section, field] = Object.entries<any>(straight)
+    .filter(([, rows]) => Array.isArray(rows) && rows.length > 1 && rows.every((row) => row && typeof row === 'object'))
+    .flatMap(([name, rows]) => Object.keys(rows[0]).filter((key) => rows.every((row: any) => !(key in row) || Array.isArray(row[key]))).map((key) => [name, key]))[0];
+  const open = async () => (await readCompactWorld(pieces(inflated, 4096), { later: { [section]: [field] } })) as any;
+
+  const world = await open();
+  assert.deepEqual(unread(world[section]), [field]);
+  let followed = 0;
+  onceRead(world[section], field, () => { followed++; });
+  const rows = world[section].filter((row: any) => field in row);
+  rows.at(-1)[field] = 'written';
+  assert.deepEqual(unread(world[section]), [field]);
+  assert.deepEqual(rows[0][field], straight[section].find((row: any) => field in row)[field]);
+  assert.deepEqual(unread(world[section]), []);
+  assert.equal(followed, rows.length);
+  assert.equal(rows.at(-1)[field], 'written');
+
+  assert.equal(JSON.stringify(await open()), JSON.stringify(straight));
+  const copy = { ...(await open())[section][0] };
+  assert.deepEqual(copy, straight[section][0]);
 });
 
 test('the library reads the front of a compact world as it reads any other', async () => {
