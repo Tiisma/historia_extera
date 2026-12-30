@@ -517,13 +517,17 @@ public sealed class WorldState
     }
 
     /// <summary>Trade routes still carrying traffic, in founding order.</summary>
-    public IEnumerable<TradeRoute> ActiveTradeRoutes()
-    {
-        foreach (TradeRoute route in TradeRoutes)
-        {
-            if (route.IsActive) yield return route;
-        }
-    }
+    public ActiveRoutes ActiveTradeRoutes() => Routes.All;
+
+    /// <summary>The routes in use, by town. See <see cref="RouteIndex"/>.</summary>
+    internal RouteIndex Routes => _routes.CaughtUpWith(TradeRoutes);
+
+    private readonly RouteIndex _routes = new();
+
+    /// <summary>Every house of letters somebody set out to found. See <see cref="World.Foundings"/>.</summary>
+    internal Foundings Foundings => _foundings.CaughtUpWith(Figures);
+
+    private readonly Foundings _foundings = new();
 
     /// <summary>Faiths still followed somewhere, in the order they were founded.</summary>
     public IEnumerable<Religion> ActiveReligions()

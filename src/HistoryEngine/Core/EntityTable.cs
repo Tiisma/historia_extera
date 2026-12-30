@@ -54,7 +54,10 @@ public sealed class EntityTable<T> : IReadOnlyList<T>
     public bool Contains(EntityId id) =>
         id.Kind == Kind && id.Index >= 0 && id.Index < _items.Count;
 
-    public IEnumerator<T> GetEnumerator() => _items.GetEnumerator();
+    /// <summary>The list's own walk, so that a plain <c>foreach</c> allocates nothing.</summary>
+    public List<T>.Enumerator GetEnumerator() => _items.GetEnumerator();
+
+    IEnumerator<T> IEnumerable<T>.GetEnumerator() => GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }

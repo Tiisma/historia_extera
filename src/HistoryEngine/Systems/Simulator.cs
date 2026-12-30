@@ -436,6 +436,7 @@ public sealed class Simulator
 
         // Between years nobody is part-way through a walk of the living, so the list can shrink.
         world.LivingFigures.ForgetTheLongDead(year);
+        world.Routes.ForgetTheClosed();
 
         for (int season = 0; season < calendar.SeasonsPerYear; season++)
         {
