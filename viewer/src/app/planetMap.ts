@@ -13,12 +13,17 @@ export interface Surface {
   land?: Land;
 }
 
+/** A window of the ground, row by row: heights in kilometres, what is sea and lake, and its colours without any light. */
+export interface Dug { h: Float32Array; sea: Uint8Array; wat: Uint8Array; colours?: Uint8ClampedArray }
+
 /** What public/orogen/historia-detail.js gives historia-land.js. */
 export interface Land {
   /** Whether it is painted as seen from space, which clouds belong to. */
   space?: boolean;
-  dig(window: object, signal?: AbortSignal, ticket?: { order: number }): Promise<object>;
-  paint?(ground: object, window: object): HTMLCanvasElement;
+  /** The ground of a window. What has the lowest `order` is drawn first. */
+  dig(window: object, signal?: AbortSignal, ticket?: { order: number }): Promise<Dug>;
+  /** Only which of its places are sea or lake, which is sooner known. */
+  waters(window: object, signal?: AbortSignal, ticket?: { order: number }): Promise<Pick<Dug, 'sea' | 'wat'>>;
 }
 
 /** A tile of the ground, as public/orogen/historia-detail.js paints it. */

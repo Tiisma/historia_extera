@@ -1,7 +1,8 @@
 // Historia Extera, 2026-12-25. The chronicle holds land by squares of its grid. This gives each square the shape its ground
 // suggests, so that borders run along rivers, crests and coasts. A square keeps its heart and its towns, and the land between
 // hearts goes to whichever reaches it more easily, settled squares first. It is drawing: who holds which square is unchanged.
-import { noise, riverGrid } from './historia-ground.js';
+import { riverGrid } from './historia-ground.js';
+import { single } from './historia-noise.js';
 
 /** The part of a square's width that is always its own, and how much land a square without a town needs to have a heart. */
 const HEART = 0.16, SHORE = 0.4;
@@ -60,10 +61,11 @@ export function provincesOf({ w, h, km, sea }, { cols, rows, wraps, held, towns 
         }
     }
 
+    const broad = single(260, 401), middling = single(110, 402), narrow = single(50, 403);
     const wander = (x, y) => {
         const longitude = 2 * Math.PI * (x + 0.5) / w, latitude = Math.PI * (0.5 - (y + 0.5) / h);
         const X = 6371 * Math.cos(latitude) * Math.cos(longitude), Y = 6371 * Math.cos(latitude) * Math.sin(longitude), Z = 6371 * Math.sin(latitude);
-        return noise(X / 260, Y / 260, Z / 260, 401) + 0.8 * noise(X / 110, Y / 110, Z / 110, 402) + 0.5 * noise(X / 50, Y / 50, Z / 50, 403);
+        return broad(X, Y, Z) + 0.8 * middling(X, Y, Z) + 0.5 * narrow(X, Y, Z);
     };
     // How dear it is to enter each place.
     const across = UNITS * cols / w, down = UNITS * rows / h, aslant = Math.hypot(across, down), toll = new Uint16Array(w * h), rough = new Float32Array(w * h);

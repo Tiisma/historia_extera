@@ -217,15 +217,14 @@ export function meetingsAt(early: Early, year: number): MeetingAt[] {
   });
 }
 
-const PIXELS = 4096;
-const dried = new WeakMap<World, WeakMap<Land, Promise<Map<string, { x: number; y: number }>>>>();
+const PIXELS = 4096, BAND = 64;
+const dried = new WeakMap<World, Promise<Map<string, { x: number; y: number }>>>();
 export const spot = (x: number, y: number) => `${x.toFixed(3)},${y.toFixed(3)}`;
 
 /** Dry ground of the finer map for every place that lies in its sea or lakes, by `spot`. */
 export function drySpots(world: World, land: Land, early: Early): Promise<Map<string, { x: number; y: number }>> {
-  const mine = dried.get(world) ?? dried.set(world, new WeakMap()).get(world)!;
-  let found = mine.get(land);
-  if (!found) mine.set(land, found = dry(land, early));
+  let found = dried.get(world);
+  if (!found) dried.set(world, found = dry(land, early));
   return found;
 }
 
@@ -238,7 +237,14 @@ async function dry(land: Land, early: Early) {
   const [north, south] = [Math.min(...all.map(({ z }) => z)), Math.max(...all.map(({ z }) => z))];
   const x0 = Math.floor(west * PIXELS) - margin, y0 = Math.max(0, Math.floor((north * PIXELS) / 2) - margin);
   const w = Math.min(PIXELS, Math.ceil(east * PIXELS) + margin - x0), h = Math.min(PIXELS / 2 - y0, Math.ceil((south * PIXELS) / 2) + margin - y0);
-  const { sea, wat } = await land.dig({ W: PIXELS, x0, y0, w, h }, undefined, { order: 1 }) as { sea: Uint8Array; wat: Uint8Array };
+  // In bands, so that every worker takes its share of what can be most of the planet, and after what the reader looks at.
+  const sea = new Uint8Array(w * h), wat = new Uint8Array(w * h);
+  await Promise.all(Array.from({ length: Math.ceil(h / BAND) }, async (_, band) => {
+    const top = band * BAND;
+    const found = await land.waters({ W: PIXELS, x0, y0: y0 + top, w, h: Math.min(BAND, h - top) }, undefined, { order: 500 });
+    sea.set(found.sea, top * w);
+    wat.set(found.wat, top * w);
+  }));
   const wet = (c: number, r: number) => c < 0 || r < 0 || c >= w || r >= h || Boolean(sea[r * w + c] || wat[r * w + c]);
   for (const { x, z } of all) {
     const name = spot(x * 100, z * 100);

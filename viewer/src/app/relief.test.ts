@@ -7,19 +7,19 @@ import { chooseInRelief, mostInRelief, mostWhole, widthsInRelief } from './town/
 
 const RADIUS = 6371;
 
-test('the ground is level under a town and its own shape beyond', async () => {
+test('the ground is level under a town and its own shape beyond', () => {
   const win = { W: 16384, x0: 8000, y0: 4000, w: 100, h: 100 };
   const count = win.w * win.h;
   const ground = { h: Float32Array.from({ length: count }, (_, i) => (i % 100) / 20), sea: new Uint8Array(count).fill(1, 0, 100), wat: new Uint8Array(count) };
-  const site = { u: 8050 / 16384, v: 4050 / 8192, reach: 30, level: async () => 2 };
-  const { h, sea } = await levelled(ground, win, [site], RADIUS, 2);
+  const site = { u: 8050 / 16384, v: 4050 / 8192, reach: 30, level: 2 };
+  const { h, sea } = levelled(ground, win, [site], RADIUS, 2);
   const at = (x: number, y: number) => h[y * 100 + x];
   for (const [x, y] of [[50, 50], [58, 50], [50, 41]]) assert.ok(Math.abs(at(x, y) - 2) < 1e-6);
   assert.equal(at(99, 99), ground.h[9999]);
   assert.equal(sea[50], 1);
   assert.equal(ground.h[5058], Math.fround(58 / 20), 'the picture of the ground keeps its heights');
   // Too small to show in so coarse a window.
-  assert.equal(await levelled(ground, win, [site], RADIUS, 20), ground);
+  assert.equal(levelled(ground, win, [site], RADIUS, 20), ground);
 });
 
 const shore = (x: number) => {
