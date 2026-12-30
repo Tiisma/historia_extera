@@ -6,6 +6,12 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>HistoryEngine.Cli</RootNamespace>
     <AssemblyName>historia-extera</AssemblyName>
+
+    <!-- A run is over before watching it for what to optimise pays back: about a fifth quicker without. -->
+    <TieredPGO>false</TieredPGO>
+
+    <!-- Published for one system, it starts from compiled code: another fifth, most of it on short runs. -->
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
   </PropertyGroup>
 
   <ItemGroup>
