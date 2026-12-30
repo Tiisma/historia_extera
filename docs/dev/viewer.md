@@ -357,6 +357,12 @@ script drive the real app without getting in anybody's way.
 of a folder of the building computer would be handed out, and warns when the source of the build
 is not committed.
 
+## Languages
+
+English is part of the page, and any other catalog in `src/app/i18n/lang/` is fetched when a reader wants it. Do not work out
+a sentence in a language that is not the reader's: its catalog may not be there. Anything made from a catalog
+and kept must be made again after `whenLanguageComes`.
+
 ## Adding a view or entity route
 
 Start with the export contract. Confirm whether the page needs final state, event replay, yearly series, or a

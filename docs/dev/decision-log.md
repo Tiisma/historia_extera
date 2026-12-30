@@ -9884,3 +9884,19 @@ then nothing: without that, V8 laid every row out again at the first value of an
 | Highest memory while opening, in Node | 357 MB | 246 MB |
 
 Times are medians in Edge. **The memory comes back**: once every kind of page has been opened, it is 105 MB against 101. The gain is for those who came for the map.
+
+---
+
+## A lighter site, and a sky that does not hold the page (30 December 2026)
+
+**One language at a time.** Every reader fetched the French texts. Only English comes with the page now, since a missing text falls back on it. Another language
+is fetched when it is read. The shared chunk goes from 1.34 MB to 506 KB.
+
+**French is not there when the reader reads English.** Code must not work a French sentence out and then drop it: the overview did, and failed on a number format
+that was itself a translation. `numberLocale` gives the format now. What is worked out from a catalog and kept must follow `whenLanguageComes`.
+
+**The 3D modules are served without comments and spaces**, 1.9 MB instead of 4.4. Each keeps its licence notice, or says where its source is.
+
+**The night sky is worked out in a worker.** The Cosmology page stood still for 2.6 to 2.8 s and now shows in 0.12 to 0.17 s. The picture is the same to the pixel.
+
+The text of 45 pages was compared before and after, in English and then in French after a change of language: 730,746 characters, no difference.
