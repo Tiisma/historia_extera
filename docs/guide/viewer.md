@@ -421,6 +421,9 @@ from your graphics card and goes down a level when the picture does not keep up.
 while the view moves, and all of them again once it rests. Light also has harder shadows, plainer clouds and fewer
 towns in 3D.
 
+Ground already drawn is kept on your computer, up to 200 MB, so it shows at once the next time. **Ground kept** says how
+much there is, and **Empty** removes it.
+
 The line below names the graphics card in use. A laptop often gives browsers the slower of its two, which a page
 cannot change: choose the faster one for your browser in the graphics settings of the system, then restart the
 browser.
