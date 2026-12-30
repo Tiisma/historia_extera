@@ -17,6 +17,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <SatelliteResourceLanguages>en;fr</SatelliteResourceLanguages>
     <IsPackable>false</IsPackable>
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
 
   <!-- One file that needs nothing installed, compiled ahead of time so it starts at once. The
