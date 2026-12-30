@@ -39,6 +39,21 @@ public sealed class ContinuationTests : IDisposable
     }
 
     [Fact]
+    public void AStateWrittenBesideTheWorldIsTheOneWrittenAfterIt()
+    {
+        HistoryRun run = HistoryRun.Execute(TestWorlds.Small(8));
+        string after = Save(run, "after.json.gz"), beside = Path.Combine(_directory, "beside.json.gz");
+        run.Save(beside, run.ToStreamedExport(), keepState: true);
+
+        Assert.Equal(File.ReadAllBytes(after), File.ReadAllBytes(beside));
+        Assert.Equal(
+            File.ReadAllBytes(WorldStateFile.PathFor(after)), File.ReadAllBytes(WorldStateFile.PathFor(beside)));
+
+        run.Save(beside, run.ToStreamedExport(), keepState: false);
+        Assert.False(File.Exists(WorldStateFile.PathFor(beside)));
+    }
+
+    [Fact]
     public void ItCanBeContinuedAgainAndAcrossAWrappedWorld()
     {
         WorldConfig config = TestWorlds.Standard(3) with { Years = 240, EastWestPeriodic = true };

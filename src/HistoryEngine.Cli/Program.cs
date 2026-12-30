@@ -75,6 +75,7 @@ internal static class Program
     private static int Generate(CliOptions options)
     {
         var progress = new ProgressReporter(options.Controlled);
+        _ = Task.Run(Json.Prepare);
         HistoryRun run;
         bool resumed = false;
 
@@ -144,21 +145,15 @@ internal static class Program
 
         progress.Saving(0);
         WorldExport export = run.ToStreamedExport();
-        WrittenFile written = WorldFile.Write(options.Output, export, options.Pretty, progress.Saving);
-
-        // After the world, so an interruption between the two leaves an older state that is
-        // refused for not matching, never a world that seems to have a state and does not.
-        string statePath = WorldStateFile.PathFor(options.Output);
-        long stateBytes = 0;
-        if (options.KeepState && run.CanContinue) stateBytes = run.SaveState(options.Output);
-        else File.Delete(statePath);
+        (WrittenFile written, long stateBytes) =
+            run.Save(options.Output, export, options.KeepState, options.Pretty, progress.Saving);
 
         progress.Saved(run.World, resumed);
 
         PrintSummary(run, export, written, options.Output);
         if (stateBytes > 0)
         {
-            Console.WriteLine($"  to continue    {statePath} ({stateBytes / 1024.0 / 1024.0:F2} MB)");
+            Console.WriteLine($"  to continue    {WorldStateFile.PathFor(options.Output)} ({stateBytes / 1024.0 / 1024.0:F2} MB)");
         }
 
         if (options.SampleEvents > 0) PrintSampleEvents(run, options.SampleEvents);
