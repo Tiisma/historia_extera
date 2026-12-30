@@ -93,7 +93,7 @@ help:
 	@echo "Docs deps: uv sync  (pyproject.toml / uv.lock)"
 
 generate:
-	dotnet run --project $(CLI_PROJECT) -- $(CLI_FLAGS)
+	dotnet run -c Release --project $(CLI_PROJECT) -- $(CLI_FLAGS)
 
 # Every argument here is load-bearing: --fingerprint alone runs successfully and
 # prints a hash of seed 1 at raster 256, which has never matched this pin and never
@@ -139,7 +139,7 @@ fingerprint:
 # Phase 2: bake this seed's noise world out as a raster set, then read it back in.
 # The round trip is the reference for wiring up a real generator's export.
 terrain-bake:
-	dotnet run --project $(CLI_PROJECT) -- \
+	dotnet run -c Release --project $(CLI_PROJECT) -- \
 		--seed $(SEED) --size $(SIZE) --emit-terrain $(TERRAIN) --terrain-res $(TERRAIN_RES)
 
 # The external half of the same route: generate a world with WorldEngine, then convert
@@ -154,7 +154,7 @@ terrain-worldengine:
 	@echo "Then:  make terrain-generate TERRAIN=$(TERRAIN_WE)"
 
 terrain-generate:
-	dotnet run --project $(CLI_PROJECT) -- $(CLI_FLAGS) --terrain $(TERRAIN)/terrain.json
+	dotnet run -c Release --project $(CLI_PROJECT) -- $(CLI_FLAGS) --terrain $(TERRAIN)/terrain.json
 
 # The suite generates hundreds of multi-century worlds and takes about a quarter
 # of an hour. Bare `dotnet test` says nothing at all until the very end, which is

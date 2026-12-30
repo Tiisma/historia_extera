@@ -736,7 +736,7 @@ function generatorEndpoint() {
  * @returns {[string, string[]]}
  */
 function generatorCommand(args) {
-  return NATIVE_CLI ? [NATIVE_CLI, args] : ['dotnet', ['run', '--project', CLI_PROJECT, '--', ...args]];
+  return NATIVE_CLI ? [NATIVE_CLI, args] : ['dotnet', ['run', '-c', 'Release', '--project', CLI_PROJECT, '--', ...args]];
 }
 
 /**

@@ -4,7 +4,7 @@ The console runner lives in `src/HistoryEngine.Cli` and builds the `historia-ext
 executable.
 
 ```bash
-dotnet run --project src/HistoryEngine.Cli -- [options]
+dotnet run -c Release --project src/HistoryEngine.Cli -- [options]
 ```
 
 Use `--help` for the usage text compiled into the current checkout. The Makefile wraps the common runs (see the
@@ -210,8 +210,8 @@ A run writes a state file beside its world, unless `--no-state` is given: `world
 engine can pick the history up where it stopped:
 
 ```bash
-dotnet run --project src/HistoryEngine.Cli -- --out worlds/a.hxw --seed 42 --years 300
-dotnet run --project src/HistoryEngine.Cli -- --continue worlds/a.hxw --years 500
+dotnet run -c Release --project src/HistoryEngine.Cli -- --out worlds/a.hxw --seed 42 --years 300
+dotnet run -c Release --project src/HistoryEngine.Cli -- --continue worlds/a.hxw --years 500
 ```
 
 The second command simulates years 301 to 500 and replaces `a.hxw`. Give `--out` another path to leave the shorter
@@ -333,7 +333,7 @@ Only update that golden after accounting for the behavioral or exported-data cha
 make generate
 
 # Longer periodic world
-dotnet run --project src/HistoryEngine.Cli -- \
+dotnet run -c Release --project src/HistoryEngine.Cli -- \
   --seed 99 --years 800 --civs 15 --size 4096 --east-west-periodic
 
 # Bake procedural terrain, then read it through the raster backend
