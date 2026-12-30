@@ -3,7 +3,7 @@ import { narrate } from '../narrate.ts';
 import type { Artifact, EntityId, HistoryEvent, Sex, TomeSection } from '../types.ts';
 import { capital, elide, frenchDesignation, frenchName, frenchPhrase, withArticle, type ArticleMark } from './french.ts';
 import { getNarrationTemplates } from './narration.ts';
-import { translationTree, type Language } from './translations.ts';
+import { translationTree, whenLanguageComes, type Language } from './translations.ts';
 import { writtenWorld } from './world.ts';
 
 /**
@@ -186,6 +186,7 @@ function fill({ slots, target }: Sentence, match: RegExpExecArray, reading: Read
 
 /** Passages with nothing to fill, by their first two words: there are hundreds. */
 let fixed: Map<string, string[]> | undefined;
+whenLanguageComes(() => { vocabularies.clear(); fixed = undefined; });
 const opening = (text: string) => text.split(' ', 2).join(' ');
 
 function fixedPassage(text: string): string | undefined {

@@ -1,7 +1,7 @@
 import type { Figure, Sex } from '../types.ts';
 import type { LifeContext, LifeStanding, StandingPart } from '../biography.ts';
 import { capital, frenchPhrase } from './french.ts';
-import { translateIn, type Language } from './translations.ts';
+import { numberLocale, translateIn, type Language } from './translations.ts';
 
 /**
  * A label the engine or the viewer words in English, for display on its own.
@@ -44,14 +44,14 @@ export function localizedEpithet(language: Language | undefined, epithet: string
 
 export function frCount(value: number, singular: string, plural = `${singular}s`): string {
   const unit = value === 1 ? singular : plural;
-  const count = value.toLocaleString(translateIn('fr', 'meta', 'numberLocale'));
+  const count = value.toLocaleString(numberLocale('fr'));
   return translateIn('fr', 'count', 'format', { count, unit });
 }
 
 function localizedCount(value: number, unit: string): string {
   const form = new Intl.PluralRules('fr').select(value);
   const label = translateIn('fr', 'count', `units.${unit}.${form}`);
-  const count = value.toLocaleString(translateIn('fr', 'meta', 'numberLocale'));
+  const count = value.toLocaleString(numberLocale('fr'));
   return translateIn('fr', 'count', 'format', { count, unit: label });
 }
 
@@ -86,7 +86,7 @@ export function standingSentenceFr(
     : standing.childCount === 1
       ? translateIn('fr', 'biography', 'standing.children.one')
       : translateIn('fr', 'biography', 'standing.children.many', {
-        count: standing.childCount.toLocaleString(translateIn('fr', 'meta', 'numberLocale')),
+        count: standing.childCount.toLocaleString(numberLocale('fr')),
       });
   text('standing.householdAndChildren', { subject, household, children });
 

@@ -1,5 +1,4 @@
 import en from './lang/en.json' with { type: 'json' };
-import fr from './lang/fr.json' with { type: 'json' };
 
 export type Language = string;
 export type TranslationKey = string;
@@ -16,35 +15,46 @@ interface LanguageFile {
   [namespace: string]: unknown;
 }
 
-const bundledLanguages = typeof import.meta.glob === 'function'
-  ? import.meta.glob<LanguageFile>('./lang/*.json', {
-    eager: true,
-    import: 'default',
-  })
-  : {
-    './lang/en.json': en,
-    './lang/fr.json': fr,
-  };
+/** English is what a text falls back on, so it is always there. Any other catalog is fetched when a reader wants it. */
+const languages: Record<Language, LanguageFile> = { en };
+const catalogs: Record<Language, () => Promise<LanguageFile>> = {};
+if (import.meta.env) {
+  const files = import.meta.glob<LanguageFile>(['./lang/*.json', '!./lang/en.json'], { import: 'default' });
+  for (const [path, load] of Object.entries(files)) catalogs[path.split('/').at(-1)!.replace(/\.json$/, '')] = load;
+} else {
+  // Tests run without a bundler, and read any language at any time.
+  languages.fr = (await import('./lang/fr.json', { with: { type: 'json' } })).default;
+}
 
-const languages = Object.fromEntries(
-  Object.entries(bundledLanguages).map(([path, file]) => {
-    const code = path.split('/').at(-1)!.replace(/\.json$/, '');
-    if (!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(code) || !isLanguageFile(file)) {
-      throw new Error(`Invalid language catalog: ${path}`);
-    }
-    return [code, file];
-  }),
-) as Record<Language, LanguageFile>;
+const followers = new Set<(language: Language) => void>();
+
+/** Calls `follow` whenever a catalog has come, for what is worked out from one and kept. */
+export function whenLanguageComes(follow: (language: Language) => void) {
+  followers.add(follow);
+}
+
+/** Fetches the catalog of a language, once. */
+export async function loadLanguage(language: Language): Promise<void> {
+  if (!isLanguage(language)) throw new Error(`Unknown language: ${language}`);
+  if (languages[language]) return;
+  const file: unknown = await catalogs[language]();
+  if (!isLanguageFile(file)) throw new Error(`Invalid language catalog: ${language}`);
+  languages[language] = file;
+  for (const follow of followers) follow(language);
+}
 
 const fallbackLanguage = 'en';
 
+/** A name of a language, in that language or another, as a title: "Français". */
+const nameIn = (language: Language, reader: Language) => {
+  const name = new Intl.DisplayNames([reader], { type: 'language' }).of(language) ?? language;
+  return name.charAt(0).toLocaleUpperCase(reader) + name.slice(1);
+};
+
 export function availableLanguages(): LanguageOption[] {
-  return Object.entries(languages)
-    .map(([code, file]) => ({
-      code,
-      name: file.name,
-      nativeName: file.nativeName,
-    }))
+  return [...new Set([...Object.keys(languages), ...Object.keys(catalogs)])]
+    // A catalog says its own name, but is not fetched for that.
+    .map((code) => ({ code, name: languages[code]?.name ?? nameIn(code, 'en'), nativeName: languages[code]?.nativeName ?? nameIn(code, code) }))
     .sort((left, right) => left.nativeName.localeCompare(right.nativeName));
 }
 
@@ -65,7 +75,7 @@ function isTranslationTree(value: unknown): boolean {
 }
 
 export function isLanguage(value: unknown): value is Language {
-  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(languages, value);
+  return typeof value === 'string' && (Object.hasOwn(languages, value) || Object.hasOwn(catalogs, value));
 }
 
 export function translate(
