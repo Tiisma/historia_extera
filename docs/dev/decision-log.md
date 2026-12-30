@@ -9610,4 +9610,4 @@ are told, two of a kind, with room between them. The second of a kind has words 
 so that saved planets have the story too. Tests on both sides pin the same values.
 
 **Nothing in the history moved.** `world.formation` has one more entry, `ComplexLife`, and the golden moves for that alone.
-No field is new, so the schema stays at 78.
+No field is new, so the schema number does not change.

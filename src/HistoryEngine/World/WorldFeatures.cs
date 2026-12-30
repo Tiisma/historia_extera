@@ -86,6 +86,7 @@ public enum WorldFeatures : long
     /// <summary>The people of a dead town choose where to go: their realm, another one, or the wild.</summary>
     Refugees = 1 << 23,
 
+
     /// <summary>Those the early centuries follow learn, leave and join together as tribes.</summary>
     FirstPeoples = 1 << 24,
 

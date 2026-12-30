@@ -9,7 +9,7 @@ export, which is not part of this contract and is tied to one engine build. The 
 contain a complete generation recipe, so retain the original configuration and external terrain for
 reproduction.
 
-The current engine writes schema 79. The current viewer reads schemas 28 through 79. There is
+The current engine writes schema 92. The current viewer reads schemas 28 through 92. There is
 no checked-in JSON Schema file: the authoritative writer shape is
 `src/HistoryEngine/Serialization/WorldExport.cs`, and the matching consumer shape is
 `viewer/src/app/types.ts` plus `viewer/src/app/compat.ts`.
