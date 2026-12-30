@@ -58,6 +58,7 @@ async function readCompact(
   try {
     return await readCompactWorld(async () => (await reader.read()).value, {
       skip: new Set(options.skip),
+      later: options.later,
       onLength: (documentBytes, columnBytes) => {
         if (documentBytes > (options.maxBytes ?? Infinity)) {
           throw options.onTooLarge?.(documentBytes) ?? new JsonSectionError(`the document is ${documentBytes} bytes long`, 0);
