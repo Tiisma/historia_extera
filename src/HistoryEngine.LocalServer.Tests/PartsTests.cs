@@ -13,7 +13,7 @@ public sealed class PartsTests
         Assert.Equal(HistoryEngine.World.FeatureNames.All, FeatureChoice.Names);
         var asked = RunParams.Read(name => name == "features" ? new JsonArray("ruins", "dragons", "land") : null);
         Assert.Equal("land,ruins", asked.Features);
-        Assert.Equal("world-s42-y300-c8-z4096-f401.json.gz", WorldFiles.NameFor(asked, 300));
+        Assert.Equal("world-s42-y300-c8-z4096-f401.hxw", WorldFiles.NameFor(asked, 300));
         Assert.Equal("land,ruins", RunParams.Read(name => asked.ToJson()[name]).Features);
     }
 
@@ -25,7 +25,7 @@ public sealed class PartsTests
             "features" => JsonValue.Create(features), "growth" => growth.DeepClone(), _ => null,
         });
         RunParams asked = Of("births-and-deaths", 10);
-        Assert.Equal("world-s42-y300-c8-z4096-f200000000-g10.json.gz", WorldFiles.NameFor(asked, 300));
+        Assert.Equal("world-s42-y300-c8-z4096-f200000000-g10.hxw", WorldFiles.NameFor(asked, 300));
         Assert.Equal(10, RunParams.Read(name => asked.ToJson()[name]).Growth);
         Assert.Null(Of("births-and-deaths", 20).Growth);
         Assert.Null(Of("births-and-deaths", 1).Growth);
@@ -42,7 +42,7 @@ public sealed class PartsTests
             "features" => JsonValue.Create(features), "harshness" => harshness.DeepClone(), _ => null,
         });
         RunParams asked = Of("hard-seasons", 150);
-        Assert.Equal("world-s42-y300-c8-z4096-f80000000-h150.json.gz", WorldFiles.NameFor(asked, 300));
+        Assert.Equal("world-s42-y300-c8-z4096-f80000000-h150.hxw", WorldFiles.NameFor(asked, 300));
         Assert.Equal(150, RunParams.Read(name => asked.ToJson()[name]).Harshness);
         Assert.Equal(0, Of("hard-seasons", "0").Harshness);
         Assert.Null(Of("hard-seasons", 100).Harshness);
@@ -54,8 +54,106 @@ public sealed class PartsTests
     private const string Orogen = "world-s42-y12-c2-z4096-ewp-orogen.json.gz";
 
     [Fact]
+    public void AWorldHasOneNameWhateverFormItIsKeptIn()
+    {
+        string worlds = Directory.CreateTempSubdirectory("historia-forms-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(worlds, "story.json.gz"), "");
+            File.WriteAllText(Path.Combine(worlds, "story-2.json"), "");
+            Assert.True(WorldFiles.Taken(worlds, "story.hxw"));
+            Assert.False(WorldFiles.Taken(worlds, "stor.hxw"));
+            WorldFiles.DropOtherForms(worlds, "story.hxw");
+            Assert.False(WorldFiles.Taken(worlds, "story.hxw"));
+            Assert.True(WorldFiles.Taken(worlds, "story-2.hxw"));
+        }
+        finally
+        {
+            Directory.Delete(worlds, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ThePlanetAndTheStateStayForAsLongAsTheWorldHasAnotherForm(bool permanent)
+    {
+        string root = Directory.CreateTempSubdirectory("historia-forms-").FullName;
+        string worlds = Directory.CreateDirectory(Path.Combine(root, "worlds")).FullName, trash = Path.Combine(root, "trash");
+        string[] Left() => [.. Directory.EnumerateFiles(worlds).Select(file => Path.GetFileName(file)).Order(StringComparer.Ordinal)];
+        const string Stem = "world-s7-y300-c2-z4096";
+        try
+        {
+            foreach (string name in new[] { "-orogen.json.gz", "-orogen.hxw", "-orogen.state.gz", ".orogen" })
+            {
+                File.WriteAllText(Path.Combine(worlds, Stem + name), name);
+            }
+
+            WorldFiles.Remove(worlds, trash, Stem + "-orogen.json.gz", permanent);
+            Assert.Equal([Stem + "-orogen.hxw", Stem + "-orogen.state.gz", Stem + ".orogen"], Left());
+
+            WorldFiles.Remove(worlds, trash, Stem + "-orogen.hxw", permanent);
+            Assert.Empty(Left());
+            Assert.Equal(permanent ? 0 : 4, Directory.Exists(trash) ? Directory.GetFiles(trash).Length : 0);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ContinuingAWorldLeavesItsOtherFormWhole()
+    {
+        string root = Directory.CreateTempSubdirectory("historia-forms-").FullName;
+        string worlds = Directory.CreateDirectory(Path.Combine(root, "worlds")).FullName;
+        string output = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "run")).FullName, "world.json.gz");
+        string[] Left() => [.. Directory.EnumerateFiles(worlds).Select(file => Path.GetFileName(file)).Order(StringComparer.Ordinal)];
+        const string Short = "world-s7-y300-c2-z4096", Long = "world-s7-y400-c2-z4096";
+        try
+        {
+            foreach (string name in new[] { "-orogen.json.gz", "-orogen.hxw", "-orogen.state.gz", ".orogen" })
+            {
+                File.WriteAllText(Path.Combine(worlds, Short + name), name);
+            }
+
+            var source = new Continuation(Short + "-orogen.json.gz", 300, 400, Keep: false);
+            Assert.False(WorldFiles.LosesForms(worlds, source, 400));
+            File.WriteAllText(output, "longer");
+            WorldFiles.PublishContinuation(worlds, output, source, 400, resumed: true);
+            Assert.Equal(
+                [Short + "-orogen.hxw", Short + "-orogen.state.gz", Short + ".orogen", Long + "-orogen.json.gz", Long + ".orogen"],
+                Left());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AWorldSaysWhenContinuingItDeletesItsOtherForm()
+    {
+        string worlds = Directory.CreateTempSubdirectory("historia-forms-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(worlds, "mine.json.gz"), "");
+            var source = new Continuation("mine.json.gz", 300, 400, Keep: false);
+            Assert.False(WorldFiles.LosesForms(worlds, source, 400));
+            File.WriteAllText(Path.Combine(worlds, "mine.hxw"), "");
+            Assert.True(WorldFiles.LosesForms(worlds, source, 400));
+            Assert.False(WorldFiles.LosesForms(worlds, source with { Keep = true }, 400));
+        }
+        finally
+        {
+            Directory.Delete(worlds, recursive: true);
+        }
+    }
+
+    [Fact]
     public void OnlyGeneratedNamesHaveAPlanet()
     {
+        Assert.Equal("world-s42-y12-c2-z4096-ewp.orogen", WorldFiles.PlanetOf("world-s42-y12-c2-z4096-ewp-orogen.hxw"));
         Assert.Equal("world-s42-y12-c2-z4096-ewp.orogen", WorldFiles.PlanetOf(Orogen));
         foreach (string name in new[] { "../" + Orogen, "story.json", Orogen.Replace("-orogen", ""), "other-orogen.json.gz", Orogen + "\n" })
         {

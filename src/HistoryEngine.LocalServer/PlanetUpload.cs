@@ -42,7 +42,7 @@ public sealed class PlanetUpload
 
     public string Terrain => Path.Combine(Folder, "terrain.json");
 
-    public string Output => Path.Combine(Folder, "history.json.gz");
+    public string Output => Path.Combine(Folder, "history.hxw");
 
     public string? Prehistory { get; }
 

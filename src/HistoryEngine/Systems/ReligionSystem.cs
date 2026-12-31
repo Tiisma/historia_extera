@@ -92,14 +92,17 @@ public sealed class ReligionSystem : ISystem
     /// </remarks>
     private static List<DetMap<EntityId, double>> Presence(WorldState world)
     {
+        // Most regions hold nobody, and share one empty map until somebody is found there.
+        var nobody = new DetMap<EntityId, double>();
         var presence = new List<DetMap<EntityId, double>>(world.Regions.Count);
-        for (int i = 0; i < world.Regions.Count; i++) presence.Add(new DetMap<EntityId, double>());
+        for (int i = 0; i < world.Regions.Count; i++) presence.Add(nobody);
 
         foreach (Settlement settlement in world.Settlements)
         {
             if (!settlement.IsActive || settlement.ReligionId.IsNone) continue;
 
             DetMap<EntityId, double> here = presence[settlement.RegionId.Index];
+            if (here == nobody) presence[settlement.RegionId.Index] = here = new DetMap<EntityId, double>();
             here[settlement.ReligionId] =
                 here.GetOrDefault(settlement.ReligionId, 0.0) + Weight(settlement);
         }

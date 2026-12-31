@@ -29,7 +29,7 @@ public sealed class DeterminismGuardTests
     /// IEEE 754 requires correct rounding for <c>+ - * /</c> and <c>sqrt</c> only. The
     /// transcendentals may legitimately differ by an ULP between runtimes and hardware, and one
     /// ULP next to a <c>Chance(score)</c> comparison forks the entire history from that year on.
-    /// This engine compiles for net7.0 and runs its tests on net10.0, so the risk is live.
+    /// The same world is made on many machines and by later runtimes, so the risk is live.
     /// </remarks>
     private static readonly string[] NonReproducibleMath =
     {

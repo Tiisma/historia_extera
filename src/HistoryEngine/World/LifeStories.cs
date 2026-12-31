@@ -858,8 +858,15 @@ public static class LifeStories
             Temper(loyalty, DetMath.Lerp(0.72, 1.28, dutiful)));
     }
 
-    public static FigureBond? BondTo(Figure figure, EntityId other) =>
-        figure.Bonds.Find(bond => bond.OtherId == other);
+    public static FigureBond? BondTo(Figure figure, EntityId other)
+    {
+        foreach (FigureBond bond in figure.Bonds)
+        {
+            if (bond.OtherId == other) return bond;
+        }
+
+        return null;
+    }
 
     private static void NoteBondChange(
         Figure figure,

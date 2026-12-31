@@ -80,7 +80,7 @@ mkdirSync(out, { recursive: true });
 const { detail, rivers, climate, seed, legend } = await loadSource(from), raster = detail.r;
 const open = across ? openSea(raster, part, across, down) : null;
 if (open && open.largest > 0.1) throw new Error('a large land reaches into the edge of the map: take a wider --window');
-const world = values.world ? readWorld(values.world) : null;
+const world = values.world ? await readWorld(values.world) : null;
 const after = Math.round(number(values['years-after'] ?? '0', 0, 500, '--years-after')), withRuins = values.ruins || after > 0;
 if (withRuins && !(world?.features?.ruins || world?.features?.reclaim)) throw new Error('--ruins needs a --world made with --with ruins,reclaim');
 if (after && !world.features.reclaim) throw new Error('--years-after needs a --world made with --with reclaim');

@@ -125,7 +125,7 @@ public sealed class Generator(string[] engine, Action<Process>? adopt = null) : 
     public Run Begin(string worlds, RunParams p, Continuation? continues, PlanetUpload? upload, bool replace, OwnData? own = null)
     {
         string dir = upload?.Folder ?? WorldFiles.Stage(worlds, ".run-");
-        string output = upload?.Output ?? Path.Combine(dir, "history" + WorldFiles.ExtensionOf(continues?.Name ?? ".json.gz"));
+        string output = upload?.Output ?? Path.Combine(dir, "history" + WorldFiles.ExtensionOf(continues?.Name ?? ".hxw"));
         var run = new Run(p, continues);
         try
         {
@@ -278,7 +278,7 @@ public sealed class Generator(string[] engine, Action<Process>? adopt = null) : 
         string name = WorldFiles.NameFor(p, years);
         // The reader was asked about the length they ordered, not the one they stopped at. A planet
         // already saved at this one is not theirs to lose, so the world keeps the name it was given.
-        if (upload is not null && years != p.Years && WorldFiles.Exists(Path.Combine(worlds, name)))
+        if (upload is not null && years != p.Years && WorldFiles.Taken(worlds, name))
         {
             name = WorldFiles.NameFor(p, p.Years);
         }
@@ -286,6 +286,7 @@ public sealed class Generator(string[] engine, Action<Process>? adopt = null) : 
         if (upload is not null && WorldFiles.PlanetOf(name) is string planet)
         {
             upload.Publish(Path.Combine(worlds, name), Path.Combine(worlds, planet), replace);
+            WorldFiles.DropOtherForms(worlds, name);
             WorldFiles.PublishState(output, worlds, name);
         }
         else

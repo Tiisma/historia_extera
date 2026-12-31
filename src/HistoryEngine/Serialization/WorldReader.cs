@@ -28,17 +28,18 @@ internal sealed class WorldReader
     private JsonReaderState _state;
     private string _section = string.Empty;
 
-    private WorldReader(Stream stream, IEnumerable<string> sections, RowHandler onRow)
+    private WorldReader(Stream stream, HashSet<string> wanted, RowHandler onRow)
     {
         _stream = stream;
-        _wanted = new HashSet<string>(sections, StringComparer.Ordinal);
+        _wanted = wanted;
         _onRow = onRow;
     }
 
     public static void Read(string path, IEnumerable<string> sections, RowHandler onRow)
     {
-        using Stream stream = WorldFile.OpenRead(path);
-        new WorldReader(stream, sections, onRow).Run();
+        var wanted = new HashSet<string>(sections, StringComparer.Ordinal);
+        using Stream stream = WorldFile.OpenRead(path, wanted);
+        new WorldReader(stream, wanted, onRow).Run();
     }
 
     private void Run()

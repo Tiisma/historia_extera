@@ -51,30 +51,13 @@ arguments and milestone-era snapshots, including statements that later work supe
 | Area | Requirement |
 |---|---|
 | Engine, CLI, tests | .NET 10 SDK |
-| Engine compatibility build | `net7.0`, retained for the planned Vintage Story boundary and requiring revalidation before that integration |
 | Viewer | Node.js 22.12 or newer and npm |
 | Native shells | macOS and Swift Package Manager; .NET 10 SDK on Windows |
 | Documentation | uv, ProperDocs, and MaterialX |
 
-`HistoryEngine` targets `net7.0;net10.0`, uses C# 11, and has no NuGet runtime dependencies. The CLI
-and tests use .NET 10. Vintage Story integration is not present in the current repository, so do not
-treat the `net7.0` target as proof of compatibility with a current game release.
-
-### Limits on engine code
-
-Code in `src/HistoryEngine/` has three limits that the CLI, the servers and the tests do not have:
-
-- **C# 11 only.** Later syntax, such as `int[] v = [1, 2, 3];`, fails with CS9058.
-- **No API newer than .NET 7.** It builds for `net10.0` and fails for `net7.0`. `make golden` does not notice, and `make test`
-  can still end with passed tests below the error.
-- **No `[GeneratedRegex]`.** For some patterns, the code generated for `net10.0` uses C# 12, and the build fails with
-  CS9058 in a file nobody wrote. Keep a `new Regex(...)` in a `static readonly` field instead.
-
-Build the engine for both targets before you send a change to it:
-
-```bash
-make engine-build
-```
+`HistoryEngine` targets `net10.0`, uses C# 14, and has no NuGet runtime dependencies. Vintage Story 1.22
+runs on .NET 10 as well, but its integration is not present in the current repository, so do not
+treat the target as proof of compatibility with a current game release.
 
 ## First checks
 

@@ -86,7 +86,7 @@ local library is present. For additional smoke coverage against saves in `viewer
 
 | Workflow | Runs | Does |
 |---|---|---|
-| `golden.yml` | on every pull request and on pushes to `main` | `make engine-build`, which compiles the engine for .NET 7 and .NET 10, then `make golden` |
+| `golden.yml` | on every pull request and on pushes to `main` | `make engine-build`, which compiles the engine alone, then `make golden` |
 | `windows-build.yml` | by hand, and on pull requests that touch the Windows app, its server or its build script | builds the Windows zip; by hand on `main` it can attach it to the draft release |
 | `release-drafter.yml` | on pushes to `main` and on pull requests | adds merged pull requests to the draft release, and labels pull requests |
 | `post-release-bump.yml` | after a release is published | raises the patch version on `main` |

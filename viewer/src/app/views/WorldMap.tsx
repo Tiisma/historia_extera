@@ -12,6 +12,7 @@ import { useGlobeSession } from '../components/globeSession';
 import { GlobeViewport, type Relief } from '../components/GlobeViewport';
 import { evolutionText } from '../evolution/labels';
 import { QUALITIES, keepQuality, savedQuality, type Drawing, type Quality } from '../quality.ts';
+import { KeptGround } from '../components/KeptGround';
 import { MapStage, ReliefControls, ShapeSwitch } from '../components/MapStage';
 import { useMapSurface } from '../components/useMapSurface';
 import { MapLayer, MapViewport, type OverlayScale } from '../components/MapViewport';
@@ -1248,6 +1249,7 @@ export function WorldMap({
                 )}
               </>
             )}
+            <KeptGround />
           </section>
 
           <section>

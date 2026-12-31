@@ -18,7 +18,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 const arg = name => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined;
 const say = line => console.log('progress ' + JSON.stringify(line));
-const beside = file => file.replace(/\\.json(\\.gz)?$/, '.state.gz');
+const beside = file => file.replace(/\\.(hxw|json(\\.gz)?)$/, '.state.gz');
 const source = arg('--continue');
 const end = Number(arg('--years'));
 const resumed = Boolean(source) && existsSync(beside(source));
@@ -109,21 +109,23 @@ async function settled(count: number) {
 
 async function save(name: string, years: number, state = true) {
   await writeFile(path.join(worldDir, name), gzipSync(JSON.stringify({ schemaVersion: 70, meta: { seed: 7 }, world: { yearsSimulated: years } })));
-  if (state) await writeFile(path.join(worldDir, name.replace('.json.gz', '.state.gz')), `state of ${years}`);
+  if (state) await writeFile(path.join(worldDir, name.replace(/\.(hxw|json\.gz)$/, '.state.gz')), `state of ${years}`);
 }
 
 const contents = async (name: string) =>
   JSON.parse(gunzipSync(await readFile(path.join(worldDir, name))).toString('utf8'));
 
 const world = (years: number) => `world-s7-y${years}-c2-z4096.json.gz`;
+/** What is made from nothing is compact, and what is continued keeps its form. */
+const made = (years: number) => `world-s7-y${years}-c2-z4096.hxw`;
 const state = (years: number) => `world-s7-y${years}-c2-z4096.state.gz`;
 
 test('a new world arrives whole, with the state that lets it go on', windows, async () => {
   const run = await until(await post({ seed: 7, years: 300, civs: 2, size: 4096 }));
-  assert.equal(run.world, `worlds/${world(300)}`);
+  assert.equal(run.world, `worlds/${made(300)}`);
   assert.deepEqual(run.census, { realms: 2, settlements: 3, population: 500, wars: 0, events: 9 });
   assert.deepEqual(run.log, []);
-  assert.deepEqual(await settled(2), [world(300), state(300)]);
+  assert.deepEqual(await settled(2), [made(300), state(300)]);
   const { worlds } = await (await fetch(url)).json();
   assert.equal(worlds.length, 1);
   assert.equal(worlds[0].resumable, true);
@@ -169,6 +171,31 @@ test('a planet follows its history', windows, async () => {
   assert.equal(await readFile(path.join(worldDir, planet(400)), 'utf8'), 'planet');
 });
 
+test('a continued world leaves its other form whole', windows, async () => {
+  const orogen = (years: number) => `world-s7-y${years}-c2-z4096-orogen`;
+  const planet = (years: number) => `world-s7-y${years}-c2-z4096.orogen`;
+  await save(`${orogen(300)}.json.gz`, 300);
+  await save(`${orogen(300)}.hxw`, 300);
+  await writeFile(path.join(worldDir, planet(300)), 'planet');
+  await until(await post({ continue: `${orogen(300)}.json.gz`, years: 400 }));
+  assert.deepEqual(await settled(6), [
+    `${orogen(300)}.hxw`, `${orogen(300)}.state.gz`, planet(300),
+    `${orogen(400)}.json.gz`, `${orogen(400)}.state.gz`, planet(400),
+  ].sort());
+});
+
+test('a world asks before it is continued over its other form', windows, async () => {
+  await save('mine.json.gz', 300);
+  await save('mine.hxw', 300);
+  const refused = await post({ continue: 'mine.json.gz', years: 400, replace: true });
+  assert.equal(refused.status, 409);
+  assert.equal((await refused.json()).code, 'forms');
+  assert.deepEqual(await files(), ['mine.hxw', 'mine.json.gz', 'mine.state.gz']);
+  await until(await post({ continue: 'mine.json.gz', years: 400, dropForms: true }));
+  assert.deepEqual(await settled(2), ['mine.json.gz', 'mine.state.gz']);
+  assert.equal((await contents('mine.json.gz')).from, 300);
+});
+
 test('no other world is overwritten without being asked about', windows, async () => {
   await save(world(300), 300);
   await save(world(400), 400);
@@ -185,7 +212,7 @@ test('a run can be stopped and kept, at the length it reached', windows, async (
   const fresh = await until(await post({ seed: 7, years: 900, civs: 2, size: 4096 }), simulating);
   const stopping = await (await fetch(`${url}/runs/${fresh.id}/finish`, { method: 'POST' })).json();
   assert.equal(stopping.stopping, true);
-  assert.deepEqual(await settled(2), [world(40), state(40)]);
+  assert.deepEqual(await settled(2), [made(40), state(40)]);
 
   // Stopped at a length another world already has: that world is left as it was.
   await save(world(300), 300);
@@ -229,6 +256,23 @@ test('a deleted world takes its state with it', windows, async () => {
   assert.deepEqual(await files(), []);
   const trashed = path.join(dir, 'trash', recoveryPath.split('/').pop().replace('.json.gz', '.state.gz'));
   assert.equal(await readFile(trashed, 'utf8'), 'state of 300');
+});
+
+test('the planet and the state stay for as long as the world has another form', windows, async () => {
+  const stem = 'world-s7-y300-c2-z4096';
+  for (const suffix of ['?permanent=true', '']) {
+    await save(`${stem}-orogen.json.gz`, 300);
+    await save(`${stem}-orogen.hxw`, 300);
+    await writeFile(path.join(worldDir, `${stem}.orogen`), 'planet');
+    const remove = (extension: string) => fetch(`${url}/files/${stem}-orogen${extension}${suffix}`, { method: 'DELETE' });
+
+    assert.equal((await remove('.json.gz')).status, 200);
+    assert.deepEqual(await files(), [`${stem}-orogen.hxw`, `${stem}-orogen.state.gz`, `${stem}.orogen`]);
+    assert.equal(await (await fetch(`${url}/planet/${stem}-orogen.hxw`)).text(), 'planet');
+
+    assert.equal((await remove('.hxw')).status, 200);
+    assert.deepEqual(await files(), []);
+  }
 });
 
 test('a gzipped world says how much JSON it holds', windows, async () => {

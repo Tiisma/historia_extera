@@ -4,7 +4,7 @@ The console runner lives in `src/HistoryEngine.Cli` and builds the `historia-ext
 executable.
 
 ```bash
-dotnet run --project src/HistoryEngine.Cli -- [options]
+dotnet run -c Release --project src/HistoryEngine.Cli -- [options]
 ```
 
 Use `--help` for the usage text compiled into the current checkout. The Makefile wraps the common runs (see the
@@ -26,7 +26,8 @@ change.
 | `--harshness <0-300>` | `100` | How hard bad seasons are with [`hard-seasons`](../simulation/optional-features.md#hard-seasons). 0 kills nobody. Read only with that feature. |
 | `--growth <2-40>` | `20` | With [`births-and-deaths`](../simulation/optional-features.md#births-and-deaths), how fast a village with room grows by births alone, in thousandths a year. 20 is 2% a year at best. Read only with that feature. |
 | `--raster <n>` | `256` | Resolution per axis of the map raster in the export. |
-| `--out <path>` | `viewer/public/worlds/world.json` | Output JSON path. Parent directories are created. A path ending `.gz` is written gzipped. |
+| `--out <path>` | `viewer/public/worlds/world.json` | Output JSON path. Parent directories are created. A path ending `.gz` is written gzipped, and one ending `.hxw` [compact](../reference/export.md#compact-worlds), about a third of that. |
+| `--convert <path>` | none | Write the world in this file to `--out`, in the form that name asks for, and simulate nothing. The history is the same byte for byte. |
 | `--pretty` | off | Indent JSON. Pretty output is not the canonical byte form. |
 | `--sample <n>` | `12` | Print up to that many narrated events, spread over the whole history, after the summary. Zero disables samples. |
 | `--continue <path>` | none | Carry a saved world on to `--years`, its new total length. See [Continuing a world](#continuing-a-world). |
@@ -209,11 +210,11 @@ A run writes a state file beside its world, unless `--no-state` is given: `world
 engine can pick the history up where it stopped:
 
 ```bash
-dotnet run --project src/HistoryEngine.Cli -- --out worlds/a.json.gz --seed 42 --years 300
-dotnet run --project src/HistoryEngine.Cli -- --continue worlds/a.json.gz --years 500
+dotnet run -c Release --project src/HistoryEngine.Cli -- --out worlds/a.hxw --seed 42 --years 300
+dotnet run -c Release --project src/HistoryEngine.Cli -- --continue worlds/a.hxw --years 500
 ```
 
-The second command simulates years 301 to 500 and replaces `a.json.gz`. Give `--out` another path to leave the shorter
+The second command simulates years 301 to 500 and replaces `a.hxw`. Give `--out` another path to leave the shorter
 world alone. The result is byte-identical to a single 500-year run.
 
 A state file is only valid for the engine build that wrote it and the world it was written with. If it cannot be used,
@@ -332,7 +333,7 @@ Only update that golden after accounting for the behavioral or exported-data cha
 make generate
 
 # Longer periodic world
-dotnet run --project src/HistoryEngine.Cli -- \
+dotnet run -c Release --project src/HistoryEngine.Cli -- \
   --seed 99 --years 800 --civs 15 --size 4096 --east-west-periodic
 
 # Bake procedural terrain, then read it through the raster backend

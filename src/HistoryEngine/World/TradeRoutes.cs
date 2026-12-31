@@ -9,7 +9,7 @@ public static class TradeRoutes
     /// <summary>The active route directly connecting two settlements, if one exists.</summary>
     public static TradeRoute? Between(WorldState world, EntityId a, EntityId b)
     {
-        foreach (TradeRoute route in world.ActiveTradeRoutes())
+        foreach (TradeRoute route in From(world, a))
         {
             if ((route.SettlementAId == a && route.SettlementBId == b)
                 || (route.SettlementAId == b && route.SettlementBId == a))
@@ -22,13 +22,7 @@ public static class TradeRoutes
     }
 
     /// <summary>Every active route touching a settlement, in route id order.</summary>
-    public static IEnumerable<TradeRoute> From(WorldState world, EntityId settlementId)
-    {
-        foreach (TradeRoute route in world.ActiveTradeRoutes())
-        {
-            if (route.Connects(settlementId)) yield return route;
-        }
-    }
+    public static ActiveRoutes From(WorldState world, EntityId settlementId) => world.Routes.From(settlementId);
 
     /// <summary>Whether a route is a sea passage somebody's hulls sail this year (#259, #260).</summary>
     public static bool Sailed(TradeRoute route) =>
@@ -55,8 +49,8 @@ public static class TradeRoutes
 
     /// <summary>Summed live traffic of every active route touching a settlement.</summary>
     /// <remarks>
-    /// Walks the whole route table. Anything asking this for every settlement in the same tick
-    /// wants <see cref="TrafficBySettlement"/>, which answers all of them in one pass.
+    /// Anything asking this for every settlement in the same tick wants
+    /// <see cref="TrafficBySettlement"/>, which answers all of them in one pass.
     /// </remarks>
     public static double TrafficAt(WorldState world, EntityId settlementId)
     {
@@ -81,8 +75,7 @@ public static class TradeRoutes
 /// exposes no enumeration at all, so a caller cannot walk it even by accident, and the guard stays
 /// intact rather than being waived for a case that happens to be safe today.</para>
 ///
-/// <para>Built once per tick by <see cref="PopulationSystem"/>, because the per-settlement query
-/// walks the whole route table and asking it for every settlement every year is quadratic.</para>
+/// <para>Built once per tick by <see cref="PopulationSystem"/>.</para>
 /// </remarks>
 public sealed class TradeTraffic
 {

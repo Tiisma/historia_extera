@@ -501,6 +501,10 @@ export interface JsonReadOptions extends JsonSectionOptions {
   maxBytes?: number;
   /** Called after each chunk with the bytes read so far and the section they reached. */
   onProgress?: (bytesRead: number, section: string) => void;
+  /** By section, lists of its rows a compact world may leave as written until one is asked for. */
+  later?: Readonly<Record<string, readonly string[]>>;
+  /** Told how many bytes there are to read, by a file that says so itself. */
+  onLength?: (bytes: number) => void;
   /** Builds the error thrown when `maxBytes` is passed. */
   onTooLarge?: (bytesRead: number) => Error;
 }

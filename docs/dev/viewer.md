@@ -17,6 +17,12 @@ is the parsed export plus one network chunk. On a 260 MB world, peak RSS drops f
 MB. The parsed export is still fully resident, because every view can reach every figure and event, and steady
 heap stays about 1.3 times the file size.
 
+A [compact world](../reference/export.md#compact-worlds) goes to `compactWorld.mjs` instead, a section at a time, with a
+turn for the page every 40 ms. Rows that name the same town share one string there, so the world takes about a sixth
+less memory than from JSON, and it opens in about half to two thirds of the time. The lists of a figure named in
+`READ_LATER` (`store.ts`) stay packed until the first of them is asked for, which reads that list for every figure.
+Avoid asking for one across all figures while a page opens.
+
 The reader skips the `indices` section of exports up to schema 56 without decoding it. It checks
 `schemaVersion`, the first key, as soon as it arrives, so a file outside the readable range is refused before
 the rest downloads. `node dev/measure-load.mjs <world.json>…` measures parse time, peak and steady memory
@@ -187,7 +193,10 @@ The 3D button opens `historia-land.html`, a second page for `GlobeViewport.tsx` 
 globe's. `historia-land.js` builds the planet from square tiles, finer towards the reader, with the heights and
 pictures the same workers dig. Borders, rivers and roads are painted on the tiles, and marks and names are
 placed over them and hidden behind mountains. The camera turns about a place on the ground. Towns stand in it as
-soon as they are 30 pixels wide, and are marks from farther away.
+soon as they are 30 pixels wide, and are marks from farther away. `historia-detail.js` hands the work to one
+`historia-digger.js` for every two cores the browser reports, eight at most, and `historia-cellar.js` keeps what they made in the browser. Raise its
+`DRAWING` whenever the ground or its colours change, or readers keep seeing the old ones. `ground.test.ts` fails when
+the ground changes, as a reminder.
 
 `TownsInRelief.tsx` chooses the towns in view and builds them one at a time while the page is idle, from the same layout
 and state as their plans. `town/solid.ts` gives a plan its heights: walls, pitched roofs, ramparts, towers, gates, bridges
@@ -291,14 +300,15 @@ A static build can show a world to somebody who installs nothing, on any host th
 
 ```sh
 cd viewer
-HISTORIA_SITE_WORLD=world-s1-y300-c8-z4096-orogen.json.gz npm run build -- --base /my-site/ --outDir ../build/site
+HISTORIA_SITE_WORLD=world-s1-y300-c8-z4096-orogen.hxw npm run build -- --base /my-site/ --outDir ../build/site
 ```
 
 Put the world in `build/site/worlds/`, under the name given, with its `.orogen` planet beside it if it has one. It opens
 by itself, and **Birth**, **Planet** and **Prehistory** read the planet file. The planet has the name of the world without
-`-orogen.json.gz`. Where the host refuses files that large, cut it with `split -b 90m -a 1 --numeric-suffixes=1 world.orogen
+`-orogen.hxw`. Where the host refuses files that large, cut it with `split -b 90m -a 1 --numeric-suffixes=1 world.orogen
 world.orogen.` and put only the parts there. `HISTORIA_SITE_SOURCE` sets the address
-of the source link at the bottom of the page. The license asks that it be the source of that very site.
+of the source link at the bottom of the page and the one written in the minified `orogen/` modules. The license asks that it be the
+source of that very site.
 
 ## Native macOS shell
 
@@ -347,6 +357,16 @@ script drive the real app without getting in anybody's way.
 `tools/build_windows_release.ps1` makes the archive. It stops when a world, a log, or the path
 of a folder of the building computer would be handed out, and warns when the source of the build
 is not committed.
+
+## Languages
+
+English is part of the page, and any other catalog in `src/app/i18n/lang/` is fetched when a reader wants it. Do not work out
+a sentence in a language that is not the reader's: its catalog may not be there. Anything made from a catalog
+and kept must be made again after `whenLanguageComes`.
+
+Only a language the reader picks is saved. If a catalog cannot be fetched, the page stays in the language it had, or in English, says so
+under the navigation, and tries again on the next visit. Under Node every catalog is there from the start, so
+`languageChoice.test.ts` loads the modules through Vite to try the fetching itself.
 
 ## Adding a view or entity route
 

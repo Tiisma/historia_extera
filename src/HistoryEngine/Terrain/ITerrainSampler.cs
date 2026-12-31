@@ -30,6 +30,9 @@ public interface ITerrainSampler
     /// <summary>Which fields this backend genuinely measures.</summary>
     TerrainCapabilities Capabilities { get; }
 
+    /// <summary>Whether several threads may ask at once. Only a sampler that remembers nothing can say so.</summary>
+    bool AnswersManyAtOnce => false;
+
     /// <summary>
     /// Samples one point. May be expensive — assume it is.
     /// </summary>

@@ -1,23 +1,25 @@
 /**
- * A world file's body as JSON text, whether it arrived plain or gzipped.
+ * A world file's body, whether it arrived as JSON, gzipped JSON or compact.
  *
  * The engine writes `*.json.gz` for the library, and the dev server serves those bytes with
  * `Content-Encoding: gzip`, so the browser has already inflated them by the time `fetch`
  * hands the body over. A static host that serves the same file without that header does not —
  * so rather than trust the name or the headers, the first two bytes decide: gzip's `1f 8b` can
- * never open a JSON document.
+ * never open a JSON document. What comes out of the gzip is looked at the same way, since a
+ * compact world, `*.hxw`, is gzipped too and says what it is in its first three letters.
  */
 
-import { readJsonSections, type JsonReadOptions } from './jsonSections.ts';
+import { COMPACT_MAGIC_LENGTH, CompactWorldError, isCompactWorld, readCompactWorld } from './compactWorld.mjs';
+import { JsonSectionError, readJsonSections, type JsonReadOptions } from './jsonSections.ts';
 
 const GZIP_MAGIC = [0x1f, 0x8b] as const;
 
-/** World filenames the viewer will open: the plain export and its gzipped form. */
+/** World filenames the viewer will open: the plain export, its gzipped form and its compact one. */
 export function isWorldFileName(name: string): boolean {
-  return name.endsWith('.json') || name.endsWith('.json.gz');
+  return name.endsWith('.json') || name.endsWith('.json.gz') || name.endsWith('.hxw');
 }
 
-/** The response body as a stream of JSON bytes, inflated when it is still gzipped. */
+/** The response body as a stream of bytes, inflated when it is still gzipped. */
 export async function worldBodyStream(response: Response): Promise<ReadableStream<Uint8Array>> {
   if (!response.body) throw new Error(`no body for ${response.url}`);
 
@@ -41,7 +43,36 @@ export async function readWorldJson(
   response: Response,
   options: JsonReadOptions = {},
 ): Promise<Record<string, unknown>> {
-  return readJsonSections(await worldBodyStream(response), options);
+  const reader = (await worldBodyStream(response)).getReader();
+  const head = await readAtLeast(reader, COMPACT_MAGIC_LENGTH);
+  const stream = prepend(head, reader);
+  return isCompactWorld(head) ? readCompact(stream, options) : readJsonSections(stream, options);
+}
+
+/** A compact world, held to the same limits and failing in the same words as a JSON one. */
+async function readCompact(
+  stream: ReadableStream<Uint8Array>,
+  options: JsonReadOptions,
+): Promise<Record<string, unknown>> {
+  const reader = stream.getReader();
+  try {
+    return await readCompactWorld(async () => (await reader.read()).value, {
+      skip: new Set(options.skip),
+      later: options.later,
+      onLength: (documentBytes, columnBytes) => {
+        if (documentBytes > (options.maxBytes ?? Infinity)) {
+          throw options.onTooLarge?.(documentBytes) ?? new JsonSectionError(`the document is ${documentBytes} bytes long`, 0);
+        }
+        options.onLength?.(columnBytes);
+      },
+      onSection: (key, value) => options.onSection?.(key, value),
+      onProgress: options.onProgress,
+    });
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    if (error instanceof CompactWorldError) throw new JsonSectionError(error.message, error.offset);
+    throw error;
+  }
 }
 
 /** Reads until at least `count` bytes are in hand or the stream ends; never drops a byte. */

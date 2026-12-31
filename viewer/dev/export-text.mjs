@@ -7,8 +7,8 @@
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { gunzipSync } from 'node:zlib';
 import { buildWorld } from '../src/app/store.ts';
+import { readWorldJson } from '../src/app/worldBody.ts';
 import { findRealm, textExport } from '../src/app/textExport/index.ts';
 
 /** @param {string} message @returns {never} */
@@ -29,8 +29,7 @@ if (found && !found.isDirectory()) stop(`${out} is a file`);
 if (found && !force && readdirSync(out).length) stop(`${out} is not empty: choose another folder, or add --force to write into it`);
 
 const started = Date.now();
-const bytes = readFileSync(from);
-const world = buildWorld(JSON.parse((bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes).toString('utf8')));
+const world = buildWorld(/** @type {any} */ (await readWorldJson(new Response(readFileSync(from)))));
 const realm = people === undefined ? undefined : findRealm(world, people);
 if (people !== undefined && !realm) stop(`no realm answers to "${people}". There are: ${world.export.civilizations.map(({ id, name }) => `${name} (${id})`).join(', ')}`);
 

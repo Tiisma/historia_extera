@@ -4,7 +4,7 @@ You can write down your own peoples and let the engine seat them in a world. Thi
 `examples/peoples`:
 
 ```bash
-dotnet run --project src/HistoryEngine.Cli -- --seed 42 --years 200 --peoples examples/peoples
+dotnet run -c Release --project src/HistoryEngine.Cli -- --seed 42 --years 200 --peoples examples/peoples
 ```
 
 Without a command, open **New world** in the app or the local viewer, then [My data](viewer.md#making-a-world).
@@ -239,7 +239,7 @@ years of the world on screen. Mistakes are named before you save. Each people gi
 Put instructions in a file of their own, as a list, and run the same seed with it:
 
 ```bash
-dotnet run --project src/HistoryEngine.Cli -- --seed 42 --years 200 --peoples examples/peoples --branch what-if.json
+dotnet run -c Release --project src/HistoryEngine.Cli -- --seed 42 --years 200 --peoples examples/peoples --branch what-if.json
 ```
 
 They are added to the schedule, and one with the `id` of an instruction of the pack takes its place. Everything before

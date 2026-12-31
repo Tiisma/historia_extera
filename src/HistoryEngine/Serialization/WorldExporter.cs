@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Numerics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -58,6 +59,11 @@ public static class WorldExporter
             ? 0
             : Math.Max(0, counter.SampleCount - simulationSamples);
 
+        // The plots the world came to know of, by whom they were against.
+        ILookup<EntityId, FigurePlot> plotted = world.Figures
+            .SelectMany(leader => leader.Plots.Where(plot => plot.LeaderId == leader.Id && plot.WasKnown))
+            .ToLookup(plot => plot.TargetId);
+
         IReadOnlyDictionary<int, int> likely = LikelyDays.Of(world);
         IReadOnlyList<ExportEvent> events = Rows(
             world.Chronicle.Events,
@@ -109,7 +115,7 @@ public static class WorldExporter
             Dynasties: BuildDynasties(world),
             Settlements: BuildSettlements(world),
             TradeRoutes: BuildTradeRoutes(world),
-            Figures: Rows(world.Figures, figure => BuildFigure(world, figure), streamed),
+            Figures: Rows(world.Figures, figure => BuildFigure(world, figure, plotted), streamed),
             Wars: BuildWars(world),
             Battles: BuildBattles(world),
             Religions: BuildReligions(world),
@@ -1098,7 +1104,7 @@ public static class WorldExporter
         CompanionId: OrNull(told.CompanionId),
         Ending: told.Ending?.Text);
 
-    private static ExportFigure BuildFigure(WorldState world, Figure figure)
+    private static ExportFigure BuildFigure(WorldState world, Figure figure, ILookup<EntityId, FigurePlot> plotted)
     {
         var titles = new List<ExportTitle>(figure.Offices.Count);
         foreach (OfficeHolding holding in figure.Offices)
@@ -1162,7 +1168,7 @@ public static class WorldExporter
             Disputes: BuildDisputes(figure),
             Affinities: BuildAffinities(figure),
             Betrayals: BuildBetrayals(figure),
-            Plots: BuildPlots(world, figure),
+            Plots: BuildPlots(figure, plotted),
             Guardianships: BuildGuardianships(figure),
             Mentorships: BuildMentorships(figure),
             Observations: BuildObservations(figure),
@@ -1340,14 +1346,16 @@ public static class WorldExporter
 
     private static List<BondKind> KindsOf(BondKind flags)
     {
-        var kinds = new List<BondKind>();
-        foreach (BondKind kind in Enum.GetValues<BondKind>())
+        var kinds = new List<BondKind>(BitOperations.PopCount((uint)flags));
+        foreach (BondKind kind in BondKinds)
         {
             if (kind != BondKind.None && flags.HasFlag(kind)) kinds.Add(kind);
         }
 
         return kinds;
     }
+
+    private static readonly BondKind[] BondKinds = Enum.GetValues<BondKind>();
 
     /// <summary>The bond's past states, or null if it never changed after its first year.</summary>
     private static List<ExportBondState>? BuildEarlier(FigureBond bond)
@@ -1658,20 +1666,16 @@ public static class WorldExporter
     /// present a secret act as contemporary knowledge, which is what
     /// <see cref="ExportPlot.PublicYear"/> and <see cref="ExportPlotAct.Known"/> are for.
     /// </remarks>
-    private static List<ExportPlot> BuildPlots(WorldState world, Figure figure)
+    private static List<ExportPlot> BuildPlots(Figure figure, ILookup<EntityId, FigurePlot> plotted)
     {
         var plots = new List<FigurePlot>(figure.Plots);
 
         // A target learns a plot only when the world does. Keep the shared engine record off the
         // target while it is secret, then derive the revealed viewpoint at export rather than
         // mutating a list whose meaning is "plots this person knowingly joined".
-        foreach (Figure leader in world.Figures)
+        foreach (FigurePlot plot in plotted[figure.Id])
         {
-            foreach (FigurePlot plot in leader.Plots)
-            {
-                if (plot.LeaderId != leader.Id || plot.TargetId != figure.Id || !plot.WasKnown) continue;
-                if (!plots.Contains(plot)) plots.Add(plot);
-            }
+            if (!plots.Contains(plot)) plots.Add(plot);
         }
 
         plots.Sort((left, right) =>

@@ -162,7 +162,7 @@ public static class HousesOfLetters
     /// <returns>Whether a founding is under way in the town, begun this year or before.</returns>
     private static bool Begin(WorldState world, Settlement town, HouseOfLettersKind kind, int year)
     {
-        (Figure Founder, FigureUndertaking Work)? last = LastFounding(world, town.Id);
+        (Figure Founder, FigureUndertaking Work)? last = world.Foundings.LastAt(town.Id);
         if (last is { Work.State: UndertakingState.Active }) return true;
 
         // The body is barely cold: the work waits for somebody rather than starting over.
@@ -170,7 +170,7 @@ public static class HousesOfLetters
             && left.Work.Objective == Objective(kind)
             && year - left.Work.EndYear <= HeirYears;
 
-        foreach (Figure figure in world.Figures)
+        foreach (Figure figure in world.LivingFigures)
         {
             if (!HasStanding(world, figure, town, kind, year)) continue;
             if (!Undertakings.CanStart(figure, year) || figure.IsAwayAt(world.Now)) continue;
@@ -184,21 +184,6 @@ public static class HousesOfLetters
         }
 
         return false;
-    }
-
-    private static (Figure Founder, FigureUndertaking Work)? LastFounding(WorldState world, EntityId town)
-    {
-        (Figure Founder, FigureUndertaking Work)? last = null;
-        foreach (Figure figure in world.Figures)
-        {
-            foreach (FigureUndertaking work in figure.Undertakings)
-            {
-                if (work.Kind != UndertakingKind.Founding || work.DestinationId != town) continue;
-                if (last is null || work.StartYear > last.Value.Work.StartYear) last = (figure, work);
-            }
-        }
-
-        return last;
     }
 
     private static bool Tried(Figure figure, EntityId town, HouseOfLettersKind kind)

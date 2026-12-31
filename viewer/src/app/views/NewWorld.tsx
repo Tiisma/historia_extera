@@ -35,6 +35,7 @@ import {
   readRun,
   sizeTierOf,
   startRun,
+  sameWorldFile,
   worldFileName,
   type Run,
   type RunParams,
@@ -197,7 +198,7 @@ export function NewWorld() {
       return;
     }
     const output = worldFileName(next);
-    if (source === output) {
+    if (source && sameWorldFile(source, output)) {
       const confirmed = window.confirm(
         tr('confirm.replace', { output }),
       );
@@ -216,8 +217,8 @@ export function NewWorld() {
     setError(null);
     setNotice(null);
     try {
-      const started = await continueRun(source, choice, () =>
-        window.confirm(tr('continue.replace', { years: choice.years })),
+      const started = await continueRun(source, choice, (cost) =>
+        window.confirm(tr(cost === 'forms' ? 'continue.forms' : 'continue.replace', { name: source, years: choice.years })),
       );
       if (started) setRun(started);
     } catch (cause) {

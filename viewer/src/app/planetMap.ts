@@ -13,12 +13,17 @@ export interface Surface {
   land?: Land;
 }
 
+/** A window of the ground, row by row: heights in kilometres, what is sea and lake, and its colours without any light. */
+export interface Dug { h: Float32Array; sea: Uint8Array; wat: Uint8Array; colours?: Uint8ClampedArray }
+
 /** What public/orogen/historia-detail.js gives historia-land.js. */
 export interface Land {
   /** Whether it is painted as seen from space, which clouds belong to. */
   space?: boolean;
-  dig(window: object, signal?: AbortSignal, ticket?: { order: number }): Promise<object>;
-  paint?(ground: object, window: object): HTMLCanvasElement;
+  /** The ground of a window. What has the lowest `order` is drawn first. */
+  dig(window: object, signal?: AbortSignal, ticket?: { order: number }): Promise<Dug>;
+  /** Only which of its places are sea or lake, which is sooner known. */
+  waters(window: object, signal?: AbortSignal, ticket?: { order: number }): Promise<Pick<Dug, 'sea' | 'wat'>>;
 }
 
 /** A tile of the ground, as public/orogen/historia-detail.js paints it. */
@@ -44,7 +49,7 @@ export function companionName(source: string, base: string, root = import.meta.e
   const url = new URL(source, base);
   const home = root.replace(/\/?$/, '/');
   if (url.origin !== new URL(base).origin || !url.pathname.startsWith(home)) return;
-  return /^worlds\/(world-s\d+-y\d+-c\d+-z\d+(?:-ewp)?(?:-ways)?(?:-f[0-9a-f]+)?(?:-h\d+)?(?:-g\d+)?(?:-d[0-9a-f]{8})?(?:-p\d+)?-orogen\.json\.gz)$/.exec(url.pathname.slice(home.length))?.[1];
+  return /^worlds\/(world-s\d+-y\d+-c\d+-z\d+(?:-ewp)?(?:-ways)?(?:-f[0-9a-f]+)?(?:-h\d+)?(?:-g\d+)?(?:-d[0-9a-f]{8})?(?:-p\d+)?-orogen\.(?:hxw|json\.gz))$/.exec(url.pathname.slice(home.length))?.[1];
 }
 
 /** What a planet's surface is painted from: two columns per row of latitude, from the north-west. */

@@ -1,4 +1,4 @@
-import { translateIn } from '../i18n/translations.ts';
+import { availableLanguages, translateIn } from '../i18n/translations.ts';
 import type React from 'react';
 import { IconHelp } from './icons';
 import { useLanguage } from '../i18n/LanguageProvider';
@@ -37,7 +37,7 @@ export function SiteShell({
 }
 
 export function SiteNav({ active }: { active: 'worlds' | 'reading' }) {
-  const { language, t } = useLanguage();
+  const { language, failed, t } = useLanguage();
   return (
     <header className="shrink-0 border-b border-[var(--rule)]">
       <div className="flex min-h-12 w-full flex-wrap items-center gap-x-3 px-3 sm:min-h-14 sm:gap-x-8 md:px-6">
@@ -71,6 +71,11 @@ export function SiteNav({ active }: { active: 'worlds' | 'reading' }) {
           </a>
         </div>
       </div>
+      {failed && (
+        <p role="alert" className="border-t border-[var(--rule)] px-3 py-2 text-sm text-[var(--error)] md:px-6">
+          {t('language.failed', { language: availableLanguages().find(({ code }) => code === failed)?.nativeName })}
+        </p>
+      )}
     </header>
   );
 }

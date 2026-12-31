@@ -7,10 +7,30 @@ const smooth = t => t * t * (3 - 2 * t);
 
 /**
  * The ground of a window with level places for the towns that are wide enough to show in it.
- * @param sites { u, v, reach, level }, the level as a promise
+ * @param sites { u, v, reach, level }, the level in kilometres
  * @returns the same ground, or a copy of its heights and waters
  */
-export async function levelled(ground, { W, x0, y0, w, h }, sites, radius, cell) {
+export function levelled(ground, win, sites, radius, cell) {
+    const near = nearTo(win, sites, radius, cell);
+    if (!near.length) return ground;
+    const { W, w, h } = win, pixel = 2 * Math.PI * radius / W;
+    const out = { ...ground, h: Float32Array.from(ground.h), sea: ground.sea.slice(), wat: ground.wat.slice() };
+    for (let i = 0; i < out.h.length; i++) if (ground.sea[i]) out.h[i] = 0;
+    for (const { site, narrow, down, across, x, y } of near) {
+        for (let r = Math.max(0, Math.floor(y - down)); r < Math.min(h, y + down); r++) for (let c = Math.max(0, Math.floor(x - across)); c < Math.min(w, x + across); c++) {
+            const a = (c + 0.5 - x) * narrow, b = r + 0.5 - y, away = Math.sqrt(a * a + b * b) * pixel / site.reach;
+            if (away >= SLOPE) continue;
+            const at = r * w + c, share = 1 - smooth(clamp((away - 1) / (SLOPE - 1), 0, 1));
+            out.h[at] += (site.level - out.h[at]) * share;
+            out.sea[at] = 0;
+            if (share > 0.5) out.wat[at] = 0;
+        }
+    }
+    return out;
+}
+
+/** The sites that change the ground of a window, and where in it they are. */
+export function nearTo({ W, x0, y0, w, h }, sites, radius, cell) {
     const pixel = 2 * Math.PI * radius / W, near = [];
     for (const site of sites) {
         if (site.reach < cell * pixel) continue;
@@ -20,19 +40,5 @@ export async function levelled(ground, { W, x0, y0, w, h }, sites, radius, cell)
         x -= W * Math.round((x - w / 2) / W);
         if (x + across > 0 && x - across < w && y + down > 0 && y - down < h) near.push({ site, narrow, down, across, x, y });
     }
-    if (!near.length) return ground;
-    const levels = await Promise.all(near.map(({ site }) => site.level()));
-    const out = { ...ground, h: Float32Array.from(ground.h), sea: ground.sea.slice(), wat: ground.wat.slice() };
-    for (let i = 0; i < out.h.length; i++) if (ground.sea[i]) out.h[i] = 0;
-    near.forEach(({ site, narrow, down, across, x, y }, k) => {
-        for (let r = Math.max(0, Math.floor(y - down)); r < Math.min(h, y + down); r++) for (let c = Math.max(0, Math.floor(x - across)); c < Math.min(w, x + across); c++) {
-            const a = (c + 0.5 - x) * narrow, b = r + 0.5 - y, away = Math.sqrt(a * a + b * b) * pixel / site.reach;
-            if (away >= SLOPE) continue;
-            const at = r * w + c, share = 1 - smooth(clamp((away - 1) / (SLOPE - 1), 0, 1));
-            out.h[at] += (levels[k] - out.h[at]) * share;
-            out.sea[at] = 0;
-            if (share > 0.5) out.wat[at] = 0;
-        }
-    });
-    return out;
+    return near;
 }

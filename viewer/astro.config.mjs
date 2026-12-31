@@ -2,6 +2,7 @@
 import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
+import { minifyOrogen } from './dev/minify-orogen.mjs';
 import { worldGenerator } from './dev/world-generator.mjs';
 
 // The viewer is a static shell around one client-rendered app.
@@ -18,7 +19,7 @@ import { worldGenerator } from './dev/world-generator.mjs';
 // instead of a second terminal. It contributes nothing to a build, which is what keeps
 // the built viewer serverless — see dev/world-generator.mjs.
 export default defineConfig({
-  integrations: [react(), worldGenerator()],
+  integrations: [react(), worldGenerator(), minifyOrogen()],
   devToolbar: { enabled: process.env.HISTORIA_NATIVE_APP !== '1' },
   vite: {
     plugins: [tailwindcss()],

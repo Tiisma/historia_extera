@@ -82,6 +82,24 @@ public sealed class CountingTerrainSampler : ITerrainSampler
         _inner.SampleBatch(points, destination);
     }
 
+    /// <summary>Samples points one at a time, on as many threads as the backend allows.</summary>
+    internal TerrainSample[] SampleEach(IReadOnlyList<Point2> points)
+    {
+        var samples = new TerrainSample[points.Count];
+        SampleCount += points.Count;
+        SingleSampleCount += points.Count;
+        if (_inner.AnswersManyAtOnce)
+        {
+            Parallel.For(0, samples.Length, Take); // det:ok — each point has its own answer and its own place
+            return samples;
+        }
+
+        for (int i = 0; i < samples.Length; i++) Take(i);
+        return samples;
+
+        void Take(int i) => samples[i] = _inner.Sample(points[i].X, points[i].Z);
+    }
+
     /// <remarks>Not a sample: the backend reads a map it already holds.</remarks>
     public double? OreReachedBy(TerrainBounds area, double share) => _inner.OreReachedBy(area, share);
 

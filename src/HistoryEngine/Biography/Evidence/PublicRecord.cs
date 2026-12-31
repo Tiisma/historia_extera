@@ -69,11 +69,6 @@ public sealed class PublicRecord
 
     private static bool Names(HistoryEvent entry, EntityId id)
     {
-        foreach (EntityId named in entry.References())
-        {
-            if (named == id) return true;
-        }
-
-        return false;
+        return entry.Mentions(id);
     }
 }

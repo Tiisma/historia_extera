@@ -5,11 +5,18 @@
 import * as THREE from 'three';
 import { AIR, CLOUD, HIGHEST, skyOver, SUNLIT } from './historia-sky.js';
 import { qualityFor } from './historia-quality.js';
-import { levelled } from './historia-level.js';
+import { nearTo } from './historia-level.js';
+import { CELLS, RADIUS, TILE } from './historia-shape.js';
 import { campsOver } from './historia-camps.js';
 import { townsOver } from './historia-towns.js';
 
-const RADIUS = 6371, TILE = 256, CELLS = 64, FIRST = 2, LAST = 12;
+const FIRST = 2, LAST = 12;
+/** Two cells of a tile at least for a town, or the ground cannot follow. */
+const LEAST = 2 * TILE / CELLS;
+/** How far ahead of a moving view the ground is made ready, in seconds, how often that is worked out, and when there is time for it. */
+const AHEAD = 1.2, AHEAD_MS = 150, AHEAD_IDLE = 10;
+/** What comes after all that is looked at: ground that is covered already, and then what lies ahead. */
+const PASSING = 40, COMING = 80;
 /** How long after it moved the view counts as at rest, and is drawn in full. */
 const REST_MS = 170;
 const NEAREST = 4, FARTHEST = 7000, FOV = 45;
@@ -41,7 +48,18 @@ function mount(renderer) {
     const sky = skyOver(renderer, camera, shared, RADIUS), towns = townsOver(scene, shared, RADIUS, frameAt), camps = campsOver(scene, shared, RADIUS, frameAt);
     camera.layers.enable(1);        // what is seen and casts no shadow
     /** Where the ground is level for a town, and whether that has changed. */
-    let sites = [], sited = '';
+    let sites = [];
+    /** The tiles a moving view comes to next. */
+    let soon = [], soonAt = 0;
+    const wasAt = new THREE.Vector3(), speed = new THREE.Vector3();
+    let wasWhen = 0;
+    // The graphics card is given its programs at once and makes them while the first ground is drawn. Asking whether one has
+    // failed would wait for it, and hold the page for seconds.
+    renderer.debug.checkShaderErrors = false;
+    let ready = false;
+    const spare = new THREE.Scene();
+    for (const material of [groundMaterial(shared, null, null), sky.casting, ...towns.materials(), ...camps.materials]) spare.add(new THREE.Mesh(new THREE.BufferGeometry(), material));
+    Promise.allSettled([spare, ...sky.scenes()].map(one => renderer.compileAsync(one, camera))).then(() => { ready = dirty = true; });
     const tiles = new Map(), indices = tileIndices();
     let picture, version = 0, dirty = true, clock = 0, finest = FIRST, ordered = '', built = 0, seenFrom = '', movedAt = -Infinity;
 
@@ -90,25 +108,32 @@ function mount(renderer) {
 
     // ------------------------------------------------------------------------------------------------ the tiles
     const frustum = new THREE.Frustum(), ball = new THREE.Sphere(), matrix = new THREE.Matrix4();
-    /** Whether a tile can be seen, and how near its nearest ground is. */
-    function sight(L, tx, ty, horizon) {
+    const gaze = new THREE.Vector3(), towards = new THREE.Vector3();
+    /** Whether a tile can be seen from a place, how near its nearest ground is, and how far from the middle of the view it lies, from 0 to 2. */
+    function sight(L, tx, ty, horizon, from) {
         const n = 1 << L, { up } = frameAt((tx + 0.5) / n, (ty + 0.5) * 2 / n);
         const half = Math.min(1.42 * RADIUS, Math.PI * RADIUS / n * Math.SQRT2);
         ball.center.copy(up).multiplyScalar(RADIUS);
         ball.radius = half + tall() * HIGHEST * 0.6;
-        const away = camera.position.distanceTo(ball.center);
+        const away = from.distanceTo(ball.center);
         if (away - ball.radius > horizon + Math.sqrt(2 * RADIUS * tall() * 4) || !frustum.intersectsSphere(ball)) return null;
-        return Math.max(away - half, camera.near * 2, 0.7 * (camera.position.length() - RADIUS - tall() * 2));
+        return {
+            away: Math.max(away - half, camera.near * 2, 0.7 * (from.length() - RADIUS - tall() * 2)),
+            aside: 1 - towards.copy(ball.center).sub(from).normalize().dot(gaze),
+        };
     }
 
-    function choose(horizon) {
-        frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    /** The tiles to ask for and those to show, seen from where the camera is or `from` where it will be, looking the same way. */
+    function choose(horizon, from = camera.position) {
+        matrix.copy(camera.matrixWorld).setPosition(from).invert().premultiply(camera.projectionMatrix);
+        frustum.setFromProjectionMatrix(matrix);
+        camera.getWorldDirection(gaze);
         // The sizes of a texel of the first level, seen from a kilometre off, in pixels.
         const pixels = innerHeight * Math.min(devicePixelRatio || 1, quality.now.pixels) / (2 * Math.tan(FOV * Math.PI / 360));
         const wanted = [], shown = [], waiting = [], leaves = [];
         const leaf = (L, tx, ty) => {
-            const away = sight(L, tx, ty, horizon);
-            return away === null ? null : { L, tx, ty, away, coarse: 2 * Math.PI * RADIUS / ((1 << L) * TILE) / away * pixels, inside: null };
+            const seen = sight(L, tx, ty, horizon, from);
+            return seen && { L, tx, ty, aside: seen.aside, coarse: 2 * Math.PI * RADIUS / ((1 << L) * TILE) / seen.away * pixels, inside: null };
         };
         const n = 1 << FIRST;
         for (let ty = 0; ty < n / 2; ty++) for (let tx = 0; tx < n; tx++) { const one = leaf(FIRST, tx, ty); if (one) leaves.push(one); }
@@ -123,20 +148,25 @@ function mount(renderer) {
             count += one.inside.length;
             one.inside.forEach(part);
         }
-        const visit = ({ L, tx, ty, away, inside }) => {
+        // First the ground that is still coarsest to the eye, and of that what lies in the middle of the view. A tile never
+        // comes before the one it is part of.
+        const visit = ({ L, tx, ty, aside, coarse, inside }, before, blur) => {
             const tile = tiles.get(keyOf(L, tx, ty)), ready = Boolean(tile?.mesh);
             if (tile) tile.used = ++clock;
-            wanted.push({ L, tx, ty, order: 1000 * L + away / RADIUS * 100 });
+            const order = Math.max(before + 0.01, 4 * aside - Math.log2(blur));
+            // Of the ground that finer ground will cover, only every other level is worth the wait. The rest is for going back out.
+            const passing = inside && L > FIRST && (L - FIRST) % 2 === 1;
+            wanted.push({ L, tx, ty, order: passing ? order + PASSING : order, ahead: Boolean(passing) });
             if (inside) {
                 const from = shown.length;
                 // A tile gives way only once everything finer that is in view is there.
-                if (inside.map(visit).every(Boolean)) return true;
+                if (inside.map(one => visit(one, order, coarse)).every(Boolean)) return true;
                 shown.length = from;
             }
             if (ready) shown.push(tile);
             return ready;
         };
-        leaves.forEach(visit);
+        leaves.forEach(one => visit(one, -100, 1e20));
         return { wanted, shown };
     }
 
@@ -159,22 +189,17 @@ function mount(renderer) {
     function fetchTiles(wanted) {
         const keys = new Set(wanted.map(({ L, tx, ty }) => keyOf(L, tx, ty)));
         for (const [key, tile] of tiles) if (tile.stop && !keys.has(key)) { tile.stop.abort(); tiles.delete(key); }
-        for (const { L, tx, ty, order } of wanted) {
+        for (const { L, tx, ty, order, ahead = false } of wanted) {
             const key = keyOf(L, tx, ty), known = tiles.get(key);
-            if (known) { if (known.ticket) known.ticket.order = order; continue; }
+            if (known) { if (known.ticket) { known.ticket.order = order; known.ahead = ahead; } continue; }
             // Two pixels more all round, for the slopes and for heights that agree along the sides.
             const W = TILE * (1 << L), win = { W, x0: tx * TILE - 2, y0: ty * TILE - 2, w: TILE + 4, h: TILE + 4 };
-            const tile = { L, tx, ty, win, stop: new AbortController(), ticket: { order }, used: ++clock, version: -1 };
-            const { land } = picture.base;
+            const tile = { L, tx, ty, win, stop: new AbortController(), ticket: { order }, ahead, used: ++clock, version: -1 };
             tiles.set(key, tile);
-            land.dig(win, tile.stop.signal, tile.ticket).then(async data => {
-                // Two cells of a town at least, or the ground cannot follow.
-                const level = await levelled(data, win, sites, RADIUS, 2 * TILE / CELLS);
-                if (tiles.get(key) !== tile) return;
-                tile.data = data;
+            drawn(tile).then(({ high, slopes, picture }) => {
+                if (tiles.get(key) !== tile) { picture?.close(); return; }
                 tile.stop = tile.ticket = undefined;
-                tile.high = heightsOf(level);
-                tile.slopes = slopesOf(level, win);
+                Object.assign(tile, { high, slopes, picture });
                 finest = Math.max(finest, L);
                 dirty = true;
             }, cause => {
@@ -191,8 +216,33 @@ function mount(renderer) {
         }
     }
 
+    /** A tile as historia-digger.js makes it, once the height of its towns is known. */
+    async function drawn({ win, stop: { signal }, ticket }) {
+        const { land } = picture.base, near = nearTo(win, sites, RADIUS, LEAST);
+        const towns = near.length ? await Promise.all(near.map(async ({ site: { u, v, reach, level } }) => ({ u, v, reach, level: await level() }))) : near;
+        return land.tile(win, towns, signal, ticket);
+    }
+
+    /** The tiles a view comes to that goes on as it does. */
+    function lookAhead(now, horizon) {
+        const seconds = (now - wasWhen) / 1000;
+        if (seconds > 0 && seconds < 0.25) speed.lerp(towards.copy(camera.position).sub(wasAt).divideScalar(seconds), 0.3); else speed.set(0, 0, 0);
+        wasAt.copy(camera.position);
+        wasWhen = now;
+        if (now - soonAt < AHEAD_MS) return;
+        soonAt = now;
+        const fast = speed.length() * AHEAD;
+        let waiting = 0;
+        for (const tile of tiles.values()) if (tile.stop && !tile.ahead) waiting++;
+        // Not while the reader still waits for what is in view, nor for a step too small to show anything new.
+        if (waiting > AHEAD_IDLE || fast < 0.05 * eye.far) { soon = []; return; }
+        const there = camera.position.clone().addScaledVector(speed, AHEAD).setLength(camera.position.length());
+        soon = choose(horizon, there).wanted.map(one => ({ ...one, order: one.order + COMING, ahead: true }));
+    }
+
     function drop(tile) {
         tile.stop?.abort();
+        tile.picture?.close();
         if (!tile.mesh) return;
         scene.remove(tile.mesh);
         tile.mesh.geometry.dispose();
@@ -218,13 +268,9 @@ function mount(renderer) {
         const { base, lines } = picture, n = 1 << tile.L;
         // A tile keeps the size it was first painted at.
         const size = tile.painted ??= quality.now.painted, ctx = sheetOf(size);
-        if (tile.data) {
-            tile.ground = base.land.paint?.(tile.data, tile.win);
-            tile.data = undefined;
-        }
         const part = (image, w, h) => ctx.drawImage(image, tile.tx / n * w, 2 * tile.ty / n * h, w / n, 2 * h / n, 0, 0, size, size);
         ctx.imageSmoothingQuality = 'high';
-        if (tile.ground) ctx.drawImage(tile.ground, 2, 2, TILE, TILE, 0, 0, size, size);
+        if (tile.picture) ctx.drawImage(tile.picture, 2, 2, TILE, TILE, 0, 0, size, size);
         else part(base.surface, base.surface.width, base.surface.height);
         if (lines) part(lines, lines.width, lines.height);
         tile.version = version;
@@ -414,10 +460,14 @@ function mount(renderer) {
         },
         /** Level ground for towns: { x, y, reach, level() }, in hundredths of the map and kilometres. */
         level(places) {
+            const before = new Map(sites.map(site => [[site.u, site.v, site.reach].join(), site]));
             sites = places.map(({ x, y, reach, level }) => ({ u: wrap(x / 100), v: y / 100, reach, level }));
-            const next = sites.map(({ u, v, reach }) => [u, v, reach].join()).join(';');
-            if (next !== sited) dropAll();
-            sited = next;
+            // Only the ground of towns that came, went or grew is drawn again.
+            const named = new Map(sites.map(site => [[site.u, site.v, site.reach].join(), site]));
+            const changed = [...named].filter(([name]) => !before.has(name)).concat([...before].filter(([name]) => !named.has(name))).map(([, site]) => site);
+            if (!changed.length) return;
+            for (const [key, tile] of tiles) if (nearTo(tile.win, changed, RADIUS, LEAST).length) { drop(tile); tiles.delete(key); }
+            dirty = true;
         },
         towns(list) { towns.show(list); dirty = true; },
         /** Camps, which stand on the ground as it is: { id, x, y, made }. */
@@ -449,7 +499,10 @@ function mount(renderer) {
             const { horizon, up, middle } = aim();
             if (picture?.base.land) {
                 const { wanted, shown } = choose(horizon);
-                fetchTiles(wanted);
+                if (moves) lookAhead(now, horizon); else soon = [];
+                const inView = new Set(wanted.map(({ L, tx, ty }) => keyOf(L, tx, ty)));
+                fetchTiles(wanted.concat(soon.filter(({ L, tx, ty }) => !inView.has(keyOf(L, tx, ty)))));
+                if (!ready) { dirty = true; return null; }
                 // A few pictures a frame. What is already drawn keeps its old lines until its turn comes.
                 const until = performance.now() + quality.now.paintMs, due = wanted
                     .map(({ L, tx, ty, order }) => [tiles.get(keyOf(L, tx, ty)), order])
@@ -467,6 +520,7 @@ function mount(renderer) {
                 if (sky.shade(scene, middle, up, 2.4 * eye.far, casters, [built, shown.length, settled].join(':'))) dirty = true;
                 for (const tile of tiles.values()) if (tile.mesh) tile.mesh.visible = tile.shown;
             }
+            if (!ready) { dirty = true; return null; }
             renderer.clear();
             sky.behind();
             renderer.render(scene, camera);
@@ -478,44 +532,13 @@ function mount(renderer) {
         drawing: () => ({ level: quality.level, card: quality.card, weak: quality.weak }),
         /** For tests and curious readers. */
         state: () => ({ ...eye, ...sky.state(), quality: quality.level, pixels: renderer.getPixelRatio(), tiles: tiles.size, towns: towns.count, camps: camps.count, shown: [...tiles.values()].filter(tile => tile.mesh?.visible).length,
-            waiting: [...tiles.values()].filter(tile => tile.stop).length, finest }),
+            waiting: [...tiles.values()].filter(tile => tile.stop && !tile.ahead).length, later: [...tiles.values()].filter(tile => tile.stop && tile.ahead).length, finest }),
     });
     sky.quality(quality.now);
     window.historiaMap = steered;
 }
 
 const keyOf = (L, tx, ty) => L * 2 ** 40 + tx * 2 ** 20 + ty;
-
-/** Heights at the corners of a tile's cells, in kilometres, with water level. Corners are shared with the tiles beside. */
-function heightsOf({ h, sea }) {
-    const out = new Float32Array((CELLS + 1) ** 2), pixels = TILE / CELLS, w = TILE + 4;
-    const high = i => sea[i] ? 0 : Math.max(0, h[i]);
-    for (let j = 0; j <= CELLS; j++) for (let i = 0; i <= CELLS; i++) {
-        const at = (j * pixels + 1) * w + i * pixels + 1;
-        out[j * (CELLS + 1) + i] = (high(at) + high(at + 1) + high(at + w) + high(at + w + 1)) / 4;
-    }
-    return out;
-}
-
-/** The slope of every pixel of a tile to the east and to the north, and whether it is water, for the light. */
-function slopesOf({ h, sea, wat }, { W, y0 }) {
-    const w = TILE + 4, out = new Uint16Array(4 * TILE * TILE), half = THREE.DataUtils.toHalfFloat, pixelKm = 2 * Math.PI * RADIUS / W;
-    const dry = new Uint16Array(2);
-    dry[1] = half(1);
-    const high = i => sea[i] ? 0 : h[i];
-    for (let y = 0; y < TILE; y++) {
-        const narrow = Math.max(0.05, Math.sin(Math.PI * clamp((y0 + y + 2.5) / (W / 2), 0, 1)));
-        for (let x = 0; x < TILE; x++) {
-            const at = (y + 2) * w + x + 2, to = 4 * ((TILE - 1 - y) * TILE + x), water = sea[at] || wat[at] === 1 || wat[at] === 2;
-            if (!water) {
-                out[to] = half(clamp((high(at + 1) - high(at - 1)) / (2 * pixelKm * narrow), -50, 50));
-                out[to + 1] = half(clamp((high(at - w) - high(at + w)) / (2 * pixelKm), -50, 50));
-            }
-            out[to + 2] = dry[water ? 1 : 0];
-        }
-    }
-    return out;
-}
 
 /** Triangles of a tile, and of a skirt round it that hides the cracks beside coarser neighbours. */
 function tileIndices() {
@@ -569,8 +592,15 @@ function meshOf({ L, tx, ty, high, slopes }, indices, shared, texture) {
     lie.minFilter = lie.magFilter = THREE.LinearFilter;
     lie.needsUpdate = true;
     lie.onUpdate = () => { lie.image.data = null; lie.onUpdate = null; };
-    const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-        uniforms: { ...shared, uGround: { value: texture }, uSlopes: { value: lie } },
+    const mesh = new THREE.Mesh(geometry, groundMaterial(shared, texture, lie));
+    mesh.position.copy(centre);
+    mesh.frustumCulled = false;         // the choice of tiles has seen to it
+    return mesh;
+}
+
+function groundMaterial(shared, picture, slopes) {
+    return new THREE.ShaderMaterial({
+        uniforms: { ...shared, uGround: { value: picture }, uSlopes: { value: slopes } },
         side: THREE.DoubleSide,
         vertexShader: `attribute vec3 up; attribute vec2 tall; uniform float uTall; varying vec2 vPlace; varying vec3 vUp, vRay, vAt;
             void main() {
@@ -596,10 +626,7 @@ function meshOf({ L, tx, ty, high, slopes }, indices, shared, texture) {
                 float haze = 1.0 - exp(-pow(far / uHaze, 3.0));
                 gl_FragColor = vec4(mix(colour, airOf(ray, up), 0.8 * haze), 1.0);
             }`,
-    }));
-    mesh.position.copy(centre);
-    mesh.frustumCulled = false;         // the choice of tiles has seen to it
-    return mesh;
+    });
 }
 
 let renderer;

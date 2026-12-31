@@ -4,6 +4,8 @@
 // A chronicle has none, so this one goes by the countries and by the climate historia-ground.js infers.
 // The colours carry no light of their own: whoever shows them adds the sun.
 
+import { noiseOver } from './historia-noise.js';
+
 /** Two colours for each of the twenty countries, which lie in patches, and how much of it is under trees. */
 const GROUND = [
     [[54, 82, 42], [80, 102, 54], 0.9],         // temperate forest
@@ -47,39 +49,37 @@ export const factsOf = count => ({
     shore: new Float32Array(count).fill(1),     // from the coast, in cells of the relief
 });
 
-/** Red, green and blue of every place of a window. `noise` is that of historia-ground.js. */
-export function skinOf({ h, sea, wat }, { W, x0, y0, w, h: tall }, facts, noise, seed, radius) {
-    const out = new Uint8ClampedArray(3 * w * tall), rgb = [0, 0, 0], pixelKm = 2 * Math.PI * radius / W, H = W / 2;
+/** Red, green and blue of every place of a window. */
+export function skinOf({ h, sea, wat }, { W, x0, y0, w, h: tall }, facts, seed, radius) {
+    const out = new Uint8ClampedArray(3 * w * tall), rgb = [0, 0, 0], stone = [0, 0, 0], pixelKm = 2 * Math.PI * radius / W, H = W / 2;
     const seen = km => ease(1.8, 3.6, km / pixelKm);
     // Patches from the width of a country to that of a wood, cut where the pixels end.
-    const patches = [[90, 0.5], [34, 0.5], [12, 0.45], [4.2, 0.4], [1.5, 0.36], [0.5, 0.3]]
-        .map(([km, high], q) => [1 / km, high * seen(km), seed + 200 + q]).filter(([, high]) => high > 0);
-    const crowns = [[2.4, 0.5], [0.7, 0.6], [0.24, 0.6]].map(([km, high], q) => [1 / km, high * seen(km), seed + 210 + q]).filter(([, high]) => high > 0);
-    const sum = (list, X, Y, Z) => {
-        let total = 0;
-        for (const [f, high, s] of list) total += high * noise(X * f, Y * f, Z * f, s);
-        return total;
-    };
+    const over = noiseOver({ W, x0, y0, w, h: tall }, radius), patches = over.total([[90, 0.5], [34, 0.5], [12, 0.45], [4.2, 0.4], [1.5, 0.36], [0.5, 0.3]]
+        .map(([km, high], q) => [1 / km, high * seen(km), seed + 200 + q]).filter(([, high]) => high > 0));
+    const crowns = over.total([[2.4, 0.5], [0.7, 0.6], [0.24, 0.6]].map(([km, high], q) => [1 / km, high * seen(km), seed + 210 + q]).filter(([, high]) => high > 0));
+    const shoaling = over.total([[1 / 60, 1, seed + 220]]), freezing = over.total([[1 / 40, 1, seed + 221]]), cracking = over.total([[1 / 26, 1, seed + 222]]);
     // Wide pixels level the slopes that lie within them.
     const steep = 0.42 / (1 + 0.9 * pixelKm ** 0.8);
     for (let r = 0; r < tall; r++) {
         const y = Math.max(0, Math.min(H - 1, y0 + r)), latitude = (0.5 - (y + 0.5) / H) * Math.PI, narrow = Math.max(0.05, Math.cos(latitude));
         const ring = Math.cos(latitude) * radius, Z = Math.sin(latitude) * radius, degrees = Math.abs(latitude) * 180 / Math.PI;
         const above = Math.max(0, r - 1) * w, below = Math.min(tall - 1, r + 1) * w;
+        over.row(y);
         for (let i = 0; i < w; i++) {
             const at = r * w + i, longitude = (x0 + i + 0.5) / W * 2 * Math.PI, X = Math.cos(longitude) * ring, Y = Math.sin(longitude) * ring;
             const warm = facts.warm[at];
             if (sea[at]) {
-                const near = 1 - ease(0, 0.42, facts.shore[at]), depth = -h[at] * 1000, whim = noise(X / 60, Y / 60, Z / 60, seed + 220);
+                const near = 1 - ease(0, 0.42, facts.shore[at]), depth = -h[at] * 1000, whim = shoaling(i, X, Y, Z);
                 for (let c = 0; c < 3; c++) rgb[c] = DEEP[c];
                 toward(rgb, SHELF, Math.max(ease(3400, 60, depth), 0.5 * near));
                 // Clear shallows hug the coast, wide in some places and hardly there in others.
                 const clear = ease(170 + 110 * whim, 0, depth) * near * (0.75 + 0.5 * whim), warmth = ease(4, 18, warm);
-                toward(rgb, WARM_SHALLOWS.map((c, k) => COLD_SHALLOWS[k] + (c - COLD_SHALLOWS[k]) * warmth), 0.85 * clear);
-                const cold = ease(64, 76, degrees + 5 * whim + 3 * seen(40) * noise(X / 40, Y / 40, Z / 40, seed + 221)) * ease(1, -5, warm);
+                for (let c = 0; c < 3; c++) stone[c] = COLD_SHALLOWS[c] + (WARM_SHALLOWS[c] - COLD_SHALLOWS[c]) * warmth;
+                toward(rgb, stone, 0.85 * clear);
+                const cold = ease(64, 76, degrees + 5 * whim + 3 * seen(40) * freezing(i, X, Y, Z)) * ease(1, -5, warm);
                 if (cold > 0) {
                     // Pack ice, with leads of open water between its floes.
-                    const lead = Math.min(1, 6 * Math.abs(noise(X / 26, Y / 26, Z / 26, seed + 222)));
+                    const lead = Math.min(1, 6 * Math.abs(cracking(i, X, Y, Z)));
                     toward(rgb, ICE, 0.92 * cold * (1 - 0.5 * seen(26) * (1 - lead)));
                 }
             } else if (wat[at]) {
@@ -87,13 +87,13 @@ export function skinOf({ h, sea, wat }, { W, x0, y0, w, h: tall }, facts, noise,
                 for (let c = 0; c < 3; c++) rgb[c] = lake[c];
                 if (wat[at] !== 3) toward(rgb, ICE, 0.85 * ease(-6, -11, warm));
             } else {
-                const patch = sum(patches, X, Y, Z), share = ease(-0.55, 0.6, patch);
+                const patch = patches(i, X, Y, Z), share = ease(-0.55, 0.6, patch);
                 let trees = 0, white = 0, dry = 0, sand = 0, all = 0;
                 rgb[0] = rgb[1] = rgb[2] = 0;
                 for (let q = 4 * at; q < 4 * at + 4; q++) {
                     if (!facts.votes[q]) continue;
                     // The neighbours show through near a border, and not beyond.
-                    const vote = facts.votes[q] ** 2.5, kind = facts.kinds[q], [one, two, wood] = GROUND[kind - 1];
+                    const vote = facts.votes[q] ** 2 * Math.sqrt(facts.votes[q]), kind = facts.kinds[q], country = GROUND[kind - 1], one = country[0], two = country[1], wood = country[2];
                     for (let c = 0; c < 3; c++) rgb[c] += vote * (one[c] + (two[c] - one[c]) * share);
                     trees += vote * wood;
                     white += vote * (kind === 19 ? 1 : 0);
@@ -118,15 +118,17 @@ export function skinOf({ h, sea, wat }, { W, x0, y0, w, h: tall }, facts, noise,
                 trees *= 1 - ease(1, -2.5, cold);
                 const rock = Math.max(ease(steep, 2.2 * steep, slope) * (1 - 0.55 * trees), 0.8 * bare) * (1 - white);
                 if (rock > 0) {
-                    const high = ease(0.8, 3.2, h[at]), stone = [0, 1, 2].map(c => ROCK_LOW[c] + (ROCK_HIGH[c] - ROCK_LOW[c]) * high);
+                    const high = ease(0.8, 3.2, h[at]);
+                    for (let c = 0; c < 3; c++) stone[c] = ROCK_LOW[c] + (ROCK_HIGH[c] - ROCK_LOW[c]) * high;
                     toward(stone, RED_ROCK, 0.75 * dry);
                     const layer = 1 + 0.22 * patch;
-                    toward(rgb, stone.map(c => c * layer), 0.85 * rock);
+                    for (let c = 0; c < 3; c++) stone[c] *= layer;
+                    toward(rgb, stone, 0.85 * rock);
                 }
                 // Snow slides off what is steep.
                 toward(rgb, SNOW, 0.96 * ease(-5.5, -9, cold) * (1 - 0.65 * ease(1.6 * steep, 3.5 * steep, slope)));
                 if (trees > 0.05) {
-                    const wood = 1 + 0.42 * trees * sum(crowns, X, Y, Z);
+                    const wood = 1 + 0.42 * trees * crowns(i, X, Y, Z);
                     for (let c = 0; c < 3; c++) rgb[c] *= wood;
                 }
                 toward(rgb, SAND, 0.85 * ease(0.018, 0.004, facts.shore[at]) * ease(-4, 6, warm) * seen(3) * (1 - rock));

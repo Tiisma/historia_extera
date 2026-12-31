@@ -6,17 +6,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import {
-  isLanguage,
-  translate,
-  type Language,
-  type TranslationKey,
-} from './translations.ts';
-
-const STORAGE_KEY = 'historia-extera.language';
+import { languageChoice, type Reading } from './languageChoice.ts';
+import { translate, type Language, type TranslationKey } from './translations.ts';
 
 interface LanguageContextValue {
   language: Language;
+  /** The language that was wanted and could not be fetched. */
+  failed?: Language;
   setLanguage: (language: Language) => void;
   t: (key: TranslationKey, values?: Readonly<Record<string, string | number | undefined>>) => string;
 }
@@ -24,34 +20,24 @@ interface LanguageContextValue {
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguage] = useState<Language>('en');
-  const [ready, setReady] = useState(false);
+  const [choice] = useState(() => languageChoice((next) => show(next)));
+  // Undefined until the catalog of the first language has come.
+  const [reading, show] = useState<Reading | undefined>(() => choice.first ? { language: choice.first } : undefined);
 
+  useEffect(() => void choice.open(), [choice]);
+
+  const language = reading?.language;
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (isLanguage(saved)) setLanguage(saved);
-    } catch {
-      // Reading remains available when browser storage is blocked.
-    }
-    setReady(true);
-  }, []);
+    if (language) document.documentElement.lang = language;
+  }, [language]);
 
-  useEffect(() => {
-    if (!ready) return;
-    document.documentElement.lang = language;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, language);
-    } catch {
-      // The choice still applies for this session.
-    }
-  }, [language, ready]);
+  const value = useMemo<LanguageContextValue | undefined>(() => reading && ({
+    ...reading,
+    setLanguage: choice.choose,
+    t: (key, values) => translate(reading.language, key, values),
+  }), [reading, choice]);
 
-  const value = useMemo<LanguageContextValue>(() => ({
-    language,
-    setLanguage,
-    t: (key, values) => translate(language, key, values),
-  }), [language]);
+  if (!value) return null;
 
   return (
     <LanguageContext.Provider value={value}>

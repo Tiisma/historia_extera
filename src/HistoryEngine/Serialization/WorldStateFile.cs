@@ -58,6 +58,8 @@ public static class WorldStateFile
         "<Chronicle>k__BackingField",
         "<Series>k__BackingField",
         "_livingFigures",
+        "_routes",
+        "_foundings",
         "_roadbed",
         "_wayfinder",
         "_routeGraph",
@@ -73,6 +75,8 @@ public static class WorldStateFile
     /// <summary>Where the state for a world file is kept: beside it, under the same name.</summary>
     public static string PathFor(string worldPath)
     {
+        if (WorldFile.IsCompact(worldPath)) return worldPath[..^WorldFile.CompactExtension.Length] + ".state.gz";
+
         string stem = WorldFile.IsCompressed(worldPath)
             ? worldPath[..^WorldFile.CompressedExtension.Length]
             : worldPath;
@@ -80,8 +84,8 @@ public static class WorldStateFile
         return stem + ".state.gz";
     }
 
-    /// <summary>Saves where a finished run stands. Returns the bytes written.</summary>
-    internal static long Write(
+    /// <summary>Saves where a finished run stands, beside the name it will have.</summary>
+    internal static UnnamedFile WriteBeside(
         string path, WorldState world, ITerrainSampler ground, long simulationSamples, long[] sampledPlaces)
     {
         var raster = ground as RasterTerrainSampler;
@@ -91,7 +95,7 @@ public static class WorldStateFile
                 $"Terrain from '{world.Config.TerrainSource}' cannot be saved with a run.");
         }
 
-        return WorldFile.Write(path, CompressionLevel.Optimal, stream =>
+        return WorldFile.WriteBeside(path, CompressionLevel.Optimal, stream =>
         {
             var writer = new StateGraph.Writer(stream);
             writer.Write(Magic);
@@ -106,7 +110,7 @@ public static class WorldStateFile
             writer.Write<DetMap<string, byte[]>?>(raster?.LayerFiles);
             writer.Fields(world, SavedFields());
             writer.Flush();
-        }).FileBytes;
+        });
     }
 
     /// <summary>

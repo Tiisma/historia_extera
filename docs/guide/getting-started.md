@@ -26,7 +26,7 @@ Nothing needs installing, except Microsoft Edge WebView2 on the few copies of Wi
 and opens Microsoft's page. The program is not signed, so Windows may ask for **More info**, then **Run anyway**, the
 first time.
 
-The first launch asks which folder holds your worlds, and lists any `.json` or `.json.gz` world already in it. **File
+The first launch asks which folder holds your worlds, and lists any `.hxw`, `.json.gz` or `.json` world already in it. **File
 → Open another worlds folder** changes it later, and **File → Show the worlds folder** opens it. Deleting a world from
 the library asks for confirmation and is permanent, as on macOS.
 
@@ -100,7 +100,8 @@ Each row of the library has icon buttons for these actions. Point at one to read
 - **Regenerate**, the gear, opens the form with the recorded settings so you can change them.
 - **Continue** carries the history on to a later year. The engine restores the world as it was left and simulates only
   the new years. The longer world then takes the shorter one's place, because it contains all of it. Tick **Also keep
-  the N-year world** if you want both. A history of 5,000 years cannot be continued.
+  the N-year world** if you want both. A history of 5,000 years cannot be continued. If the same world is also saved in
+  another format under the same name, such as `mine.json.gz` beside `mine.hxw`, you are asked before that copy is deleted.
 
 Continuing needs the state file saved beside the world, such as `world-s42-y300-c8-z4096.state.gz`, which belongs to
 the exact engine that wrote it. If it is missing, or the engine has changed since, the seed is run again from year 1

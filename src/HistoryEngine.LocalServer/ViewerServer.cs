@@ -363,6 +363,11 @@ public sealed class ViewerServer : IAsyncDisposable
                     {
                         throw new ConflictException("a world of that length already exists", "exists");
                     }
+
+                    if (!RunParams.Flag("dropForms", body["dropForms"], false) && WorldFiles.LosesForms(worlds, continues, p.Years))
+                    {
+                        throw new ConflictException("this world is also saved in another form, which would be deleted", "forms");
+                    }
                 }
                 else
                 {
@@ -445,7 +450,7 @@ public sealed class ViewerServer : IAsyncDisposable
 
         bool replace = Asked("replace") == "true";
         string name = WorldFiles.NameFor(p, p.Years);
-        if (!replace && new[] { name, WorldFiles.PlanetOf(name)! }.Any(file => WorldFiles.Exists(Path.Combine(worlds, file))))
+        if (!replace && (WorldFiles.Taken(worlds, name) || WorldFiles.Exists(Path.Combine(worlds, WorldFiles.PlanetOf(name)!))))
         {
             throw new ConflictException("this world already exists", "exists");
         }
@@ -507,14 +512,16 @@ public sealed class ViewerServer : IAsyncDisposable
 
     /// <summary>
     /// The bytes go out as they sit on disk and the page inflates them, so a gzipped world reads
-    /// exactly as a plain one does.
+    /// exactly as a plain one does. A compact one is the page's to unpack, and says how long it is.
     /// </summary>
     private async Task SendWorldAsync(HttpContext context, string name)
     {
         string path = Path.Combine(_worlds, name);
         HttpResponse response = context.Response;
         await using FileStream file = WorldFiles.OpenShared(path);
-        response.ContentType = "application/json; charset=utf-8";
+        response.ContentType = name.EndsWith(WorldFiles.CompactExtension, StringComparison.Ordinal)
+            ? "application/octet-stream"
+            : "application/json; charset=utf-8";
         if (name.EndsWith(".gz", StringComparison.Ordinal))
         {
             response.Headers.ContentEncoding = "gzip";

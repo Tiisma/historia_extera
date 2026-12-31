@@ -1,3 +1,4 @@
+import { ARM_SPREAD, SOLAR_NEIGHBORHOOD_KPC, spiralArmAngle } from './galaxyShape.ts';
 import type { ExportGalaxy } from './types.ts';
 
 /** Historia Extera's all-sky glow size, kept small enough for an interactive page paint. */
@@ -5,8 +6,6 @@ export const SKY_WIDTH = 480;
 export const SKY_HEIGHT = 240;
 const STEPS = 40;
 const MAX_DISTANCE_KPC = 24;
-const SOLAR_NEIGHBORHOOD_KPC = 8;
-const ARM_HALF_WIDTH = 0.22;
 const ARM_CREST = 1.7;
 const INTERARM = 0.72;
 const HALO_DENSITY = 0.002;
@@ -34,16 +33,19 @@ export interface NightSkyStar {
 export interface NightSky {
   glow: Uint8ClampedArray;
   stars: NightSkyStar[];
-  caption: string;
 }
 
 export function renderNightSky(galaxy: ExportGalaxy, seed: number): NightSky {
   const glow = renderGlow(galaxy);
   const stars = sampleStars(galaxy, seed);
-  const caption = galaxy.morphology === 'Elliptical'
+  return { glow, stars };
+}
+
+/** What the picture shows, which the kind of galaxy says before the picture is there. */
+export function skyCaption(galaxy: ExportGalaxy): string {
+  return galaxy.morphology === 'Elliptical'
     ? 'Night sky from this world (galactic coordinates). Unresolved glow is the background; resolved stars sit on top. No thin disk: the old spheroid brightens toward the nucleus at longitude 0°.'
     : 'Night sky from this world (galactic coordinates). Unresolved glow is the background; resolved stars sit on top. The bright band is this galaxy\'s disk; longitude 0° is the nucleus.';
-  return { glow, stars, caption };
 }
 
 function renderGlow(galaxy: ExportGalaxy): Uint8ClampedArray {
@@ -195,14 +197,6 @@ function haloDensity(sphericalKpc: number): number {
   return HALO_DENSITY / (scaled * scaled * scaled);
 }
 
-function spiralArmAngle(galaxy: ExportGalaxy, arm: number, radiusKpc: number): number {
-  if (galaxy.spiralArmCount <= 0) return 0;
-  const pitch = (galaxy.spiralPitchDeg * Math.PI) / 180;
-  const logTerm = Math.log(Math.max(0.5, radiusKpc) / SOLAR_NEIGHBORHOOD_KPC);
-  const phase = logTerm / Math.tan(Math.max(0.05, pitch));
-  return (2 * Math.PI * arm) / galaxy.spiralArmCount + phase;
-}
-
 function nearestArmOffset(galaxy: ExportGalaxy, radiusKpc: number, azimuth: number): number {
   let nearest = Infinity;
   for (let arm = 0; arm < galaxy.spiralArmCount; arm++) {
@@ -215,8 +209,7 @@ function nearestArmOffset(galaxy: ExportGalaxy, radiusKpc: number, azimuth: numb
 function armOverdensity(galaxy: ExportGalaxy, radiusKpc: number, azimuth: number): number {
   if (galaxy.spiralArmCount <= 0) return 1;
   const offset = nearestArmOffset(galaxy, radiusKpc, azimuth);
-  const sigma = ARM_HALF_WIDTH / 1.5;
-  const crest = Math.exp(-0.5 * (offset / sigma) * (offset / sigma));
+  const crest = Math.exp(-0.5 * (offset / ARM_SPREAD) * (offset / ARM_SPREAD));
   return INTERARM + (ARM_CREST - INTERARM) * crest;
 }
 

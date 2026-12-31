@@ -58,7 +58,7 @@ const BASE = (import.meta.env?.BASE_URL ?? '/').replace(/\/?$/, '/');
 /** The planet beside a history. A published site has no server to ask, only the two files. */
 export const planetURL = (name: string, server = CAN_GENERATE || !import.meta.env) => (server
   ? '/api/worlds/planet/' + encodeURIComponent(name)
-  : BASE + 'worlds/' + encodeURIComponent(name.replace(/(-orogen)?\.json(\.gz)?$/, '.orogen')));
+  : BASE + 'worlds/' + encodeURIComponent(name.replace(/(-orogen)?\.(?:hxw|json(?:\.gz)?)$/, '.orogen')));
 
 /** The planet's file, and where it can be downloaded. Hosts that refuse files over a hundred
  * megabytes hold it cut into `.orogen.1`, `.orogen.2` and so on, which are joined here. */
@@ -78,7 +78,7 @@ export async function planetFile(name: string, signal: AbortSignal, server = CAN
 
 /** The settings a saved planet's history was run with, which its file name records. */
 export function archiveParams(name: string): RunParams | undefined {
-  const saved = /^world-s(\d+)-y(\d+)-c(\d+)-z(\d+)(-ewp)?(-ways)?(?:-f([0-9a-f]+))?(?:-h(\d+))?(?:-g(\d+))?(?:-d[0-9a-f]{8})?(?:-p\d+)?-orogen\.json\.gz$/.exec(name);
+  const saved = /^world-s(\d+)-y(\d+)-c(\d+)-z(\d+)(-ewp)?(-ways)?(?:-f([0-9a-f]+))?(?:-h(\d+))?(?:-g(\d+))?(?:-d[0-9a-f]{8})?(?:-p\d+)?-orogen\.(?:hxw|json\.gz)$/.exec(name);
   if (!saved) return;
   const [seed, years, civs, size] = saved.slice(1, 5).map(Number);
   return { seed, years, civs, size, eastWestPeriodic: Boolean(saved[5]), ...(saved[6] ? { realWays: true } : {}),

@@ -63,10 +63,74 @@
   "name": "French",
   "nativeName": "Français",
   "formationPage": {
+    "about": "Ce qui précède l’étoile est compté depuis le Big Bang, et reste le même pour tous les mondes jusqu’à la formation de leur galaxie.",
     "asking": "Le générateur retrouve la formation de ce monde…",
     "absent": "Cet export ne dit pas comment son monde s’est formé, et le générateur ne peut pas le dire. Relancez la simulation de ce monde pour la voir."
   },
+  "cosmos": {
+    "BigBang": {
+      "when": "Le commencement",
+      "title": "Le Big Bang",
+      "text": "Tout commence, plus chaud et plus dense que jamais depuis. Il n’y a pas de centre : l’espace lui-même s’étend, partout à la fois."
+    },
+    "Inflation": {
+      "when": "Les premiers 10⁻³² de seconde",
+      "title": "L’espace s’emballe",
+      "text": "L’espace double de taille encore et encore. De minuscules rides s’y étirent et deviennent les germes de toutes les galaxies."
+    },
+    "Quarks": {
+      "when": "Le premier millionième de seconde",
+      "title": "Une soupe de quarks",
+      "text": "Il fait encore trop chaud pour que quoi que ce soit tienne ensemble. Les quarks filent en liberté."
+    },
+    "Nucleons": {
+      "when": "Avant la fin de la première seconde",
+      "title": "Protons et neutrons",
+      "text": "La soupe refroidit et les quarks se lient par trois. Presque tous rencontrent de l’antimatière et disparaissent en lumière."
+    },
+    "Neutrinos": {
+      "when": "Une seconde",
+      "title": "Les neutrinos s’échappent",
+      "text": "La matière est désormais assez ténue pour que les neutrinos la traversent. Ils parcourent l’espace depuis lors."
+    },
+    "Nuclei": {
+      "when": "Trois minutes",
+      "title": "Les premiers noyaux",
+      "text": "Protons et neutrons fusionnent. Un quart de la matière qu’ils forment devient de l’hélium, et presque tout le reste demeure de l’hydrogène."
+    },
+    "FirstLight": {
+      "when": "380 000 ans après le Big Bang",
+      "title": "La lumière se libère",
+      "text": "Les noyaux captent des électrons et deviennent des atomes. Le brouillard ardent se dissipe et la lumière peut traverser l’espace."
+    },
+    "FirstStars": {
+      "when": "Environ 200 millions d’années après le Big Bang",
+      "title": "Les premières étoiles",
+      "text": "Le gaz tombe le long de filaments de matière noire. Là où ils se croisent, les premières étoiles s’allument."
+    },
+    "GalaxyForms": {
+      "when": "Au cours du milliard d’années suivant",
+      "title": "Une galaxie se rassemble",
+      "text": "De petits nuages d’étoiles et de gaz s’unissent pour former la galaxie de {name}. Ses étoiles pèseront autant que {mass} milliards de Soleils."
+    },
+    "GalaxyEvolves": {
+      "when": "Pendant des milliards d’années",
+      "title": "La galaxie prend forme",
+      "text": {
+        "UnbarredSpiral": "Son gaz se dépose en un disque mince, et {arms} bras de jeunes étoiles s’enroulent autour du centre. De plus petites galaxies y tombent encore.",
+        "BarredSpiral": "Son gaz se dépose en un disque mince. Des étoiles s’alignent en une barre au centre, et {arms} bras de jeunes étoiles s’enroulent autour.",
+        "Elliptical": "De grandes fusions brassent ses étoiles en un nuage lisse et arrondi. Il reste peu de gaz pour en former de nouvelles."
+      }
+    },
+    "Homeward": {
+      "when": "Juste avant l’étoile",
+      "title": "Vers notre étoile",
+      "text": "À environ {distance} années-lumière du centre, un nuage de gaz et de poussière s’effondre. L’étoile de {name} va naître."
+    }
+  },
   "formation": {
+    "opening": "Le commencement de l’univers",
+    "minutes": "Les trois premières minutes",
     "title": "La formation de {name}",
     "about": "Les durées sont comptées depuis la naissance de l’étoile. Les premiers océans et le refroidissement sont calculés d’après la taille et l’ensoleillement de ce monde. Le reste est typique des mondes rocheux.",
     "start": "Naissance de l’étoile",
@@ -472,6 +536,7 @@
       "description": "Reprend là où l’année {years} s’est arrêtée si l’état enregistré du monde est toujours présent. Sinon, sa graine est relancée depuis la première année et le monde de {years} ans reste sur le disque.",
       "keep": "Garder aussi le monde de {years} ans",
       "replace": "Un autre monde de {years} ans est déjà enregistré sous ce nom. Le remplacer ?",
+      "forms": "{name} est aussi enregistré dans un autre format sous le même nom. Le continuer supprime cette copie plus courte. Continuer ?",
       "title": "Continuer {name}"
     }
   },
@@ -648,9 +713,6 @@
     },
     "versions": "Versions compatibles · v{min}–v{max}"
   },
-  "meta": {
-    "numberLocale": "fr-FR"
-  },
   "count": {
     "format": "{count} {unit}",
     "units": {
@@ -714,6 +776,7 @@
   },
   "ui": {
     "language.label": "Langue",
+    "language.failed": "La langue « {language} » n’a pas pu être chargée. Vérifiez votre connexion, puis rechargez la page.",
     "nav.worlds": "Mondes",
     "nav.reading": "Lecture",
     "nav.search": "Nom, graine ou fichier",
@@ -2221,6 +2284,9 @@
     "reliefHeight": "Hauteur ×{times}",
     "reliefHour": "Heure : {hour}",
     "reliefClouds": "Nuages",
+    "reliefKept": "Terrain gardé : {size} Mo",
+    "reliefKeptEmpty": "Vider",
+    "reliefKeptWhy": "Le terrain déjà dessiné reste sur cet ordinateur, dans la limite de {most} Mo, pour s’afficher aussitôt la fois suivante.",
     "reliefHelp": "Glisser pour se déplacer, clic droit pour tourner et incliner, molette pour zoomer. Les flèches font voler, et tourner avec Maj.",
     "quality": "Qualité de l'image",
     "quality-auto": "Automatique",
@@ -4847,7 +4913,6 @@
     "Papers": "Papiers"
   },
   "skyCaptions": {
-    "Galactic longitude −180° to +180° · nucleus at 0° · latitude +90° (top) to −90°": "Longitude galactique de −180° à +180° · noyau à 0° · latitude de +90° (en haut) à −90°",
     "Night sky from this world (galactic coordinates). Unresolved glow is the background; resolved stars sit on top. No thin disk: the old spheroid brightens toward the nucleus at longitude 0°.": "Vue du ciel depuis ce monde (coordonnées galactiques). La lueur des étoiles non résolues forme l’arrière-plan ; les étoiles résolues sont dessinées au premier plan. Sans disque mince : le sphéroïde ancien devient plus lumineux vers le noyau, à la longitude 0°.",
     "Night sky from this world (galactic coordinates). Unresolved glow is the background; resolved stars sit on top. The bright band is this galaxy's disk; longitude 0° is the nucleus.": "Vue du ciel depuis ce monde (coordonnées galactiques). La lueur des étoiles non résolues forme l’arrière-plan ; les étoiles résolues sont dessinées au premier plan. La bande lumineuse correspond au disque de cette galaxie ; le noyau se trouve à la longitude 0°."
   },
@@ -6172,7 +6237,7 @@
       "finnic": "finnoise"
     },
     "error": {
-      "Could not load {raw} ({n}). Generate a world first:\ndotnet run --project src/HistoryEngine.Cli -- --seed 42": "Impossible de charger {raw} (erreur {n}). Générez d’abord un monde :\ndotnet run --project src/HistoryEngine.Cli -- --seed 42",
+      "Could not load {raw} ({n}). Generate a world first:\ndotnet run -c Release --project src/HistoryEngine.Cli -- --seed 42": "Impossible de charger {raw} (erreur {n}). Générez d’abord un monde :\ndotnet run -c Release --project src/HistoryEngine.Cli -- --seed 42",
       "{raw} is not a world export that can be read: {error}.": "{raw} n’est pas un export de monde lisible : {error}.",
       "{raw} is not a world export that can be read: {rawReason}.": "{raw} n’est pas un export de monde lisible : {rawReason}.",
       "{raw} is at least {n} MB of history, and this browser can hold about {rawBudget} MB of it. The load was stopped before it could take the tab down with it.\n\nA shorter history of the same seed opens (fewer --years), and so does this one in a browser that allows the page more memory.": "{raw} contient au moins {n} Mo de chronique, et ce navigateur peut en garder environ {rawBudget} Mo. Le chargement a été arrêté avant de bloquer l’onglet.\n\nUne chronique plus courte de la même graine s’ouvrira (moins d’années), tout comme celle-ci dans un navigateur qui accorde plus de mémoire à la page.",

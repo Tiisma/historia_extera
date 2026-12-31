@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { createGunzip } from 'node:zlib';
 import { MAX_UPLOAD_BYTES, planetName, publishTerrain, stageTerrain } from './orogen-terrain.mjs';
 import { fromThisPage, listFolders, ownArguments, readOwnData, readPath, settle } from './own-data.mjs';
+import { isCompactWorld, readCompactWorld } from '../src/app/compactWorld.mjs';
 import { featureTag, growthOf, growthTag, harshOf, harshTag, readFeatures, rerunSettings, MISSING_RECIPE } from '../src/app/rerun.mjs';
 
 /**
@@ -53,7 +54,7 @@ const WORLDS = '/worlds/';
  * What a world file may be called: the plain export, or the gzipped form the generator writes.
  * The engine picks gzip from the `.gz` suffix; see `WorldFile` in the engine.
  */
-const WORLD_EXTENSIONS = ['.json.gz', '.json'];
+const WORLD_EXTENSIONS = ['.hxw', '.json.gz', '.json'];
 
 /** Where the CLI lives during repository development. */
 const CLI_PROJECT = 'src/HistoryEngine.Cli';
@@ -450,6 +451,9 @@ function generatorEndpoint() {
               if (!readBoolean('replace', body.replace, false) && occupied(worldDir, continues, params.years)) {
                 return send(res, 409, { code: 'exists', error: 'a world of that length already exists' });
               }
+              if (!readBoolean('dropForms', body.dropForms, false) && losesForms(worldDir, continues, params.years)) {
+                return send(res, 409, { code: 'forms', error: 'this world is also saved in another form, which would be deleted' });
+              }
             } else {
               own = readOwnData(body?.data);
               if (own && !fromThisPage(req)) throw new Error('folders are read on this computer only');
@@ -469,7 +473,7 @@ function generatorEndpoint() {
         const replace = query?.get('replace') === 'true';
         if (query && !replace) {
           const name = worldNameFor(params, params.years);
-          if ([name, /** @type {string} */ (planetName(name))].some((file) => existsSync(path.join(worldDir, file)))) {
+          if (taken(worldDir, name) || existsSync(path.join(worldDir, /** @type {string} */ (planetName(name))))) {
             return send(res, 409, { code: 'exists', error: 'this world already exists' });
           }
         }
@@ -495,7 +499,7 @@ function generatorEndpoint() {
         } else {
           const dir = await mkdtemp(path.join(worldDir, '.run-'));
           staged = {
-            output: path.join(dir, 'history' + extensionOf(continues?.name ?? '.json.gz')),
+            output: path.join(dir, 'history' + extensionOf(continues?.name ?? '.hxw')),
             cleanup: () => rm(dir, { recursive: true, force: true }),
           };
         }
@@ -675,9 +679,10 @@ function generatorEndpoint() {
         }
 
         res.statusCode = 200;
-        res.setHeader('content-type', 'application/json; charset=utf-8');
-        // The bytes go out as they sit on disk and the browser inflates them, so the viewer's
-        // `response.json()` reads a gzipped world exactly as it reads a plain one.
+        res.setHeader('content-type', name.endsWith('.hxw') ? 'application/octet-stream' : 'application/json; charset=utf-8');
+        // The bytes go out as they sit on disk and the browser inflates them, so the viewer
+        // reads a gzipped world exactly as it reads a plain one. A compact one is the page's to
+        // unpack, and says how long it is.
         if (name.endsWith('.gz')) {
           res.setHeader('content-encoding', 'gzip');
           // The declared length counts bytes the page never sees. This is how many it will.
@@ -734,7 +739,7 @@ function generatorEndpoint() {
  * @returns {[string, string[]]}
  */
 function generatorCommand(args) {
-  return NATIVE_CLI ? [NATIVE_CLI, args] : ['dotnet', ['run', '--project', CLI_PROJECT, '--', ...args]];
+  return NATIVE_CLI ? [NATIVE_CLI, args] : ['dotnet', ['run', '-c', 'Release', '--project', CLI_PROJECT, '--', ...args]];
 }
 
 /**
@@ -921,11 +926,14 @@ async function readLeadingText(file, limit) {
   let length = 0;
   const source = createReadStream(file);
   const stream = source.pipe(createGunzip());
+  const inflated = stream[Symbol.asyncIterator]();
   try {
-    for await (const chunk of stream) {
+    while (length < limit) {
+      const { done, value: chunk } = await inflated.next();
+      if (done) break;
+      if (length === 0 && isCompactWorld(chunk)) return await leadingOfCompact(chunk, inflated, limit);
       chunks.push(chunk);
       length += chunk.length;
-      if (length >= limit) break;
     }
   } finally {
     stream.destroy();
@@ -933,6 +941,27 @@ async function readLeadingText(file, limit) {
     source.destroy();
   }
   return Buffer.concat(chunks).subarray(0, limit).toString('utf8');
+}
+
+/**
+ * The same of a compact world: its first sections, put back into JSON.
+ *
+ * @param {Buffer} first
+ * @param {AsyncIterator<Buffer>} rest
+ * @param {number} limit
+ */
+async function leadingOfCompact(first, rest, limit) {
+  /** @type {Buffer | undefined} */
+  let head = first;
+  let length = 0;
+  const sections = await readCompactWorld(async () => {
+    const chunk = head ?? (await rest.next()).value;
+    head = undefined;
+    return chunk;
+  }, {
+    onSection: (key, value) => (length += key.length + JSON.stringify(value).length) < limit,
+  });
+  return JSON.stringify(sections).slice(0, limit);
 }
 
 /**
@@ -954,6 +983,47 @@ function extensionOf(name) {
   return WORLD_EXTENSIONS.find((extension) => name.endsWith(extension)) ?? path.extname(name);
 }
 
+/**
+ * A world's name in every form a world is kept in.
+ *
+ * @param {string} name
+ */
+function formsOf(name) {
+  const stem = name.slice(0, name.length - extensionOf(name).length);
+  return WORLD_EXTENSIONS.map((extension) => stem + extension);
+}
+
+/**
+ * Whether some world has this name already, in any form. The state and the planet beside a world
+ * are named without its extension, so one name is one world.
+ *
+ * @param {string} worldDir
+ * @param {string} name
+ */
+function taken(worldDir, name) {
+  return formsOf(name).some((form) => existsSync(path.join(worldDir, form)));
+}
+
+/**
+ * Whether a world is saved in another form than this one. They share its state and its planet.
+ *
+ * @param {string} worldDir
+ * @param {string} name
+ */
+function hasOtherForm(worldDir, name) {
+  return formsOf(name).some((form) => form !== name && existsSync(path.join(worldDir, form)));
+}
+
+/**
+ * Deletes what the world just saved under this name replaces: itself in another form.
+ *
+ * @param {string} worldDir
+ * @param {string} name
+ */
+function dropOtherForms(worldDir, name) {
+  for (const form of formsOf(name)) if (form !== name) rmSync(path.join(worldDir, form), { force: true });
+}
+
 /** @param {string} name */
 function stateName(name) {
   return name.slice(0, name.length - extensionOf(name).length) + STATE_EXTENSION;
@@ -971,7 +1041,7 @@ function worldNameFor(params, years) {
   const own = params.ownData ? `-d${params.ownData.digest}` : '';
   const inherited = params.prehistoryYear === undefined ? '' : `-p${params.prehistoryYear}`;
   const planet = params.orogen ? '-orogen' : '';
-  return `world-s${params.seed}-y${years}-c${params.civs}-z${params.size}${boundary}${ways}${own}${inherited}${planet}.json.gz`;
+  return `world-s${params.seed}-y${years}-c${params.civs}-z${params.size}${boundary}${ways}${own}${inherited}${planet}.hxw`;
 }
 
 /**
@@ -998,6 +1068,7 @@ export function continuedName(name, years, apart) {
  */
 function publishWorld(output, worldDir, name) {
   renameSync(output, path.join(worldDir, name));
+  dropOtherForms(worldDir, name);
   publishState(output, worldDir, name);
 }
 
@@ -1028,12 +1099,13 @@ function publishNew(worldDir, output, params, years, upload, replace) {
   let name = worldNameFor(params, years);
   // The reader was asked about the length they ordered, not the one they stopped at. A planet
   // already saved at this one is not theirs to lose, so the world keeps the name it was given.
-  if (upload && years !== params.years && existsSync(path.join(worldDir, name))) {
+  if (upload && years !== params.years && taken(worldDir, name)) {
     name = worldNameFor(params, params.years);
   }
   const planet = upload && planetName(name);
   if (upload && planet) {
     publishTerrain(upload, path.join(worldDir, name), path.join(worldDir, planet), replace);
+    dropOtherForms(worldDir, name);
     publishState(output, worldDir, name);
   } else {
     publishWorld(output, worldDir, name);
@@ -1061,7 +1133,7 @@ export async function publishContinuation(worldDir, output, source, years, resum
   let name = continuedName(source.name, years, apart);
   // Stopped early, at a length some other world already has. The name asked for is free, or was
   // given up when the run began; see `occupied`.
-  if (years !== source.until && name !== source.name && existsSync(file(name))) {
+  if (years !== source.until && name !== source.name && taken(worldDir, name)) {
     name = continuedName(source.name, source.until, apart);
   }
 
@@ -1078,8 +1150,11 @@ export async function publishContinuation(worldDir, output, source, years, resum
 
   if (!apart && name !== source.name) {
     await rm(file(source.name), { force: true });
-    await rm(file(stateName(source.name)), { force: true });
-    if (carries) await rm(file(oldPlanet), { force: true });
+    // As when a world is deleted: another form of the shorter one still needs both.
+    if (!hasOtherForm(worldDir, source.name)) {
+      await rm(file(stateName(source.name)), { force: true });
+      if (carries) await rm(file(oldPlanet), { force: true });
+    }
   }
   return name;
 }
@@ -1097,7 +1172,19 @@ export async function publishContinuation(worldDir, output, source, years, resum
 function occupied(worldDir, source, years) {
   return [source.keep, true]
     .map((apart) => continuedName(source.name, years, apart))
-    .some((name) => name !== source.name && existsSync(path.join(worldDir, name)));
+    .some((name) => name !== source.name && taken(worldDir, name));
+}
+
+/**
+ * Whether continuing a world would delete it in another form: the longer one takes the very name
+ * they share.
+ *
+ * @param {string} worldDir
+ * @param {Continuation} source
+ * @param {number} years
+ */
+function losesForms(worldDir, source, years) {
+  return continuedName(source.name, years, source.keep) === source.name && hasOtherForm(worldDir, source.name);
 }
 
 /**
@@ -1266,7 +1353,9 @@ async function servePlanet(worldDir, name, req, res) {
  */
 async function removeWorld(worldDir, trashDir, name, permanent) {
   const source = await worldFile(worldDir, name);
-  const sidecar = planetName(name);
+  // The planet and the state belong to every form of the world, and go with the last of them.
+  const shared = hasOtherForm(worldDir, name);
+  const sidecar = shared ? null : planetName(name);
   const planet = sidecar ? path.join(worldDir, sidecar) : null;
   const paired = planet && existsSync(planet) ? planet : null;
   if (paired && !(await lstat(paired)).isFile()) throw new Error('invalid companion planet file');
@@ -1276,11 +1365,11 @@ async function removeWorld(worldDir, trashDir, name, permanent) {
   if (permanent) {
     await unlink(source);
     if (paired) await unlink(paired);
-    await rm(state, { force: true });
+    if (!shared) await rm(state, { force: true });
     return { name, permanent: true };
   }
 
-  return trashWorld(trashDir, name, source, paired, existsSync(state) ? state : null);
+  return trashWorld(trashDir, name, source, paired, !shared && existsSync(state) ? state : null);
 }
 
 /**

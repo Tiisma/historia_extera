@@ -11,11 +11,13 @@ it says how.
 **[Open an example in your browser](https://tiisma.github.io/historia_extera/)**: one world and its 1,200 years of
 history, exactly as the engine wrote it, with nothing to install.
 
+![How a planet came to be, from the Big Bang through its moving plates to its realms](docs/screenshots/birth.webp)
+
 ![The world in relief](docs/screenshots/relief.webp)
 
 It is for:
 
-- **Reading** a world nobody wrote, from the dust around its star to the last year of its chronicle.
+- **Reading** a world nobody wrote, from the Big Bang to the last year of its chronicle.
 - **Building a setting**: write your own peoples, faiths, dates and wars, and let the engine fill in everything around them
   without contradicting you.
 - **Running a game**: one-page sheets, story hooks, trails of clues, letters to hand out, journeys with their inns and dangers,
@@ -82,7 +84,7 @@ install straight into `/Applications`, quit the app and run `make macos-install`
 ```bash
 make generate SEED=7 YEARS=500 CIVS=12
 # or, with every option:
-dotnet run -c Release --project src/HistoryEngine.Cli -- --seed 7 --years 500 --civs 12 --with all --out viewer/public/worlds/my-world.json.gz
+dotnet run -c Release --project src/HistoryEngine.Cli -- --seed 7 --years 500 --civs 12 --with all --out viewer/public/worlds/my-world.hxw
 ```
 
 The world appears in the library of the viewer. See [CONTRIBUTING.md](CONTRIBUTING.md) for building, testing and packaging.
@@ -92,7 +94,7 @@ The world appears in the library of the viewer. See [CONTRIBUTING.md](CONTRIBUTI
 ![Making a new world](docs/screenshots/new-world.webp)
 
 1. **Sky.** A galaxy, a star system and a habitable planet or moon come first, with its moons, giants and comets. The
-   page tells how the world formed, from the dust to its first supercontinent.
+   page tells how the world formed, from the Big Bang to its first supercontinent.
 2. **Land.** With **Evolving planet**, you watch the plates of [World Orogen
    Evolution](viewer/public/orogen/README.md) move for 1.2 billion years, leaving mountains, trenches, climates,
    rivers, rocks and ores. **Quick terrain** uses procedural noise instead and takes a moment. The engine can also

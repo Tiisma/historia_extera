@@ -63,6 +63,8 @@ free of version conflicts with the game or other mods.
 
 ### Target frameworks: multi-target `net7.0;net10.0`
 
+> **Superseded on 30 December 2026.** The game runs on .NET 10 since 1.22, so the engine targets `net10.0` alone.
+
 net7.0 is the framework Vintage Story mods load. It is also out of support upstream,
 so `CheckEolTargetFramework` is disabled deliberately rather than accidentally.
 
@@ -9614,6 +9616,30 @@ No field is new, so the schema number does not change.
 
 ---
 
+## From the Big Bang to the star (30 December 2026)
+
+The birth of a world opened on the dust around its star, after a spinner that lasts until the engine has said what the
+seed makes, about nine seconds on a busy machine. Nothing told of the universe or the galaxy before that.
+
+**It starts where the spinner was.** Everything up to the first stars is the same for every world, so it plays before
+the engine answers. If the answer is late the story waits at the first stars, which go on twinkling.
+
+**The viewer tells it, not the engine.** `world.formation` is dated from the birth of the star, and nothing before that
+depends on the seed except the galaxy, which the export already has. No field is new and no history moves. The list on
+the Cosmology page still starts at the star.
+
+**The galaxy is the exported one.** Its size, bulge, bar, number of arms, their pitch and our place in it come from
+`cosmology.galaxy` (`cosmosScene.ts`). The turning ends with the star at its exported azimuth. The gathering of small
+clouds before that is an illustration.
+
+**Arms are a pattern of light.** Stars go round at their own speeds and brighten where they cross an arm. Arms made of
+the same stars throughout would wind up within a few turns. The pattern keeps pace with our star.
+
+**Two scenes and one star.** The opening has a worker of its own. The dust scene loads behind its last stage, where it
+shows only the star, at the same place and size, so the change from one to the other is not seen.
+
+---
+
 ## Annals and chronicles tell a whole period — issue #425 (30 December 2026)
 
 Second slice of #425: the annals of a town and the chronicle of a realm. Itineraries and namesakes are left for the third.
@@ -9743,3 +9769,144 @@ Events go from 473,212 to 473,121. Seed 42 has no comet anybody could see, and i
 
 The three kinds that the issue found missing (rites, teachings, histories of things) are written now, so nothing was changed for them.
 The schema goes to 95 for the reading a passage gives. The golden does not move, since seed 42 has no comet to read.
+
+---
+
+## The ground of the maps, sooner and kept (30 December 2026)
+
+The 3D ground was worked out in one worker and painted on the page, so it came slowly and flying over it stopped now and then.
+
+**Workers do everything but the drawing.** There is one for every two cores the browser reports, eight at most. They work out the ground, its colours and its slopes. Shaders are
+compiled without holding the page.
+
+**What is looked at comes first.** Tiles are asked for from the middle of the view outwards, coarse before fine. A level only flown through waits.
+
+**Noise is worked out once.** Neighbouring points share the corners of the same cells. Waves of 24 pixels and more are sampled every fourth pixel and joined by
+a cubic. The ground moves by 0.1 m on average and 27 m at most, so this is not the same ground to the metre.
+
+**Ground already seen is kept in the browser**, up to 200 MB, and what was used longest ago goes first. The map's panel says how much there is and has a
+button to empty it. `DRAWING` in `historia-cellar.js` must go up when the drawing changes, or old tiles stay. `ground.test.ts` holds a
+fingerprint of the ground, and fails when it changes.
+
+On a GTX 1050 Ti, Satellite, high quality:
+
+| | Before | After |
+|---|---:|---:|
+| First ground | 2.4 to 3.4 s | 0.9 to 1.6 s |
+| Whole view, first visit | 13.4 to 15.0 s | 9.6 to 12.7 s |
+| Whole view, ground already seen | same | 1.5 to 1.7 s |
+| Slow frames in six seconds of flight | 7 to 11 | 0 to 1 |
+
+On an Intel UHD 630 at medium quality, slow frames go from 51 to 73 down to 4 to 14. Part of that is a coarser picture while the view
+moves: its share of the pixels a side went from 0.75 to 0.6 on Medium, and from 0.6 to 0.55 on Light. High is unchanged.
+
+**Left alone.** Names, towns and shadows were profiled too. Nothing in them stood out, so they were not rewritten.
+
+---
+
+## A world file in columns — issues #231, #232 and #235 (30 December 2026)
+
+More than half of a world's JSON is field names, a fifth is words repeated, and a tenth is ids. Issue #231 proposed tables for the large
+collections, #232 a vocabulary and short ids, and #235 a binary form if it beat the rest.
+
+**The form is the file's, not the document's.** Tables inside the JSON would have meant a new schema, a second shape for every reader, and a field list
+to keep in step. A file ending `.hxw` holds the same document in columns, whatever its fields, and gives the same bytes back. The schema number and the
+golden do not move, and the JSON is still one command away.
+
+**What was compared.** Worlds of 600 years, in MB on disk:
+
+| | Seed 7 | Seed 99 |
+|---|---:|---:|
+| JSON, gzipped (gzip 6) | 6.2 | 8.0 |
+| Rows as lists, one header (#231) | 4.3 | 5.5 |
+| The same with a vocabulary (#232) | 3.95 | 5.0 |
+| A list for each field, still JSON | 3.6 | 4.6 |
+| Typed columns in bytes (`.hxw`, gzip 9) | 2.1 | 2.7 |
+
+**Gzip stays around it.** Brotli would take 2% off and zstd 11%, and browsers would need a decoder sent along with the page.
+
+**What the page gains**, medians of three through the real loader, in Node:
+
+| | Seed 7, gzipped JSON | `.hxw` | Seed 99, gzipped JSON | `.hxw` |
+|---|---:|---:|---:|---:|
+| Time to open | 1.9 s | 1.3 s | 2.4 s | 1.1 s |
+| Memory kept | 96 MB | 80 MB | 120 MB | 99 MB |
+| Peak | 286 MB | 281 MB | 310 MB | 327 MB |
+
+The memory comes from rows sharing one string for each id and word. Tables alone gave none, since the page builds the same objects from them. The peak does
+not go down. Writing takes the engine about a second more.
+
+**One name is one world.** The state and the planet beside a world are named without its extension, so the servers treat `a.json.gz` and `a.hxw` as the
+same world. Making it again replaces it in whichever form it was. Worlds already saved open as before, and one carried on keeps its form.
+
+A small world gains less: 0.45 to 0.20 MB for 100 years, where the names of things and the map weigh most.
+
+---
+
+## A world made in a third of the time (30 December 2026)
+
+Rule for this work: the same seed gives the same bytes, and a change that gains nothing is left out.
+
+**What took the time.** A profile showed walks over whole lists for one answer: the routes of a town, the towns near a founding, the undertakings of a plot,
+the rank of a house. They have an index now. `RouteIndex` and `Foundings` give the same towns in the same order.
+
+**Three jobs at once at the end.** Writing the JSON, compressing it and saving the state followed one another. The compression now reads from
+`HandedOverStream` while the JSON is being written, and the state is saved beside them. The simulation itself stays on one thread.
+
+**Compiled beforehand.** The command line is published ready to run. The runtime no longer instruments a run that is over in seconds.
+
+**The engine built for release.** `make`, the documentation and the viewer started the debug build. They start the release build.
+
+Seed 7, 300 years, gzipped JSON, on four cores: 8.8 s before and 3.0 s after, medians of three. The simulation goes from 4.7 to 2.0 s. Four reference
+worlds of 200 to 600 years, two of them with every option, are the same to the byte.
+
+---
+
+## What only the page of a person wants stays packed (30 December 2026)
+
+In a world of 1,200 years, 9,460 people and 81,894 events, a third of the memory was the bonds between people. The map uses none of them.
+
+**Five lists wait.** `bonds`, `affinities`, `memories`, `undertakings` and `journeys` stay as they are written in a `.hxw` until one is asked for. The first
+person asked reads that list for everybody. To the code that uses a figure they are fields like the others: they are listed, copied and written as JSON.
+A JSON world is read whole, as before.
+
+**A column is put in place and forgotten.** Rows are made first and filled a column at a time, so the values are never held twice. Each field first holds a number and
+then nothing: without that, V8 laid every row out again at the first value of another kind, and bonds took 770 ms instead of 250.
+
+**Indexes are made when asked for**, and the overview shows itself before it weighs every life to find the five that mattered most.
+
+| | Before | After |
+|---|---:|---:|
+| Opening on the overview | 1.76 s | 1.10 s |
+| Opening on the map | 1.85 s | 1.75 s |
+| Memory on the map | 86 MB | 47 MB |
+| Memory on the overview | 83 MB | 78 MB |
+| Highest memory while opening, in Node | 357 MB | 246 MB |
+
+Times are medians in Edge. **The memory comes back**: once every kind of page has been opened, it is 105 MB against 101. The gain is for those who came for the map.
+
+---
+
+## A lighter site, and a sky that does not hold the page (30 December 2026)
+
+**One language at a time.** Every reader fetched the French texts. Only English comes with the page now, since a missing text falls back on it. Another language
+is fetched when it is read. The shared chunk goes from 1.34 MB to 506 KB.
+
+**French is not there when the reader reads English.** Code must not work a French sentence out and then drop it: the overview did, and failed on a number format
+that was itself a translation. `numberLocale` gives the format now. What is worked out from a catalog and kept must follow `whenLanguageComes`.
+
+**The 3D modules are served without comments and spaces**, 1.9 MB instead of 4.4. Each keeps its licence notice, or says where its source is.
+
+**The night sky is worked out in a worker.** The Cosmology page stood still for 2.6 to 2.8 s and now shows in 0.12 to 0.17 s. The picture is the same to the pixel.
+
+The text of 45 pages was compared before and after, in English and then in French after a change of language: 730,746 characters, no difference.
+
+---
+
+## The other form of a world is asked about, and keeps its files (30 December 2026)
+
+`a.json.gz` and `a.hxw` share one state and one planet. Deleting a world already left both to the other form, but continuing did not: a dated
+world took them along to its new length, and the other form could no longer be continued or show its planet. Both servers now leave them.
+
+**A world without a length in its name is continued in place**, so its other form is deleted: it would be shorter than the state beside it. The
+reader is asked first. The servers answer 409 `forms`, apart from `exists`, since agreeing to lose one world is not agreeing to lose another.

@@ -17,6 +17,7 @@ import {
   readRun,
   runningRun,
   startRun,
+  sameWorldFile,
   worldFileName,
   type Run,
   type RunParams,
@@ -150,7 +151,7 @@ export function WorldList({ query = '' }: { query?: string }) {
     // predates the size suffix is reproduced beside itself rather than over itself. Say which.
     const output = worldFileName(params);
     const fate = tr(
-      output === world.name ? 'rerun.replace' : 'rerun.newFile',
+      sameWorldFile(output, world.name) ? 'rerun.replace' : 'rerun.newFile',
       { output, name: world.name },
     );
 
@@ -182,8 +183,8 @@ export function WorldList({ query = '' }: { query?: string }) {
     setActionError(null);
     setNotice(null);
     try {
-      const started = await continueRun(world.name, choice, () =>
-        window.confirm(translateIn(language, 'generator', 'continue.replace', { years: choice.years })),
+      const started = await continueRun(world.name, choice, (cost) =>
+        window.confirm(translateIn(language, 'generator', cost === 'forms' ? 'continue.forms' : 'continue.replace', { name: world.name, years: choice.years })),
       );
       if (started) setRun(started);
     } catch (cause) {

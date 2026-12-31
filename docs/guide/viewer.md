@@ -80,7 +80,13 @@ needs WebGL. Allow several minutes for 1,200 million years of plate motion at 40
 160,000 cells. The years field sets only the length of recorded history. Quick generation skips both this process and
 prehistory.
 
-While the first plates are being simulated, the page tells how the world formed. Dust gathers into this system's
+While the first plates are being simulated, the page tells how the world came to be, from the Big Bang on. A spinner
+marks each step of the first three minutes, from inflation to the first nuclei. Then light goes free, the first stars
+light up, and this world's own galaxy gathers and takes its shape: its bar, arms or smooth round cloud, as the
+Cosmology page describes it. The view closes in on the place in it where the star is about to be born. The stages
+up to the first stars are the same for every world, and wait there if the generator has not answered yet.
+
+The world's own formation follows. Dust gathers into this system's
 planets, the view closes in on the new world, and the last great collision leaves whatever moons it has. The world
 crusts over under steam, rains out its seas and is struck by falling rock. Then it grows continents, turns green and
 later rust-red in its shallows, and clears to blue around one supercontinent. Behind it are its own star, in its true
@@ -351,7 +357,7 @@ seasonal maps, geology, resources and food. Choose **All** for all layers, and *
 annual, January and July variants. In the 16-bit plate file, zero means unassigned; subtract one from every other
 value for the original plate ID.
 
-Completing a Historia run saves the native `.orogen` planet beside its `-orogen.json.gz` history. Keep both files
+Completing a Historia run saves the native `.orogen` planet beside its `-orogen.hxw` history. Keep both files
 together when moving a world, because the history alone cannot reconstruct the planet. Deleting the world removes
 both. To keep a planet before running Historia, use Orogen's own save control.
 
@@ -414,6 +420,9 @@ and **0** or Escape goes back to the start.
 from your graphics card and goes down a level when the picture does not keep up. Medium and Light draw fewer pixels
 while the view moves, and all of them again once it rests. Light also has harder shadows, plainer clouds and fewer
 towns in 3D.
+
+Ground already drawn is kept on your computer, up to 200 MB, so it shows at once the next time. **Ground kept**, under
+the terrain, says how much there is, and **Empty** removes it.
 
 The line below names the graphics card in use. A laptop often gives browsers the slower of its two, which a page
 cannot change: choose the faster one for your browser in the graphics settings of the system, then restart the
@@ -822,8 +831,8 @@ for inherited histories.
 **How it formed** lists the stages of the world's formation, from the dust around its star to its first
 supercontinent. Worlds exported before this was added leave it out.
 
-**Formation**, below Cosmology in the world index, plays the same stages as an animation, and **Previous** and
-**Next** move between them. For an older world the local viewer asks the generator, and plays the answer only if its
+**Formation**, below Cosmology in the world index, plays the same stages as an animation, after an opening that goes
+from the Big Bang to the world's galaxy and star. **Previous** and **Next** move between them. For an older world the local viewer asks the generator, and plays the answer only if its
 seed still makes the same world.
 
 The night-sky panel is an all-sky galactic view. Longitude runs from −180° to +180° and latitude from +90° to −90°. It

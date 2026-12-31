@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
+using HistoryEngine.Serialization;
 
 namespace HistoryEngine.LocalServer;
 
@@ -10,7 +11,10 @@ public static partial class WorldFiles
     /// <summary>What the engine keeps beside a world so its history can be continued.</summary>
     public const string StateExtension = ".state.gz";
 
-    private static readonly string[] Extensions = [".json.gz", ".json"];
+    /// <summary>The form new worlds are kept in: see <see cref="CompactWorld"/>.</summary>
+    public const string CompactExtension = ".hxw";
+
+    private static readonly string[] Extensions = [CompactExtension, ".json.gz", ".json"];
 
     public static bool IsWorld(string name) => Extensions.Any(e => name.EndsWith(e, StringComparison.Ordinal));
 
@@ -19,9 +23,31 @@ public static partial class WorldFiles
 
     public static string StateOf(string name) => name[..^ExtensionOf(name).Length] + StateExtension;
 
+    /// <summary>
+    /// Whether some world has this name already, in any of the forms a world is kept in. The state
+    /// and the planet beside a world are named without its extension, so one name is one world.
+    /// </summary>
+    public static bool Taken(string worlds, string name) => Forms(name).Any(form => Exists(Path.Combine(worlds, form)));
+
+    /// <summary>Whether a world is saved in another form than this one. They share its state and its planet.</summary>
+    public static bool HasOtherForm(string worlds, string name) =>
+        Forms(name).Any(form => form != name && Exists(Path.Combine(worlds, form)));
+
+    /// <summary>Deletes what the world just saved under this name replaces: itself in another form.</summary>
+    public static void DropOtherForms(string worlds, string name)
+    {
+        foreach (string form in Forms(name))
+        {
+            if (form != name) File.Delete(Path.Combine(worlds, form));
+        }
+    }
+
+    private static IEnumerable<string> Forms(string name) =>
+        Extensions.Select(extension => name[..^ExtensionOf(name).Length] + extension);
+
     /// <summary>The planet saved beside a world made from one, or null for any other name.</summary>
     public static string? PlanetOf(string name) =>
-        PlanetWorld().IsMatch(name) ? name[..^"-orogen.json.gz".Length] + ".orogen" : null;
+        PlanetWorld().IsMatch(name) ? name[..^("-orogen".Length + ExtensionOf(name).Length)] + ".orogen" : null;
 
     /// <summary>
     /// One filename only. Refusing path components before joining keeps a crafted request inside
@@ -41,7 +67,7 @@ public static partial class WorldFiles
     /// <summary>What a new world is called. <c>worldFileName</c> in the page says the same.</summary>
     public static string NameFor(RunParams p, long years) =>
         $"world-s{p.Seed}-y{years}-c{p.Civs}-z{p.Size}{(p.EastWestPeriodic ? "-ewp" : "")}" +
-        $"{(p.RealWays ? "-ways" : "")}{FeatureChoice.Tag(p.Features)}{(p.Harshness is long h ? $"-h{h}" : "")}{(p.Growth is long g ? $"-g{g}" : "")}{(p.Own is null ? "" : "-d" + p.Own.Digest)}{(p.PrehistoryYear is long y ? $"-p{y}" : "")}{(p.Orogen ? "-orogen" : "")}.json.gz";
+        $"{(p.RealWays ? "-ways" : "")}{FeatureChoice.Tag(p.Features)}{(p.Harshness is long h ? $"-h{h}" : "")}{(p.Growth is long g ? $"-g{g}" : "")}{(p.Own is null ? "" : "-d" + p.Own.Digest)}{(p.PrehistoryYear is long y ? $"-p{y}" : "")}{(p.Orogen ? "-orogen" : "")}{CompactExtension}";
 
     /// <summary>
     /// What a continued world is called: its own name with the new length in it, or simply its
@@ -64,7 +90,14 @@ public static partial class WorldFiles
     public static bool Occupied(string worlds, Continuation source, long years) =>
         new[] { source.Keep, true }
             .Select(apart => Continued(source.Name, years, apart))
-            .Any(name => name != source.Name && Exists(Path.Combine(worlds, name)));
+            .Any(name => name != source.Name && Taken(worlds, name));
+
+    /// <summary>
+    /// Whether continuing a world would delete it in another form: the longer one takes the very
+    /// name they share.
+    /// </summary>
+    public static bool LosesForms(string worlds, Continuation source, long years) =>
+        Continued(source.Name, years, source.Keep) == source.Name && HasOtherForm(worlds, source.Name);
 
     public static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);
 
@@ -85,13 +118,28 @@ public static partial class WorldFiles
     /// <summary>The first <paramref name="limit"/> bytes of a world's JSON, inflated no further than that.</summary>
     public static byte[] Leading(string path, int limit)
     {
-        using var file = OpenShared(path);
-        bool gzipped = file.ReadByte() == 0x1f && file.ReadByte() == 0x8b;
-        file.Position = 0;
-        using Stream text = gzipped ? new GZipStream(file, CompressionMode.Decompress) : file;
+        using Stream text = Json(OpenShared(path));
         byte[] buffer = new byte[limit];
         int read = text.ReadAtLeast(buffer, limit, throwOnEndOfStream: false);
         return buffer[..read];
+    }
+
+    /// <summary>A world file as the bytes of its JSON, whichever form it is in.</summary>
+    private static Stream Json(FileStream file)
+    {
+        bool gzipped = file.ReadByte() == 0x1f && file.ReadByte() == 0x8b;
+        file.Position = 0;
+        if (!gzipped) return file;
+
+        byte[] opening = new byte[3];
+        using (var peek = new GZipStream(file, CompressionMode.Decompress, leaveOpen: true))
+        {
+            peek.ReadAtLeast(opening, opening.Length, throwOnEndOfStream: false);
+        }
+
+        file.Position = 0;
+        var inflated = new GZipStream(file, CompressionMode.Decompress);
+        return opening.AsSpan().SequenceEqual(CompactWorld.Magic[..3]) ? new CompactWorldReader(inflated) : inflated;
     }
 
     public static FileStream OpenShared(string path) =>
@@ -130,6 +178,7 @@ public static partial class WorldFiles
     public static void Publish(string output, string worlds, string name)
     {
         File.Move(output, Path.Combine(worlds, name), overwrite: true);
+        DropOtherForms(worlds, name);
         PublishState(output, worlds, name);
     }
 
@@ -153,7 +202,7 @@ public static partial class WorldFiles
         string name = Continued(source.Name, years, apart);
         // Stopped early, at a length some other world already has. The name asked for is free, or
         // was given up when the run began.
-        if (years != source.Until && name != source.Name && Exists(At(name)))
+        if (years != source.Until && name != source.Name && Taken(worlds, name))
         {
             name = Continued(source.Name, source.Until, apart);
         }
@@ -169,20 +218,26 @@ public static partial class WorldFiles
         if (!apart && name != source.Name)
         {
             File.Delete(At(source.Name));
-            File.Delete(At(StateOf(source.Name)));
-            if (carries) File.Delete(At(oldPlanet!));
+            // As when a world is deleted: another form of the shorter one still needs both.
+            if (!HasOtherForm(worlds, source.Name))
+            {
+                File.Delete(At(StateOf(source.Name)));
+                if (carries) File.Delete(At(oldPlanet!));
+            }
         }
 
         return name;
     }
 
     /// <summary>Deletes a world with its planet and state, or moves the three into the recovery folder.</summary>
+    /// <remarks>The planet and the state belong to every form of the world, and go with the last of them.</remarks>
     /// <returns>Where the world went, or null when it was deleted for good.</returns>
     public static string? Remove(string worlds, string trash, string name, bool permanent)
     {
         string source = Path.Combine(worlds, name);
         if (!File.Exists(source)) throw new FileNotFoundException($"{name} is no longer here");
-        string? sidecar = PlanetOf(name) is string planet ? Path.Combine(worlds, planet) : null;
+        bool shared = HasOtherForm(worlds, name);
+        string? sidecar = !shared && PlanetOf(name) is string planet ? Path.Combine(worlds, planet) : null;
         if (sidecar is not null && Directory.Exists(sidecar)) throw new IOException("invalid companion planet file");
         if (!File.Exists(sidecar)) sidecar = null;
         string state = Path.Combine(worlds, StateOf(name));
@@ -191,7 +246,7 @@ public static partial class WorldFiles
         {
             File.Delete(source);
             if (sidecar is not null) File.Delete(sidecar);
-            File.Delete(state);
+            if (!shared) File.Delete(state);
             return null;
         }
 
@@ -217,7 +272,7 @@ public static partial class WorldFiles
         // Last, and allowed to fail: a world without its state still opens and still regenerates.
         try
         {
-            if (File.Exists(state)) File.Move(state, Path.Combine(trash, stem + StateExtension));
+            if (!shared && File.Exists(state)) File.Move(state, Path.Combine(trash, stem + StateExtension));
         }
         catch (IOException)
         {
@@ -226,7 +281,7 @@ public static partial class WorldFiles
         return recovery;
     }
 
-    [GeneratedRegex(@"^world-s\d+-y\d+-c\d+-z\d+(?:-ewp)?(?:-ways)?(?:-f[0-9a-f]+)?(?:-h\d+)?(?:-g\d+)?(?:-d[0-9a-f]{8})?(?:-p\d+)?-orogen\.json\.gz\z", RegexOptions.ECMAScript)]
+    [GeneratedRegex(@"^world-s\d+-y\d+-c\d+-z\d+(?:-ewp)?(?:-ways)?(?:-f[0-9a-f]+)?(?:-h\d+)?(?:-g\d+)?(?:-d[0-9a-f]{8})?(?:-p\d+)?-orogen\.(?:hxw|json\.gz)\z", RegexOptions.ECMAScript)]
     private static partial Regex PlanetWorld();
 
     [GeneratedRegex(@"-y\d+(?=[-.])", RegexOptions.ECMAScript)]

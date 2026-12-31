@@ -22,8 +22,8 @@ test('a harshness is kept only where it says something', () => {
 });
 
 test('it follows a world through its link and its name', () => {
-  assert.equal(worldFileName(params), 'world-s7-y300-c8-z4096-f80000000-h150.json.gz');
-  assert.equal(worldFileName({ ...params, harshness: undefined }), 'world-s7-y300-c8-z4096-f80000000.json.gz');
+  assert.equal(worldFileName(params), 'world-s7-y300-c8-z4096-f80000000-h150.hxw');
+  assert.equal(worldFileName({ ...params, harshness: undefined }), 'world-s7-y300-c8-z4096-f80000000.hxw');
   assert.equal(paramsFromSearch(generatorSearch(params))?.harshness, 150);
   assert.equal(archiveParams('world-s7-y300-c8-z4096-f80000000-h150-orogen.json.gz')?.harshness, 150);
 });
