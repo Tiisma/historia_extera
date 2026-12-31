@@ -215,12 +215,14 @@ public static partial class WorldFiles
     }
 
     /// <summary>Deletes a world with its planet and state, or moves the three into the recovery folder.</summary>
+    /// <remarks>The planet and the state belong to every form of the world, and go with the last of them.</remarks>
     /// <returns>Where the world went, or null when it was deleted for good.</returns>
     public static string? Remove(string worlds, string trash, string name, bool permanent)
     {
         string source = Path.Combine(worlds, name);
         if (!File.Exists(source)) throw new FileNotFoundException($"{name} is no longer here");
-        string? sidecar = PlanetOf(name) is string planet ? Path.Combine(worlds, planet) : null;
+        bool shared = Forms(name).Any(form => form != name && Exists(Path.Combine(worlds, form)));
+        string? sidecar = !shared && PlanetOf(name) is string planet ? Path.Combine(worlds, planet) : null;
         if (sidecar is not null && Directory.Exists(sidecar)) throw new IOException("invalid companion planet file");
         if (!File.Exists(sidecar)) sidecar = null;
         string state = Path.Combine(worlds, StateOf(name));
@@ -229,7 +231,7 @@ public static partial class WorldFiles
         {
             File.Delete(source);
             if (sidecar is not null) File.Delete(sidecar);
-            File.Delete(state);
+            if (!shared) File.Delete(state);
             return null;
         }
 
@@ -255,7 +257,7 @@ public static partial class WorldFiles
         // Last, and allowed to fail: a world without its state still opens and still regenerates.
         try
         {
-            if (File.Exists(state)) File.Move(state, Path.Combine(trash, stem + StateExtension));
+            if (!shared && File.Exists(state)) File.Move(state, Path.Combine(trash, stem + StateExtension));
         }
         catch (IOException)
         {

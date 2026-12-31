@@ -73,6 +73,35 @@ public sealed class PartsTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ThePlanetAndTheStateStayForAsLongAsTheWorldHasAnotherForm(bool permanent)
+    {
+        string root = Directory.CreateTempSubdirectory("historia-forms-").FullName;
+        string worlds = Directory.CreateDirectory(Path.Combine(root, "worlds")).FullName, trash = Path.Combine(root, "trash");
+        string[] Left() => [.. Directory.EnumerateFiles(worlds).Select(file => Path.GetFileName(file)).Order(StringComparer.Ordinal)];
+        const string Stem = "world-s7-y300-c2-z4096";
+        try
+        {
+            foreach (string name in new[] { "-orogen.json.gz", "-orogen.hxw", "-orogen.state.gz", ".orogen" })
+            {
+                File.WriteAllText(Path.Combine(worlds, Stem + name), name);
+            }
+
+            WorldFiles.Remove(worlds, trash, Stem + "-orogen.json.gz", permanent);
+            Assert.Equal([Stem + "-orogen.hxw", Stem + "-orogen.state.gz", Stem + ".orogen"], Left());
+
+            WorldFiles.Remove(worlds, trash, Stem + "-orogen.hxw", permanent);
+            Assert.Empty(Left());
+            Assert.Equal(permanent ? 0 : 4, Directory.Exists(trash) ? Directory.GetFiles(trash).Length : 0);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public void OnlyGeneratedNamesHaveAPlanet()
     {

@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { deflateRawSync } from 'node:zlib';
 import { MAX_UPLOAD_BYTES, planetName, publishTerrain, stageTerrain } from '../../dev/orogen-terrain.mjs';
+import { readWorldJson } from './worldBody.ts';
 
 // A minimal fixture for the upload envelope. The native Orogen reader owns
 // individual frame decoding and checksums. This server never unpacks a frame.
@@ -29,12 +30,13 @@ function archive() {
   return Buffer.concat([head, name, packed, tail]);
 }
 
-const filename = 'world-s42-y12-c2-z4096-ewp-orogen.json.gz';
+const filename = 'world-s42-y12-c2-z4096-ewp-orogen.hxw';
 const post = '/runs/orogen?seed=42&years=12&size=4096&civs=2&eastWestPeriodic=true';
 const headers = { 'content-type': 'application/octet-stream' };
 
 test('only generated Orogen names can resolve a companion archive', () => {
   assert.equal(planetName(filename), 'world-s42-y12-c2-z4096-ewp.orogen');
+  assert.equal(planetName(filename.replace('.hxw', '.json.gz')), 'world-s42-y12-c2-z4096-ewp.orogen');
   assert.equal(planetName(filename.replace('-ewp', '')), 'world-s42-y12-c2-z4096.orogen');
   for (const name of ['../' + filename, 'story.json', filename.replace('-orogen', ''), 'other-orogen.json.gz']) {
     assert.equal(planetName(name), null);
@@ -185,7 +187,8 @@ if (samples[0] === 65535) setTimeout(() => {}, 5000);
   assert.equal(run.status, 'done', run.error);
   assert.equal(run.params.orogen, true);
   assert.equal(run.world, 'worlds/' + filename);
-  const world = await (await fetch(new URL('/' + run.world, url))).json();
+  const open = async (made: string): Promise<any> => readWorldJson(await fetch(new URL('/' + made, url)));
+  const world = await open(run.world);
   assert.equal(world.world.width, 4096);
   assert.deepEqual(world.world.samples, [32768, 32768, 16384, 65535]);
   const catalog = (await (await fetch(url)).json()).worlds;
@@ -206,7 +209,7 @@ if (samples[0] === 65535) setTimeout(() => {}, 5000);
   assert.equal(inherited.status, 'done', inherited.error);
   const paired = filename.replace('-orogen', '-p8000-orogen');
   assert.equal(inherited.world, 'worlds/' + paired);
-  assert.deepEqual((await (await fetch(new URL('/' + inherited.world, url))).json()).census, census);
+  assert.deepEqual((await open(inherited.world)).census, census);
   assert.deepEqual(Buffer.from(await (await fetch(url + '/planet/' + paired)).arrayBuffer()), planet);
   assert.equal((await send(body, query)).status, 409);
   assert.equal((await fetch(url + '/files/' + paired + '?permanent=true', { method: 'DELETE' })).status, 200);
@@ -226,7 +229,7 @@ if (samples[0] === 65535) setTimeout(() => {}, 5000);
 
   const remove = (suffix = '') => fetch(url + '/files/' + filename + suffix, { method: 'DELETE' });
   const recovery = await (await remove()).json();
-  assert.deepEqual(await readFile(recovery.recoveryPath.replace('.json.gz', '.orogen')), planet);
+  assert.deepEqual(await readFile(recovery.recoveryPath.replace('.hxw', '.orogen')), planet);
   assert.equal((await get()).status, 404);
   view.setInt16(0, 0, true);
   assert.equal((await done(await send(packet()))).status, 'done');
