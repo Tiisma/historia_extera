@@ -28,7 +28,7 @@ export function KeptGround() {
   if (!kept?.size) return null;
   const inMegabytes = (bytes: number) => Math.max(1, Math.round(bytes / 1e6));
   return (
-    <p className="flex items-baseline justify-between gap-2" title={tr('reliefKeptWhy', { most: inMegabytes(kept.most) })}>
+    <p className="mt-2 text-xs text-[var(--ink-soft)] flex items-baseline justify-between gap-2" title={tr('reliefKeptWhy', { most: inMegabytes(kept.most) })}>
       <span>{tr('reliefKept', { size: inMegabytes(kept.size) })}</span>
       <button type="button" className="text-[var(--accent)] underline underline-offset-2"
         onClick={() => { cellar().then(({ emptyCellar }) => emptyCellar()).then(look).then(setKept, console.error); }}>

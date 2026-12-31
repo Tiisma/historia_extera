@@ -9776,7 +9776,7 @@ The schema goes to 95 for the reading a passage gives. The golden does not move,
 
 The 3D ground was worked out in one worker and painted on the page, so it came slowly and flying over it stopped now and then.
 
-**Workers do everything but the drawing.** There is one for each physical core, eight at most. They work out the ground, its colours and its slopes. Shaders are
+**Workers do everything but the drawing.** There is one for every two cores the browser reports, eight at most. They work out the ground, its colours and its slopes. Shaders are
 compiled without holding the page.
 
 **What is looked at comes first.** Tiles are asked for from the middle of the view outwards, coarse before fine. A level only flown through waits.
@@ -9785,7 +9785,8 @@ compiled without holding the page.
 a cubic. The ground moves by 0.1 m on average and 27 m at most, so this is not the same ground to the metre.
 
 **Ground already seen is kept in the browser**, up to 200 MB, and what was used longest ago goes first. The map's panel says how much there is and has a
-button to empty it. `DRAWING` in `historia-cellar.js` must go up when the drawing changes, or old tiles stay.
+button to empty it. `DRAWING` in `historia-cellar.js` must go up when the drawing changes, or old tiles stay. `ground.test.ts` holds a
+fingerprint of the ground, and fails when it changes.
 
 On a GTX 1050 Ti, Satellite, high quality:
 
@@ -9796,6 +9797,7 @@ On a GTX 1050 Ti, Satellite, high quality:
 | Whole view, ground already seen | same | 1.5 to 1.7 s |
 | Slow frames in six seconds of flight | 7 to 11 | 0 to 1 |
 
-On an Intel UHD 630 at medium quality, slow frames go from 51 to 73 down to 4 to 14.
+On an Intel UHD 630 at medium quality, slow frames go from 51 to 73 down to 4 to 14. Part of that is a coarser picture while the view
+moves: its share of the pixels a side went from 0.75 to 0.6 on Medium, and from 0.6 to 0.55 on Light. High is unchanged.
 
 **Left alone.** Names, towns and shadows were profiled too. Nothing in them stood out, so they were not rewritten.

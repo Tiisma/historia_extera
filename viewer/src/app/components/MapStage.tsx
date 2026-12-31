@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { translateIn } from '../i18n/translations';
 import type { Relief } from './GlobeViewport';
-import { KeptGround } from './KeptGround';
 
 /** The space a map is drawn in: all of it for a globe, the largest square for a flat map. */
 export function MapStage({ round, children }: { round: boolean; children: ReactNode }) {
@@ -88,7 +87,6 @@ export function ReliefControls({ on, relief, cloudy, onChange, onRelief }: {
             </label>
           )}
           <p className="text-[var(--ink-soft)]">{tr('reliefHelp')}</p>
-          <KeptGround />
         </div>
       )}
     </div>

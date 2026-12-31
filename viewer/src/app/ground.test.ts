@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { DataUtils } from '../../public/orogen/vendor/three/three.module.js';
-import { nameOf, pack, unpack } from '../../public/orogen/historia-cellar.js';
+import { DRAWING, nameOf, pack, unpack } from '../../public/orogen/historia-cellar.js';
 import { groundOf } from '../../public/orogen/historia-ground.js';
 import { half } from '../../public/orogen/historia-shape.js';
 import { BIOME_ORDER } from './types.ts';
@@ -52,4 +53,16 @@ test('windows agree to the pixel where they meet', () => {
 
 test('slopes go to the graphics card in the bits it expects', () => {
   for (const x of [0, 1, -1, 0.5, 50, -50, 0.1, -0.003, 6e-5, 3e-6, 1e-9, Math.PI]) assert.equal(half(x), DataUtils.toHalfFloat(x), String(x));
+});
+
+test('readers are not left with ground that is drawn otherwise now', () => {
+  const draw = groundOf(relief()), hash = createHash('sha256');
+  for (const one of [win, { ...win, x0: 3070 }, { ...win, W: 65536, x0: 32700, y0: 14400 }]) {
+    const { h, sea, wat, kind, skin } = draw(one);
+    // To the metre, so that the last bits of a sine do not count.
+    hash.update(Int32Array.from(h, km => Math.round(km * 1000)));
+    for (const field of [sea, wat, kind, skin!]) hash.update(field);
+  }
+  assert.deepEqual([DRAWING, hash.digest('hex').slice(0, 16)], [1, '7a8a7c0b413bdf37'],
+    'The ground has changed. Raise DRAWING in historia-cellar.js, then write both new values here.');
 });
