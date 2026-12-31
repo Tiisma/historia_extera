@@ -798,6 +798,7 @@
   },
   "ui": {
     "language.label": "Language",
+    "language.failed": "{language} could not be loaded. Check your connection, then reload the page.",
     "nav.worlds": "Worlds",
     "nav.reading": "Reading",
     "nav.search": "Search by name, seed or file",
