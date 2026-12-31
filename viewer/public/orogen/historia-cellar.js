@@ -5,9 +5,11 @@
 /** The most it holds, in bytes, and what is left once it was too much. */
 export const LIMIT = 200e6;
 const LEFT = 0.85 * LIMIT;
-/** To be raised whenever historia-ground.js or historia-satellite.js draws anything otherwise. */
-const DRAWING = 1;
+/** To be raised whenever historia-ground.js, historia-noise.js or historia-satellite.js draws anything otherwise. */
+export const DRAWING = 1;
 const NAME = 'historia-extera.ground', REST_MS = 1500, AT_ONCE = 8;
+/** Where `uses` says when all was last thrown away. No tile has such a name. */
+const EMPTIED = 'emptied';
 
 const done = request => new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
@@ -45,6 +47,8 @@ export async function emptyCellar() {
     const change = (await open()).transaction(['tiles', 'uses'], 'readwrite');
     change.objectStore('tiles').clear();
     change.objectStore('uses').clear();
+    // Workers still hold tiles they have yet to write. By this they know which of them came too early.
+    change.objectStore('uses').put({ size: 0, at: Date.now() }, EMPTIED);
     await finished(change);
 }
 
@@ -56,6 +60,7 @@ async function sweep() {
     let size = all.reduce((sum, use) => sum + use.size, 0);
     for (const i of all.map((_, i) => i).sort((a, b) => all[a].at - all[b].at)) {
         if (size <= LEFT) break;
+        if (keys[i] === EMPTIED) continue;
         size -= all[i].size;
         uses.delete(keys[i]);
         tiles.delete(keys[i]);
@@ -143,19 +148,30 @@ export function cellarOf(relief) {
     const world = `${DRAWING}:${nameOf(relief)}:`, used = new Map(), fresh = new Map();
     const keyOf = ({ W, x0, y0, skin }) => `${world}${W}:${x0}:${y0}${skin ? ':s' : ''}`;
     let resting;
+    // The other workers of this relief write too, and tell each other what is there now.
+    const others = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(NAME);
     // What there is, so that the many tiles never drawn before need not ask.
     const known = open().then(async store => new Set(await done(store.transaction('uses').objectStore('uses').getAllKeys(IDBKeyRange.bound(world, world + '\uffff')))))
         .catch(() => null);
+    if (others) others.onmessage = async ({ data }) => {
+        const all = await known;
+        for (const key of data) if (key.startsWith(world)) all?.add(key);
+    };
     async function write() {
         const uses = [...used], tiles = [...fresh];
         used.clear();
         fresh.clear();
         try {
             const change = (await open()).transaction(['tiles', 'uses'], 'readwrite', { durability: 'relaxed' }), at = Date.now();
-            for (const [key, packed] of tiles) change.objectStore('tiles').put(packed, key);
-            for (const [key, size] of uses) change.objectStore('uses').put({ size, at }, key);
+            const kept = change.objectStore('tiles'), sizes = change.objectStore('uses');
+            const [emptied, there] = await Promise.all([done(sizes.get(EMPTIED)), Promise.all(uses.map(([key]) => done(sizes.getKey(key))))]);
+            const written = tiles.filter(([, { drawn }]) => !(drawn <= emptied?.at)), names = written.map(([key]) => key), wrote = new Set(names);
+            for (const [key, { packed }] of written) kept.put(packed, key);
+            // What was thrown away since it was read is not kept any more, and has no size.
+            uses.forEach(([key, size], i) => { if (wrote.has(key) || there[i] !== undefined) sizes.put({ size, at }, key); });
             await finished(change);
-            if (tiles.length) await sweep();
+            if (names.length) others?.postMessage(names);
+            if (names.length) await sweep();
         } catch { /* they will be drawn again */ }
     }
     const rest = () => {
@@ -167,7 +183,7 @@ export function cellarOf(relief) {
             const key = keyOf(win), waiting = fresh.get(key), all = await known;
             if (!waiting && !all?.has(key)) return;
             try {
-                const packed = waiting ?? await done((await open()).transaction('tiles').objectStore('tiles').get(key));
+                const packed = waiting?.packed ?? await done((await open()).transaction('tiles').objectStore('tiles').get(key));
                 if (!packed) return;
                 used.set(key, packed.length);
                 rest();
@@ -175,11 +191,11 @@ export function cellarOf(relief) {
             } catch { /* it can be drawn */ }
         },
         async put(win, ground) {
-            const packing = pack(ground), all = await known;
+            const drawn = Date.now(), packing = pack(ground), all = await known;
             if (!all) return;
             const key = keyOf(win), packed = await packing;
             all.add(key);
-            fresh.set(key, packed);
+            fresh.set(key, { packed, drawn });
             used.set(key, packed.length);
             rest();
         },

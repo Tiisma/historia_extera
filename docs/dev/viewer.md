@@ -188,8 +188,9 @@ globe's. `historia-land.js` builds the planet from square tiles, finer towards t
 pictures the same workers dig. Borders, rivers and roads are painted on the tiles, and marks and names are
 placed over them and hidden behind mountains. The camera turns about a place on the ground. Towns stand in it as
 soon as they are 30 pixels wide, and are marks from farther away. `historia-detail.js` hands the work to one
-`historia-digger.js` for each physical core, and `historia-cellar.js` keeps what they made in the browser. Raise its
-`DRAWING` whenever the ground or its colours change, or readers keep seeing the old ones.
+`historia-digger.js` for every two cores the browser reports, eight at most, and `historia-cellar.js` keeps what they made in the browser. Raise its
+`DRAWING` whenever the ground or its colours change, or readers keep seeing the old ones. `ground.test.ts` fails when
+the ground changes, as a reminder.
 
 `TownsInRelief.tsx` chooses the towns in view and builds them one at a time while the page is idle, from the same layout
 and state as their plans. `town/solid.ts` gives a plan its heights: walls, pitched roofs, ramparts, towers, gates, bridges
