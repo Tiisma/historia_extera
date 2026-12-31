@@ -775,6 +775,7 @@
   },
   "ui": {
     "language.label": "Langue",
+    "language.failed": "La langue « {language} » n’a pas pu être chargée. Vérifiez votre connexion, puis rechargez la page.",
     "nav.worlds": "Mondes",
     "nav.reading": "Lecture",
     "nav.search": "Nom, graine ou fichier",

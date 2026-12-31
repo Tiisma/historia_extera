@@ -307,7 +307,8 @@ Put the world in `build/site/worlds/`, under the name given, with its `.orogen` 
 by itself, and **Birth**, **Planet** and **Prehistory** read the planet file. The planet has the name of the world without
 `-orogen.hxw`. Where the host refuses files that large, cut it with `split -b 90m -a 1 --numeric-suffixes=1 world.orogen
 world.orogen.` and put only the parts there. `HISTORIA_SITE_SOURCE` sets the address
-of the source link at the bottom of the page. The license asks that it be the source of that very site.
+of the source link at the bottom of the page and the one written in the minified `orogen/` modules. The license asks that it be the
+source of that very site.
 
 ## Native macOS shell
 
@@ -362,6 +363,10 @@ is not committed.
 English is part of the page, and any other catalog in `src/app/i18n/lang/` is fetched when a reader wants it. Do not work out
 a sentence in a language that is not the reader's: its catalog may not be there. Anything made from a catalog
 and kept must be made again after `whenLanguageComes`.
+
+Only a language the reader picks is saved. If a catalog cannot be fetched, the page stays in the language it had, or in English, says so
+under the navigation, and tries again on the next visit. Under Node every catalog is there from the start, so
+`languageChoice.test.ts` loads the modules through Vite to try the fetching itself.
 
 ## Adding a view or entity route
 
