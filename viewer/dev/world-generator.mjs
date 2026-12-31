@@ -1325,7 +1325,9 @@ async function servePlanet(worldDir, name, req, res) {
  */
 async function removeWorld(worldDir, trashDir, name, permanent) {
   const source = await worldFile(worldDir, name);
-  const sidecar = planetName(name);
+  // The planet and the state belong to every form of the world, and go with the last of them.
+  const shared = formsOf(name).some((form) => form !== name && existsSync(path.join(worldDir, form)));
+  const sidecar = shared ? null : planetName(name);
   const planet = sidecar ? path.join(worldDir, sidecar) : null;
   const paired = planet && existsSync(planet) ? planet : null;
   if (paired && !(await lstat(paired)).isFile()) throw new Error('invalid companion planet file');
@@ -1335,11 +1337,11 @@ async function removeWorld(worldDir, trashDir, name, permanent) {
   if (permanent) {
     await unlink(source);
     if (paired) await unlink(paired);
-    await rm(state, { force: true });
+    if (!shared) await rm(state, { force: true });
     return { name, permanent: true };
   }
 
-  return trashWorld(trashDir, name, source, paired, existsSync(state) ? state : null);
+  return trashWorld(trashDir, name, source, paired, !shared && existsSync(state) ? state : null);
 }
 
 /**
