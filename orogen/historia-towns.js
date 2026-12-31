@@ -1,27 +1,8 @@
-// Historia Extera, 2026-12-25. Towns on the ground of historia-land.js: the picture that lies on it,
-// and their buildings, which src/app/town/solid.ts makes. Lengths are in kilometres.
-import * as THREE from 'three';
-import { AIR, CLOUD, NOISE, SUNLIT } from './historia-sky.js';
-
-/** The picture lies a little over the ground, and the buildings stand on it. */
-const LIFT = 0.02;
-export const HAZE = `float haze = 1.0 - exp(-pow(length(vRay) / uHaze, 3.0));
-    gl_FragColor = vec4(mix(mix(colour, vec3(dot(colour, vec3(0.3, 0.5, 0.2))) * 0.8, 0.7 * uFaded), airOf(ray, up), 0.8 * haze), alpha);`;
-
-/** The towns of a scene. `frameAt` gives up, east and north at a place. */
-export function townsOver(scene, shared, radius, frameAt) {
-    const standing = new Map();
-    const materials = (texture, faded, lit) => {
-        const uniforms = { ...shared, uPlan: { value: texture }, uFaded: { value: faded }, uLit: { value: lit } };
-        const shape = `varying vec3 vUp, vRay, vAt, vNormal; void lay(vec3 at) {
+/* Source and licences: https://github.com/Tiisma/historia_extera/tree/main/viewer/public/orogen */
+import*as e from"three";import{AIR as t,CLOUD as n,NOISE as r,SUNLIT as i}from"./historia-sky.js";export const HAZE=`float haze = 1.0 - exp(-pow(length(vRay) / uHaze, 3.0));
+    gl_FragColor = vec4(mix(mix(colour, vec3(dot(colour, vec3(0.3, 0.5, 0.2))) * 0.8, 0.7 * uFaded), airOf(ray, up), 0.8 * haze), alpha);`;export function townsOver(a,o,s,c){let l=new Map,u=(a,s,c)=>{let l={...o,uPlan:{value:a},uFaded:{value:s},uLit:{value:c}},u=`varying vec3 vUp, vRay, vAt, vNormal; void lay(vec3 at) {
             vec4 world = modelMatrix * vec4(at, 1.0), seen = modelViewMatrix * vec4(at, 1.0);
-            vAt = world.xyz; vUp = world.xyz; vRay = (vec4(seen.xyz, 0.0) * viewMatrix).xyz; gl_Position = projectionMatrix * seen; }`;
-        const seen = `${AIR} ${CLOUD} ${SUNLIT} uniform float uHaze, uFaded, uLit; varying vec3 vUp, vRay, vAt, vNormal;`;
-        return {
-            ground: new THREE.ShaderMaterial({
-                uniforms, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8,
-                vertexShader: `${shape} varying vec2 vPlace; void main() { vPlace = uv; vNormal = vec3(0.0); lay(position); }`,
-                fragmentShader: `${seen} ${NOISE} uniform sampler2D uPlan; varying vec2 vPlace;
+            vAt = world.xyz; vUp = world.xyz; vRay = (vec4(seen.xyz, 0.0) * viewMatrix).xyz; gl_Position = projectionMatrix * seen; }`,d=`${t} ${n} ${i} uniform float uHaze, uFaded, uLit; varying vec3 vUp, vRay, vAt, vNormal;`;return{ground:new e.ShaderMaterial({uniforms:l,transparent:!0,depthWrite:!1,polygonOffset:!0,polygonOffsetFactor:-2,polygonOffsetUnits:-8,vertexShader:`${u} varying vec2 vPlace; void main() { vPlace = uv; vNormal = vec3(0.0); lay(position); }`,fragmentShader:`${d} ${r} uniform sampler2D uPlan; varying vec2 vPlace;
                     void main() {
                         vec3 up = normalize(vUp), ray = normalize(vRay); float away = length(vPlace * 2.0 - 1.0), sun;
                         float alpha = 1.0 - smoothstep(0.66, 0.98, away);
@@ -32,13 +13,8 @@ export function townsOver(scene, shared, radius, frameAt) {
                         // The light of windows on the streets.
                         colour += uLit * nightAt(up) * vec3(0.27, 0.155, 0.06) * (1.0 - smoothstep(0.1, 0.62, away));
                         ${HAZE}
-                    }`,
-            }),
-            solid: new THREE.ShaderMaterial({
-                uniforms,
-                vertexShader: `${shape} attribute vec4 colour; attribute vec2 wall; varying vec4 vColour; varying vec2 vWall; varying vec2 vHouse;
-                    void main() { vColour = colour; vWall = wall; vHouse = position.xy; vNormal = mat3(modelMatrix) * normal; lay(position); }`,
-                fragmentShader: `${seen} varying vec4 vColour; varying vec2 vWall, vHouse;
+                    }`}),solid:new e.ShaderMaterial({uniforms:l,vertexShader:`${u} attribute vec4 colour; attribute vec2 wall; varying vec4 vColour; varying vec2 vWall; varying vec2 vHouse;
+                    void main() { vColour = colour; vWall = wall; vHouse = position.xy; vNormal = mat3(modelMatrix) * normal; lay(position); }`,fragmentShader:`${d} varying vec4 vColour; varying vec2 vWall, vHouse;
                     float chance(vec2 at) { return fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453); }
                     void main() {
                         vec3 up = normalize(vUp), ray = normalize(vRay), normal = normalize(vNormal), colour = vColour.rgb; float sun, alpha = 1.0;
@@ -56,77 +32,4 @@ export function townsOver(scene, shared, radius, frameAt) {
                         } else colour *= light;
                         colour += uLit * nightAt(up) * vColour.rgb * vec3(0.24, 0.14, 0.055);
                         ${HAZE}
-                    }`,
-            }),
-        };
-    };
-
-    function raise({ x, y, turn, width, reach, made, faded }) {
-        const frame = frameAt(x / 100, y / 100), group = new THREE.Group(), scale = width / 2 / reach;
-        const angle = -turn * Math.PI / 180, [c, s] = [Math.cos(angle), Math.sin(angle)];
-        const east = frame.east.clone().multiplyScalar(c).addScaledVector(frame.north, s);
-        const north = frame.north.clone().multiplyScalar(c).addScaledVector(frame.east, -s);
-        group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(east, north, frame.up));
-
-        const sheet = Object.assign(document.createElement('canvas'), { width: made.ground.width, height: made.ground.height });
-        sheet.getContext('2d').drawImage(made.ground, 0, 0);
-        const texture = new THREE.CanvasTexture(sheet);
-        texture.anisotropy = 8;
-        const { ground, solid } = materials(texture, faded ? 1 : 0, made.lit);
-        // Everything follows the curve of the planet.
-        const drop = (a, b) => -(a * a + b * b) / (2 * radius);
-        const sheetShape = new THREE.PlaneGeometry(width, width, 16, 16), lies = sheetShape.attributes.position;
-        for (let i = 0; i < lies.count; i++) lies.setZ(i, drop(lies.getX(i), lies.getY(i)));
-        const floor = new THREE.Mesh(sheetShape, ground);
-        floor.layers.set(1);            // it lies on the ground and casts no shadow
-
-        // Arrays of this page: three.js does not know another page's.
-        const at = new Float32Array(made.solid.position);
-        for (let i = 0; i < at.length; i += 3) {
-            const [a, b] = [at[i] * scale, at[i + 1] * scale];
-            at[i] = a; at[i + 1] = b; at[i + 2] = at[i + 2] * scale + drop(a, b);
-        }
-        const shape = new THREE.BufferGeometry();
-        shape.setAttribute('position', new THREE.BufferAttribute(at, 3));
-        shape.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(made.solid.normal), 4, true));
-        shape.setAttribute('colour', new THREE.BufferAttribute(new Uint8Array(made.solid.colour), 4, true));
-        shape.setAttribute('wall', new THREE.BufferAttribute(new Float32Array(made.solid.wall), 2));
-        shape.setIndex(new THREE.BufferAttribute(new Uint32Array(made.solid.index), 1));
-        const buildings = new THREE.Mesh(shape, solid);
-        for (const mesh of [floor, buildings]) { mesh.frustumCulled = false; group.add(mesh); }
-        scene.add(group);
-        return { group, up: frame.up, u: x / 100, v: y / 100, high: NaN, made, faded, uniforms: [ground.uniforms, solid.uniforms],
-            drop() {
-                scene.remove(group);
-                texture.dispose();
-                for (const mesh of [floor, buildings]) { mesh.geometry.dispose(); mesh.material.dispose(); }
-            } };
-    }
-
-    let changes = 0;
-    return {
-        /** What stands: { id, x, y, turn, width, reach, faded, made: { solid, ground, lit } }, where
-         * `lit` is the share of its houses with people in them. A town is built again only when `made` is new. */
-        show(towns) {
-            const wanted = new Map(towns.map(town => [town.id, town]));
-            for (const [id, town] of standing) if (wanted.get(id)?.made !== town.made) { town.drop(); standing.delete(id); changes++; }
-            for (const [id, town] of wanted) {
-                const known = standing.get(id);
-                if (!known) { standing.set(id, raise(town)); changes++; }
-                else if (known.faded !== town.faded) { known.faded = town.faded; for (const one of known.uniforms) one.uFaded.value = town.faded ? 1 : 0; }
-            }
-        },
-        /** Puts every town on the ground, whose height at a place is given. */
-        settle(heightAt) {
-            for (const town of standing.values()) {
-                const high = heightAt(town.u, town.v);
-                if (high === town.high) continue;
-                town.high = high;
-                town.group.position.copy(town.up).multiplyScalar(radius + high + LIFT);
-                changes++;
-            }
-            return changes;
-        },
-        get count() { return standing.size; },
-    };
-}
+                    }`})}};function d({x:t,y:n,turn:r,width:i,reach:o,made:l,faded:d}){let f=c(t/100,n/100),p=new e.Group,m=i/2/o,h=-r*Math.PI/180,[g,_]=[Math.cos(h),Math.sin(h)],v=f.east.clone().multiplyScalar(g).addScaledVector(f.north,_),y=f.north.clone().multiplyScalar(g).addScaledVector(f.east,-_);p.quaternion.setFromRotationMatrix(new e.Matrix4().makeBasis(v,y,f.up));let b=Object.assign(document.createElement(`canvas`),{width:l.ground.width,height:l.ground.height});b.getContext(`2d`).drawImage(l.ground,0,0);let x=new e.CanvasTexture(b);x.anisotropy=8;let{ground:S,solid:C}=u(x,+!!d,l.lit),w=(e,t)=>-(e*e+t*t)/(2*s),T=new e.PlaneGeometry(i,i,16,16),E=T.attributes.position;for(let e=0;e<E.count;e++)E.setZ(e,w(E.getX(e),E.getY(e)));let D=new e.Mesh(T,S);D.layers.set(1);let O=new Float32Array(l.solid.position);for(let e=0;e<O.length;e+=3){let[t,n]=[O[e]*m,O[e+1]*m];O[e]=t,O[e+1]=n,O[e+2]=O[e+2]*m+w(t,n)}let k=new e.BufferGeometry;k.setAttribute(`position`,new e.BufferAttribute(O,3)),k.setAttribute(`normal`,new e.BufferAttribute(new Int8Array(l.solid.normal),4,!0)),k.setAttribute(`colour`,new e.BufferAttribute(new Uint8Array(l.solid.colour),4,!0)),k.setAttribute(`wall`,new e.BufferAttribute(new Float32Array(l.solid.wall),2)),k.setIndex(new e.BufferAttribute(new Uint32Array(l.solid.index),1));let A=new e.Mesh(k,C);for(let e of[D,A])e.frustumCulled=!1,p.add(e);return a.add(p),{group:p,up:f.up,u:t/100,v:n/100,high:NaN,made:l,faded:d,uniforms:[S.uniforms,C.uniforms],drop(){a.remove(p),x.dispose();for(let e of[D,A])e.geometry.dispose(),e.material.dispose()}}}let f=0;return{show(e){let t=new Map(e.map(e=>[e.id,e]));for(let[e,n]of l)t.get(e)?.made!==n.made&&(n.drop(),l.delete(e),f++);for(let[e,n]of t){let t=l.get(e);if(!t)l.set(e,d(n)),f++;else if(t.faded!==n.faded){t.faded=n.faded;for(let e of t.uniforms)e.uFaded.value=+!!n.faded}}},settle(e){for(let t of l.values()){let n=e(t.u,t.v);n!==t.high&&(t.high=n,t.group.position.copy(t.up).multiplyScalar(s+n+.02),f++)}return f},materials:()=>Object.values(u(null,0,0)),get count(){return l.size}}}

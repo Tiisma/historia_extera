@@ -1,26 +1,5 @@
-// The projections' inverses in GLSL (the same ten as projections.js), for Evolution's map view: the map is a full-screen
-// quad whose fragment shader asks, for each pixel, which longitude and latitude it shows, and samples the planet's
-// equirectangular texture there. `projectionUniforms(id, opts)` gives the uniforms the shader reads; `PROJECTION_GLSL`
-// is the function `bool projInverse(vec2 xy, out vec2 lonLat)` (xy in the projection's map space, lonLat in radians).
-
-import { P } from './projections.js';
-
-const IDS = ['equirect', 'mercator', 'robinson', 'equalearth', 'mollweide', 'hammer', 'winkel', 'ortho', 'azeq', 'vdg'];
-export const PROJECTION_INDEX = Object.fromEntries(IDS.map((id, i) => [id, i]));
-
-/** The uniforms for a projection and its options (degrees in, radians out): { uProj, uBounds, uOpt }. */
-export function projectionUniforms(id = 'equirect', opts = {}) {
-    const b = P[id].bounds(opts), D = Math.PI / 180;
-    return {
-        uProj: PROJECTION_INDEX[id] ?? 0,
-        uBounds: [b[0], b[1], b[2], b[3]],
-        // (Mercator's max latitude; Winkel's cos(standard parallel); the azimuthals' centre latitude; flags)
-        uOpt: [(opts.maxLat ?? 85) * D, Math.cos((opts.par ?? 50.46) * D), (opts.lat0 ?? (id === 'azeq' ? 90 : 20)) * D,
-            ((opts.hemis ?? 2) === 2 ? 2 : 1) + ((opts.extent ?? 'world') === 'world' ? 10 : 0) + 0],
-    };
-}
-
-export const PROJECTION_GLSL = /* glsl */`
+/* Source and licences: https://github.com/Tiisma/historia_extera/tree/main/viewer/public/orogen */
+import{P as e}from"./projections.js";const t=[`equirect`,`mercator`,`robinson`,`equalearth`,`mollweide`,`hammer`,`winkel`,`ortho`,`azeq`,`vdg`];export const PROJECTION_INDEX=Object.fromEntries(t.map((e,t)=>[e,t]));export function projectionUniforms(t=`equirect`,n={}){let r=e[t].bounds(n),i=Math.PI/180;return{uProj:PROJECTION_INDEX[t]??0,uBounds:[r[0],r[1],r[2],r[3]],uOpt:[(n.maxLat??85)*i,Math.cos((n.par??50.46)*i),(n.lat0??(t===`azeq`?90:20))*i,((n.hemis??2)===2?2:1)+((n.extent??`world`)===`world`?10:0)+0]}}export const PROJECTION_GLSL=`
 uniform int uProj;
 uniform vec4 uBounds;        // xmin, xmax, ymin, ymax
 uniform vec4 uOpt;           // Mercator max latitude (rad); cos(Winkel's parallel); azimuthal centre latitude (rad); flags (hemispheres + 10 × whole-world extent)

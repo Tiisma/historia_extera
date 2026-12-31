@@ -1,41 +1,5 @@
-// The layer bar over the planet — one for every page that shows a finished planet (plans/SHARED_CORE_PLAN.md U2; its
-// design: plans/VIEW_UI_PLAN.md): the view strip (globe or map, projection, grid, colours, hillshade, clouds, rivers and
-// lakes), the layer tabs (Terrain · Satellite · Climate · Geology · Food · Heightmap · Plates), each group's own row (the
-// climate's maps and More…, the season; the geology's views and their pickers — the deposits, the age and its resource;
-// the food's views), the chip over the planet, the phone's one list, and the legend's card. Its markup is made here, once,
-// for each page; the deposits' and the ages' menus from their lists (geology/deposits.js, geology/ages.js), so a new kind
-// shows on every page. The page says what differs: how its detailed layers come, and the Plates tab's title.
-
-import { DEPOSITS, METALS } from '../geology/deposits.js';
-import { AGES } from '../geology/ages.js';
-import { CLIMATE_LAYERS, SEASONAL_LAYERS, FINISHED_ONLY_LAYERS } from '../evolution/climate-view.js';
-import { GEOLOGY_LAYERS } from '../evolution/geology-view.js';
-import { FARMING_LAYERS } from '../evolution/farming-view.js';
-
-/** Every climate layer but Satellite, which comes with detail: the main five as tabs, the rest under More. */
-export const CLIMATE_SUB = new Set([...CLIMATE_LAYERS].filter(l => !FINISHED_ONLY_LAYERS.has(l)));
-
-const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-const opt = (value, label, selected = false) => `<option value="${value}"${selected ? ' selected' : ''}>${esc(label)}</option>`;
-const CLIMATE_MORE = [['Atmosphere', [['pressure', 'Pressure']]], ['Ocean', [['upwelling', 'Upwelling'], ['ice', 'Ice']]],
-    ['Land', [['tempRange', 'Temperature range'], ['rainShadow', 'Rain shadow'], ['aridity', 'Aridity'], ['growing', 'Growing season'], ['rainSeason', 'Rain seasonality']]]];
-const DEPOSIT_KINDS = [['metal', 'from the history'], ['mineral', 'climate and rivers'], ['fuel', 'fuel'], ['stone', 'stone'], ['gem', 'gems'], ['building', 'building stone']];
-
-/** The Deposits view's menu: everything, each metal or fuel, each kind of deposit by how it formed — from their lists. */
-function depositOptions() {
-    const metals = g => METALS.filter(m => m.group === g).map(m => opt(`m.${m.id}`, m.name)).join('');
-    return opt('all', 'All metals and minerals', true) + `<optgroup label="Metals and minerals">${metals('metal')}</optgroup><optgroup label="Fuel">${metals('fuel')}</optgroup>` +
-        DEPOSIT_KINDS.map(([g, words]) => `<optgroup label="By kind of deposit: ${words}">${DEPOSITS.filter(d => d.group === g).map(d => opt(d.id, d.name)).join('')}</optgroup>`).join('');
-}
-
-/**
- * The bar's markup into the page: #layerBar (the view strip, the tabs, the rows, the chip), #mobileViewSwitch and
- * #legendCard. `o.comes`: how the detailed layers come (Evolution: "Comes with Add detail"); `o.platesTip`: the Plates tab's
- * title.
- */
-export function mountLayerBar({ comes = 'Comes with Add detail', platesTip = '', without = [] } = {}) {
-    const $ = id => document.getElementById(id);
-    $('layerBar').innerHTML = `
+/* Source and licences: https://github.com/Tiisma/historia_extera/tree/main/viewer/public/orogen */
+import{DEPOSITS as e,METALS as t}from"../geology/deposits.js";import{AGES as n}from"../geology/ages.js";import{CLIMATE_LAYERS as r,SEASONAL_LAYERS as i,FINISHED_ONLY_LAYERS as a}from"../evolution/climate-view.js";import{GEOLOGY_LAYERS as o}from"../evolution/geology-view.js";import{FARMING_LAYERS as s}from"../evolution/farming-view.js";export const CLIMATE_SUB=new Set([...r].filter(e=>!a.has(e)));const c=e=>String(e).replace(/&/g,`&amp;`).replace(/"/g,`&quot;`).replace(/</g,`&lt;`),l=(e,t,n=!1)=>`<option value="${e}"${n?` selected`:``}>${c(t)}</option>`,u=[[`Atmosphere`,[[`pressure`,`Pressure`]]],[`Ocean`,[[`upwelling`,`Upwelling`],[`ice`,`Ice`]]],[`Land`,[[`tempRange`,`Temperature range`],[`rainShadow`,`Rain shadow`],[`aridity`,`Aridity`],[`growing`,`Growing season`],[`rainSeason`,`Rain seasonality`]]]],d=[[`metal`,`from the history`],[`mineral`,`climate and rivers`],[`fuel`,`fuel`],[`stone`,`stone`],[`gem`,`gems`],[`building`,`building stone`]];function f(){let n=e=>t.filter(t=>t.group===e).map(e=>l(`m.${e.id}`,e.name)).join(``);return l(`all`,`All metals and minerals`,!0)+`<optgroup label="Metals and minerals">${n(`metal`)}</optgroup><optgroup label="Fuel">${n(`fuel`)}</optgroup>`+d.map(([t,n])=>`<optgroup label="By kind of deposit: ${n}">${e.filter(e=>e.group===t).map(e=>l(e.id,e.name)).join(``)}</optgroup>`).join(``)}export function mountLayerBar({comes:e=`Comes with Add detail`,platesTip:t=``,without:r=[]}={}){let i=e=>document.getElementById(e);i(`layerBar`).innerHTML=`
         <div id="viewStrip" class="view-strip" role="toolbar" aria-label="View">
             <div class="vs-seg" role="group" aria-label="Globe or map"><button type="button" data-mode="globe">Globe</button><button type="button" data-mode="map">Flat map</button></div>
             <select id="viewMode" hidden aria-hidden="true" tabindex="-1">
@@ -90,12 +54,12 @@ export function mountLayerBar({ comes = 'Comes with Add detail', platesTip = '',
             <button type="button" id="viewFold" class="vs-fold" aria-controls="viewStrip" aria-expanded="false" aria-label="View options" title="View options: globe or map, projection, grid lines, colours, hillshade, rivers"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M3.5 1.5 7 5 3.5 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <div class="map-tabs" id="mapTabs">
                 <button class="map-tab active" data-layer="terrain">Terrain</button>
-                <button class="map-tab" data-layer="satellite" title="The planet as from space: each climate's colours climbing with the land to rock and snow, rivers and fresh lakes greening dry country, snow and ice from its climate, its clouds from its climate too (the Clouds toggle hides them), for the year, January or July. ${esc(comes)}">Satellite</button>
+                <button class="map-tab" data-layer="satellite" title="The planet as from space: each climate's colours climbing with the land to rock and snow, rivers and fresh lakes greening dry country, snow and ice from its climate, its clouds from its climate too (the Clouds toggle hides them), for the year, January or July. ${c(e)}">Satellite</button>
                 <button class="map-tab" data-layer="climate" title="The moment's climate: Köppen zones, temperature, rain, winds and currents — and under More, pressure, upwelling, ice, aridity and more">Climate</button>
-                <button class="map-tab" data-layer="geology" title="What the history left in the rock: its rocks, its ore, fuel and mineral deposits and what each technological age could reach. ${esc(comes)}">Geology</button>
-                <button class="map-tab" data-layer="farming" title="What the land could feed, and how its people would live: farmland — soil × ground × growing season, by rain alone or with water brought by flood farming and canals, terraces and raised fields — each place's staple food, whether its people would farm, herd or gather, and how many it could feed. ${esc(comes)}. In beta">Food</button>
+                <button class="map-tab" data-layer="geology" title="What the history left in the rock: its rocks, its ore, fuel and mineral deposits and what each technological age could reach. ${c(e)}">Geology</button>
+                <button class="map-tab" data-layer="farming" title="What the land could feed, and how its people would live: farmland — soil × ground × growing season, by rain alone or with water brought by flood farming and canals, terraces and raised fields — each place's staple food, whether its people would farm, herd or gather, and how many it could feed. ${c(e)}. In beta">Food</button>
                 <button class="map-tab" data-layer="heightmap">Heightmap</button>
-                <button class="map-tab" data-layer="plates"${platesTip ? ` title="${esc(platesTip)}"` : ''}>Plates</button>
+                <button class="map-tab" data-layer="plates"${t?` title="${c(t)}"`:``}>Plates</button>
             </div>
         </div>
         <div id="subBar" class="layer-subbar" hidden>
@@ -108,15 +72,15 @@ export function mountLayerBar({ comes = 'Comes with Add detail', platesTip = '',
             </div>
             <select id="climateMore" aria-label="More climate layers" title="More climate layers: pressure, the sea, and what the land's twelve months say">
                 <option value="">More…</option>
-                ${CLIMATE_MORE.map(([g, list]) => `<optgroup label="${g}">${list.map(([v, l]) => opt(v, l)).join('')}</optgroup>`).join('')}
+                ${u.map(([e,t])=>`<optgroup label="${e}">${t.map(([e,t])=>l(e,t)).join(``)}</optgroup>`).join(``)}
             </select>
             <div class="map-tabs" id="geologyTabs" hidden>
                 <button class="map-tab" data-layer="geoRocks" title="What the land is made of at the surface: sediment and sedimentary rock, volcanic rock, granite, metamorphic rock and the ancient shields — from the history's rock record">Rocks</button>
                 <button class="map-tab" data-layer="geoDeposits" title="Where the ores, fuels and minerals lie — each system from the history's arcs, belts, basins, plumes and cratons, and from the climate and the rivers: poor, moderate or rich">Deposits</button>
                 <button class="map-tab" data-layer="geoAges" title="What a people of each technological age could reach — Stone, Copper, Bronze, Iron, Industrial — and fuel, gems and building stone: each one's resources, poor to rich, and where bronze or iron could be made">Ages</button>
             </div>
-            <select id="depositPick" aria-label="Which deposits" title="Which deposits: all the metals and minerals together (each place its richest), one metal or fuel alone — or a kind of deposit, by how it formed" hidden>${depositOptions()}</select>
-            <select id="agePick" aria-label="Age" title="The technological age: what its people could reach — deeper and poorer ore as technology grows" hidden>${AGES.map(a => opt(a.id, a.name, a.id === 'bronze')).join('')}</select>
+            <select id="depositPick" aria-label="Which deposits" title="Which deposits: all the metals and minerals together (each place its richest), one metal or fuel alone — or a kind of deposit, by how it formed" hidden>${f()}</select>
+            <select id="agePick" aria-label="Age" title="The technological age: what its people could reach — deeper and poorer ore as technology grows" hidden>${n.map(e=>l(e.id,e.name,e.id===`bronze`)).join(``)}</select>
             <select id="ageRes" aria-label="Which resource" title="All of the age's resources (each place its richest), one alone, or where its metal could be made" hidden></select>
             <div class="map-tabs" id="farmingTabs" hidden>
                 <button class="map-tab" data-layer="farmLand" title="What the land could grow: green by rain alone, teal where only water brought makes it farmable. The legend's chips switch the farming techniques on and off">Farmland</button>
@@ -133,85 +97,12 @@ export function mountLayerBar({ comes = 'Comes with Add detail', platesTip = '',
                 <option value="jul">July</option>
             </select>
         </div>
-        <div id="climateChip" class="evo-chip" hidden><span id="climateChipText"></span><button id="climateChipBtn">Calculate</button></div>`;
-    $('mobileViewSwitch').innerHTML = `
+        <div id="climateChip" class="evo-chip" hidden><span id="climateChipText"></span><button id="climateChipBtn">Calculate</button></div>`,i(`mobileViewSwitch`).innerHTML=`
         <option value="terrain">Terrain</option>
         <option value="satellite">Satellite</option>
         <option value="heightmap">Heightmap</option>
         <option value="plates">Plates</option>
-        <optgroup label="Climate">${[['koppen', 'Köppen'], ['temperature', 'Temperature'], ['rain', 'Rain'], ['wind', 'Wind'], ['currents', 'Currents']].map(([v, l]) => opt(v, l)).join('')}</optgroup>
-        <optgroup id="mobileGeology" label="Geology">${[['geoRocks', 'Rocks'], ['geoDeposits', 'Deposits'], ['geoAges', 'Ages']].map(([v, l]) => opt(v, l)).join('')}</optgroup>
-        <optgroup id="mobileFarming" label="Food">${[['farmLand', 'Farmland'], ['farmStaple', 'Staple food'], ['farmLife', 'Lifestyle'], ['farmPeople', 'People'], ['farmSoil', 'Soil'], ['farmSeason', 'Growing season']].map(([v, l]) => opt(v, l)).join('')}</optgroup>
-        <optgroup label="Climate: more">${CLIMATE_MORE.flatMap(([, list]) => list).map(([v, l]) => opt(v, l)).join('')}</optgroup>`;
-    $('legendCard').innerHTML = '<div id="climateLegend" class="viz-legend"></div><div id="regimeLegend" class="evo-koppen evo-regime-legend" hidden></div>';
-    // (the tabs say which is shown: aria-pressed, kept by LayerBar.setLayer)
-    for (const b of document.querySelectorAll('#layerBar .map-tab')) { b.type = 'button'; b.setAttribute('aria-pressed', String(b.classList.contains('active'))); }
-    // (the layers a page has nothing for — an imported heightmap has no plates and no history for its rocks: `without`)
-    for (const id of without) {
-        document.querySelector(`#mapTabs [data-layer="${id}"]`)?.remove();
-        $('mobileViewSwitch').querySelector(`option[value="${id}"]`)?.remove();
-        if (id === 'geology') $('mobileGeology')?.remove();
-        if (id === 'farming') $('mobileFarming')?.remove();
-    }
-}
-
-/**
- * The bar's wiring: a tab, a row's tab, a More… map or the phone's list sets the layer (each group opening on its view
- * last shown); the deposits', the age's and the resource's pickers (the legend's resource entries too) and the season set
- * the view's. `view`: the page's view state (layer, season, deposit, age, ageRes); `onLayer(layer)` after the layer is
- * set; `onPick()` after a picker changed what is drawn.
- */
-export class LayerBar {
-    constructor(view, { onLayer = () => {}, onPick = () => {} } = {}) {
-        const $ = this.$ = id => document.getElementById(id);
-        this.view = view; this.onLayer = onLayer; this.onPick = onPick;
-        this.last = { climate: 'koppen', geology: 'geoRocks', farming: 'farmLand' };
-        for (const b of document.querySelectorAll('#mapTabs .map-tab, #climateTabs .map-tab, #geologyTabs .map-tab, #farmingTabs .map-tab')) b.addEventListener('click', () => this.setLayer(b.dataset.layer));
-        $('mobileViewSwitch').addEventListener('change', e => this.setLayer(e.target.value));
-        $('climateMore').addEventListener('change', e => { if (e.target.value) this.setLayer(e.target.value); });
-        $('season').addEventListener('change', e => { view.season = e.target.value; onPick(); });
-        $('depositPick').addEventListener('change', e => { view.deposit = e.target.value; onPick(); });
-        // the Ages view: the age, then its resources (all, one alone, or its potential) — the legend's entries switch them too
-        $('agePick').addEventListener('change', e => { view.age = e.target.value; view.ageRes = 'all'; this.fillAgeRes(); onPick(); });
-        $('ageRes').addEventListener('change', e => { view.ageRes = e.target.value; onPick(); });
-        const pickAgeRes = el => { if (view.layer !== 'geoAges') return; view.ageRes = view.ageRes === el.dataset.ageRes ? 'all' : el.dataset.ageRes; $('ageRes').value = view.ageRes; onPick(); };
-        $('climateLegend').addEventListener('click', e => { const el = e.target.closest('[data-age-res]'); if (el) pickAgeRes(el); });
-        $('climateLegend').addEventListener('keydown', e => { const el = e.target.closest('[data-age-res]'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickAgeRes(el); } });
-        this.fillAgeRes();
-    }
-
-    /** The resource menu for the age picked. */
-    fillAgeRes() {
-        const age = AGES.find(a => a.id === this.view.age), sel = this.$('ageRes');
-        sel.innerHTML = '<option value="all">All its resources</option>' + age.resources.map(r => `<option value="${r.id}">${r.name}</option>`).join('') +
-            (age.potential ? `<option value="potential">${age.potential.name} potential</option>` : '');
-        sel.value = this.view.ageRes;
-    }
-
-    /** Show a layer ('climate', 'geology' and 'farming': the group's view last shown): the tabs lit, the rows and pickers. */
-    setLayer(layer) {
-        const $ = this.$, last = this.last;
-        if (layer === 'climate') layer = last.climate;
-        if (layer === 'geology') layer = last.geology;
-        if (layer === 'farming') layer = last.farming;
-        if (CLIMATE_SUB.has(layer)) last.climate = layer;
-        const geo = GEOLOGY_LAYERS.has(layer), farm = FARMING_LAYERS.has(layer);
-        if (geo) last.geology = layer;
-        if (farm) last.farming = layer;
-        this.view.layer = layer;
-        const press = (b, on) => { b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); };
-        for (const b of document.querySelectorAll('#mapTabs .map-tab')) press(b, b.dataset.layer === layer || (b.dataset.layer === 'climate' && CLIMATE_SUB.has(layer)) || (b.dataset.layer === 'geology' && geo) || (b.dataset.layer === 'farming' && farm));
-        for (const b of document.querySelectorAll('#climateTabs .map-tab, #geologyTabs .map-tab, #farmingTabs .map-tab')) press(b, b.dataset.layer === layer);
-        const more = $('climateMore'), inMore = !!more.querySelector(`option[value="${layer}"]`);
-        more.value = inMore ? layer : ''; more.classList.toggle('active', inMore);
-        $('mobileViewSwitch').value = layer;
-        $('subBar').hidden = !CLIMATE_SUB.has(layer) && !SEASONAL_LAYERS.has(layer) && !geo && !farm;
-        $('climateTabs').hidden = $('climateMore').hidden = !CLIMATE_SUB.has(layer);
-        $('geologyTabs').hidden = !geo;
-        $('farmingTabs').hidden = !farm;
-        $('season').hidden = !SEASONAL_LAYERS.has(layer);
-        $('depositPick').hidden = layer !== 'geoDeposits';
-        $('agePick').hidden = $('ageRes').hidden = layer !== 'geoAges';
-        this.onLayer(layer);
-    }
-}
+        <optgroup label="Climate">${[[`koppen`,`Köppen`],[`temperature`,`Temperature`],[`rain`,`Rain`],[`wind`,`Wind`],[`currents`,`Currents`]].map(([e,t])=>l(e,t)).join(``)}</optgroup>
+        <optgroup id="mobileGeology" label="Geology">${[[`geoRocks`,`Rocks`],[`geoDeposits`,`Deposits`],[`geoAges`,`Ages`]].map(([e,t])=>l(e,t)).join(``)}</optgroup>
+        <optgroup id="mobileFarming" label="Food">${[[`farmLand`,`Farmland`],[`farmStaple`,`Staple food`],[`farmLife`,`Lifestyle`],[`farmPeople`,`People`],[`farmSoil`,`Soil`],[`farmSeason`,`Growing season`]].map(([e,t])=>l(e,t)).join(``)}</optgroup>
+        <optgroup label="Climate: more">${u.flatMap(([,e])=>e).map(([e,t])=>l(e,t)).join(``)}</optgroup>`,i(`legendCard`).innerHTML=`<div id="climateLegend" class="viz-legend"></div><div id="regimeLegend" class="evo-koppen evo-regime-legend" hidden></div>`;for(let e of document.querySelectorAll(`#layerBar .map-tab`))e.type=`button`,e.setAttribute(`aria-pressed`,String(e.classList.contains(`active`)));for(let e of r)document.querySelector(`#mapTabs [data-layer="${e}"]`)?.remove(),i(`mobileViewSwitch`).querySelector(`option[value="${e}"]`)?.remove(),e===`geology`&&i(`mobileGeology`)?.remove(),e===`farming`&&i(`mobileFarming`)?.remove()}export class LayerBar{constructor(e,{onLayer:t=()=>{},onPick:n=()=>{}}={}){let r=this.$=e=>document.getElementById(e);this.view=e,this.onLayer=t,this.onPick=n,this.last={climate:`koppen`,geology:`geoRocks`,farming:`farmLand`};for(let e of document.querySelectorAll(`#mapTabs .map-tab, #climateTabs .map-tab, #geologyTabs .map-tab, #farmingTabs .map-tab`))e.addEventListener(`click`,()=>this.setLayer(e.dataset.layer));r(`mobileViewSwitch`).addEventListener(`change`,e=>this.setLayer(e.target.value)),r(`climateMore`).addEventListener(`change`,e=>{e.target.value&&this.setLayer(e.target.value)}),r(`season`).addEventListener(`change`,t=>{e.season=t.target.value,n()}),r(`depositPick`).addEventListener(`change`,t=>{e.deposit=t.target.value,n()}),r(`agePick`).addEventListener(`change`,t=>{e.age=t.target.value,e.ageRes=`all`,this.fillAgeRes(),n()}),r(`ageRes`).addEventListener(`change`,t=>{e.ageRes=t.target.value,n()});let i=t=>{e.layer===`geoAges`&&(e.ageRes=e.ageRes===t.dataset.ageRes?`all`:t.dataset.ageRes,r(`ageRes`).value=e.ageRes,n())};r(`climateLegend`).addEventListener(`click`,e=>{let t=e.target.closest(`[data-age-res]`);t&&i(t)}),r(`climateLegend`).addEventListener(`keydown`,e=>{let t=e.target.closest(`[data-age-res]`);t&&(e.key===`Enter`||e.key===` `)&&(e.preventDefault(),i(t))}),this.fillAgeRes()}fillAgeRes(){let e=n.find(e=>e.id===this.view.age),t=this.$(`ageRes`);t.innerHTML=`<option value="all">All its resources</option>`+e.resources.map(e=>`<option value="${e.id}">${e.name}</option>`).join(``)+(e.potential?`<option value="potential">${e.potential.name} potential</option>`:``),t.value=this.view.ageRes}setLayer(e){let t=this.$,n=this.last;e===`climate`&&(e=n.climate),e===`geology`&&(e=n.geology),e===`farming`&&(e=n.farming),CLIMATE_SUB.has(e)&&(n.climate=e);let r=o.has(e),a=s.has(e);r&&(n.geology=e),a&&(n.farming=e),this.view.layer=e;let c=(e,t)=>{e.classList.toggle(`active`,t),e.setAttribute(`aria-pressed`,String(t))};for(let t of document.querySelectorAll(`#mapTabs .map-tab`))c(t,t.dataset.layer===e||t.dataset.layer===`climate`&&CLIMATE_SUB.has(e)||t.dataset.layer===`geology`&&r||t.dataset.layer===`farming`&&a);for(let t of document.querySelectorAll(`#climateTabs .map-tab, #geologyTabs .map-tab, #farmingTabs .map-tab`))c(t,t.dataset.layer===e);let l=t(`climateMore`),u=!!l.querySelector(`option[value="${e}"]`);l.value=u?e:``,l.classList.toggle(`active`,u),t(`mobileViewSwitch`).value=e,t(`subBar`).hidden=!CLIMATE_SUB.has(e)&&!i.has(e)&&!r&&!a,t(`climateTabs`).hidden=t(`climateMore`).hidden=!CLIMATE_SUB.has(e),t(`geologyTabs`).hidden=!r,t(`farmingTabs`).hidden=!a,t(`season`).hidden=!i.has(e),t(`depositPick`).hidden=e!==`geoDeposits`,t(`agePick`).hidden=t(`ageRes`).hidden=e!==`geoAges`,this.onLayer(e)}}

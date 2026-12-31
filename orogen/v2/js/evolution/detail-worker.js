@@ -1,14 +1,2 @@
-// A worker of the detail finer than the mesh (finish/fine-detail.js; detail-view.js DetailService): it draws the
-// windows it is sent, each with what it needs of the moment (fine-detail.js cropSource).
-
-import { fineWindow } from '../finish/fine-detail.js';
-
-self.onmessage = ({ data }) => {
-    if (data.type !== 'window') return;
-    try {
-        const out = fineWindow(data.src, data.win);
-        self.postMessage({ type: 'done', id: data.id, out }, [out.h.buffer, out.sea.buffer, out.wat.buffer]);
-    } catch (err) {
-        self.postMessage({ type: 'error', id: data.id, message: err?.stack ?? String(err) });
-    }
-};
+/* Source and licences: https://github.com/Tiisma/historia_extera/tree/main/viewer/public/orogen */
+import{fineWindow as e}from"../finish/fine-detail.js";self.onmessage=({data:t})=>{if(t.type===`window`)try{let n=e(t.src,t.win);self.postMessage({type:`done`,id:t.id,out:n},[n.h.buffer,n.sea.buffer,n.wat.buffer])}catch(e){self.postMessage({type:`error`,id:t.id,message:e?.stack??String(e)})}};
